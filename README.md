@@ -2,14 +2,14 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **ticket 01 — socle monorepo exécutable, Docker Compose et CI bloquante**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose et CI bloquante migrés sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 
 ## Stack
 
 | Composant        | Technologies                                                                 |
 | ---------------- | ---------------------------------------------------------------------------- |
 | Backend          | Java 25, Spring Boot 4.2.1, Maven multi-modules, architecture hexagonale, JPA/Hibernate, Flyway, PostgreSQL 17, springdoc OpenAPI |
-| Worker           | Spring Boot 4.2.1 (traitements asynchrones et périodiques, port 8081)        |
+| Worker           | Java 25, Spring Boot 4.2.1 (traitements asynchrones et périodiques, port 8081) |
 | Web              | React 19, TypeScript 5.9, Vite 7, Vitest, ESLint, Prettier, Playwright       |
 | Mobile           | React Native 0.89 + TypeScript (squelette uniquement au lot 1)               |
 | Identité         | Keycloak 26 (auto-hébergé, base PostgreSQL dédiée)                            |

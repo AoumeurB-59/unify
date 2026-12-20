@@ -924,6 +924,9 @@ proposer des options avec recommandations.
     ≤ 10, ESLint + Prettier strict, Vitest ≥ 80 %, analyse de
     dépendances critiques, Playwright E2E ; seuils ajustables au code
     réel sans baisse silencieuse.
+21. **Versions de référence du socle :** Java 25 LTS et Spring Boot
+    4.2.1 pour le backend et le worker, images Docker Temurin 25
+    (ADR 0037).
 
 ### Points restant à préciser
 

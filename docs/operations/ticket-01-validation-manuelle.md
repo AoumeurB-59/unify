@@ -29,7 +29,7 @@ git log --oneline -2
 git status
 ```
 
-- Attendu : 2 commits (`6e4919f` correctifs de revue, `7a99698` ticket 01) et un arbre propre.
+- Attendu : l'historique des tickets de la migration (dont `09eb049`, `9173ddb` et `d34897a`) et un arbre propre.
 - Vérifier que le wrapper Maven est exécutable dans Git (requis par la CI Linux) :
 
   ```bash
