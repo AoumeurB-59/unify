@@ -1,6 +1,6 @@
 # Ticket 02 — Migration du socle vers Java 25 et Spring Boot 4.2.1
 
-> **Statut :** spec prête pour implémentation (`ready-for-agent`) — à publier dans l'issue tracker du projet quand celui-ci sera configuré.
+> **Statut :** implémentée le 20/12/2026 (tickets 01 à 03) — migration depuis Java 21 / Spring Boot 3.5.16 vers Java 25 / Spring Boot 4.2.1 (décision consignée dans l'ADR 0037).
 >
 > **Périmètre :** backend, worker, packaging Docker, CI et documentation du socle. Aucun changement fonctionnel de l'API ni du modèle de données.
 

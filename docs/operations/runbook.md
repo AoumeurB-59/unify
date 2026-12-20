@@ -19,6 +19,10 @@ Tous les services partagent le réseau bridge dédié `unify_app` et ont une pol
 redémarrage `restart: unless-stopped`. Le backend et Keycloak attendent `postgres` en état
 `service_healthy` (`depends_on`).
 
+Le backend et le worker sont compilés sur **JDK 25** dans l'image `maven:3.9-eclipse-temurin-25`
+et s'exécutent sur **JRE 25 Alpine** (`eclipse-temurin:25-jre-alpine`) avec l'utilisateur non root
+`app` (ADR 0037).
+
 ## Variables d'environnement
 
 Les variables sont lues par Docker Compose depuis le fichier `.env` à la racine (non versionné).

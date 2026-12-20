@@ -1,7 +1,7 @@
 # Spec — Lot 1 : socle technique, identité, authentification et autorisations
 
 > Statut : prêt pour implémentation (`ready-for-agent`).
-> Source : décisions des ADR 0018 à 0036, glossaire (`GLOSSARY.md`), `PRODUCT_DEFINITION.md` §§2, 12, 17, 20–28, 31–34.
+> Source : décisions des ADR 0018 à 0037, glossaire (`GLOSSARY.md`), `PRODUCT_DEFINITION.md` §§2, 12, 17, 20–28, 31–34.
 
 ## Problem Statement
 
@@ -126,7 +126,7 @@ Un premier lot vertical et testable de bout en bout, livré dans un monorepo uni
 
 ### Architecture et emplacement des décisions
 
-Toutes les décisions structurantes sont consignées dans les ADR **0018 à 0036** ; le glossaire (`GLOSSARY.md`) est la référence du vocabulaire (**Personne**, **Compte utilisateur**, **Profil**, qualités dérivées). En cas de divergence, les ADR font foi.
+Toutes les décisions structurantes sont consignées dans les ADR **0018 à 0037** ; le glossaire (`GLOSSARY.md`) est la référence du vocabulaire (**Personne**, **Compte utilisateur**, **Profil**, qualités dérivées). En cas de divergence, les ADR font foi.
 
 ### Modules du backend (hexagonal)
 
@@ -224,9 +224,9 @@ Le dépôt ne contient encore aucun code : il n'existe pas de tests antérieurs.
 
 ## Further Notes
 
-- **Décisions de référence** : ADR 0018 (socle monorepo), 0019 (files PostgreSQL), 0020 *(remplacé par 0034)*, 0021 (permissions), 0022 (périmètre du lot), 0023 (observabilité), 0024 (hébergement auto-géré), 0025 (seuils CI), 0026 (performance), 0027 (conservation), 0028 (sessions/mots de passe), 0029 (mails techniques), 0030 (audit), 0031 (GitHub), 0032 (amorçage), 0033 (sauvegardes reportées), 0034 (Keycloak), 0035 (hexagonale), 0036 (événements/outbox). Le glossaire n'a pas été modifié par ce lot de décisions.
+- **Décisions de référence** : ADR 0018 (socle monorepo), 0019 (files PostgreSQL), 0020 *(remplacé par 0034)*, 0021 (permissions), 0022 (périmètre du lot), 0023 (observabilité), 0024 (hébergement auto-géré), 0025 (seuils CI), 0026 (performance), 0027 (conservation), 0028 (sessions/mots de passe), 0029 (mails techniques), 0030 (audit), 0031 (GitHub), 0032 (amorçage), 0033 (sauvegardes reportées), 0034 (Keycloak), 0035 (hexagonale), 0036 (événements/outbox), 0037 (Java 25 / Spring Boot 4.2.1). Le glossaire n'a pas été modifié par ce lot de décisions.
 - **Risque connu** : l'absence de sauvegardes (ADR 0033) rend toute perte de données définitive pendant le MVP. À traiter avant toute exploitation réelle.
-- **Points à préciser au lot déploiement** : prestataire d'infrastructure en France (dédié ou VM), relais SMTP français, nom de domaine, identité visuelle/logo de l'association, version exacte de Java LTS et de Spring Boot à retenir au moment de l'implémentation.
+- **Points à préciser au lot déploiement** : prestataire d'infrastructure en France (dédié ou VM), relais SMTP français, nom de domaine, identité visuelle/logo de l'association. Les versions de référence sont Java 25 LTS et Spring Boot 4.2.1 (ADR 0037).
 - **Détails laissés à l'implémentation** : structure exacte des écrans, pagination et tri des listes, format des identifiants, seuils de rate limiting précis, thème par défaut (suivi du système), jeux de démonstration.
-- **Gouvernance** : la §31 de `PRODUCT_DEFINITION.md` a été mise à jour le 20/12/2026 : les points tranchés renvoient aux ADR 0018–0036, les points restants sont listés.
+- **Gouvernance** : la §31 de `PRODUCT_DEFINITION.md` a été mise à jour le 20/12/2026 : les points tranchés renvoient aux ADR 0018–0037, les points restants sont listés.
 - **Publication** : décision d'équipe — les specs restent des fichiers dans le dépôt (`docs/specs/`) dans un premier temps, avec le statut `ready-for-agent` en tête de fichier ; migration vers GitHub Issues prévue ultérieurement (ADR 0031).

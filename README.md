@@ -8,8 +8,8 @@ Unify est une application privée de gestion associative (adhérents, élèves, 
 
 | Composant        | Technologies                                                                 |
 | ---------------- | ---------------------------------------------------------------------------- |
-| Backend          | Java 21, Spring Boot 3.5, Maven multi-modules, architecture hexagonale, JPA/Hibernate, Flyway, PostgreSQL 17, springdoc OpenAPI |
-| Worker           | Spring Boot 3.5 (traitements asynchrones et périodiques, port 8081)           |
+| Backend          | Java 25, Spring Boot 4.2.1, Maven multi-modules, architecture hexagonale, JPA/Hibernate, Flyway, PostgreSQL 17, springdoc OpenAPI |
+| Worker           | Spring Boot 4.2.1 (traitements asynchrones et périodiques, port 8081)        |
 | Web              | React 19, TypeScript 5.9, Vite 7, Vitest, ESLint, Prettier, Playwright       |
 | Mobile           | React Native 0.89 + TypeScript (squelette uniquement au lot 1)               |
 | Identité         | Keycloak 26 (auto-hébergé, base PostgreSQL dédiée)                            |
@@ -17,12 +17,12 @@ Unify est une application privée de gestion associative (adhérents, élèves, 
 | Infra locale     | Docker Compose                                                                |
 | CI               | GitHub Actions (bloquante, seuils qualité ADR 0025)                           |
 
-Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0018 à 0036 pour le lot 1) et le vocabulaire métier dans `GLOSSARY.md`.
+Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0018 à 0037 pour le lot 1) et le vocabulaire métier dans `GLOSSARY.md`.
 
 ## Prérequis
 
 - Docker 29+ avec Docker Compose (v2+) pour la pile complète et les tests Testcontainers
-- JDK 21 (le build cible Java 21 ; Maven est fourni par le wrapper `./mvnw`)
+- JDK 25 (le build cible Java 25 ; Maven est fourni par le wrapper `./mvnw`)
 - Node.js 24 et npm 11 (Web et Mobile)
 - Git
 
@@ -133,7 +133,7 @@ Les seuils sont définis par l'ADR 0025 et appliqués par la CI (`.github/workfl
 │   └── web/          # configuration nginx (SPA, en-têtes de sécurité, /healthz)
 ├── config/checkstyle # règles Checkstyle partagées
 ├── docs/
-│   ├── adr/          # décisions d'architecture (ADR 0001 à 0036)
+│   ├── adr/          # décisions d'architecture (ADR 0001 à 0037)
 │   ├── specs/        # spécifications de lot
 │   ├── architecture/ # C4 initial (contexte + conteneurs)
 │   ├── api/          # contrat OpenAPI versionné
@@ -163,7 +163,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Contrat OpenAPI](docs/api/openapi.yaml)
 - [Runbook d'exploitation](docs/operations/runbook.md)
 - [Validation manuelle du ticket 01](docs/operations/ticket-01-validation-manuelle.md)
-- [ADR](docs/adr/) — notamment 0018 (monorepo), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale)
+- [ADR](docs/adr/) — notamment 0018 (monorepo), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
 
 ## Sauvegardes
 

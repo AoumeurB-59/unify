@@ -1,6 +1,6 @@
 # Socle technique du monorepo
 
-Le premier lot pose un dépôt Git unique (monorepo) contenant backend, workers, frontend Web, application mobile, infrastructure, scripts et documentation. Décisions actées pour le socle : backend Java LTS avec Spring Boot, organisé en **Maven multi-modules** avec un module par frontière métier et une **architecture hexagonale** à l'intérieur (ADR 0035) ; persistance **Spring Data JPA / Hibernate** confirmée sur PostgreSQL ; migrations SQL versionnées par **Flyway** ; frontend Web en React + TypeScript ; application mobile en React Native + TypeScript (squelette au lot 1) ; orchestration locale par Docker Compose ; observabilité par OpenTelemetry (ADR 0023).
+Le premier lot pose un dépôt Git unique (monorepo) contenant backend, workers, frontend Web, application mobile, infrastructure, scripts et documentation. Décisions actées pour le socle : backend **Java 25 LTS avec Spring Boot 4.2.1** (ADR 0037), organisé en **Maven multi-modules** avec un module par frontière métier et une **architecture hexagonale** à l'intérieur (ADR 0035) ; persistance **Spring Data JPA / Hibernate** confirmée sur PostgreSQL ; migrations SQL versionnées par **Flyway** ; frontend Web en React + TypeScript ; application mobile en React Native + TypeScript (squelette au lot 1) ; orchestration locale par Docker Compose ; observabilité par OpenTelemetry (ADR 0023).
 
 ## Considered Options
 

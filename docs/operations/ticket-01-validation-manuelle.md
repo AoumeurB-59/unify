@@ -17,7 +17,7 @@ depuis **Git Bash** à la racine du dépôt (`unify`).
 2. Vérifier Java, Node, Git :
 
    ```bash
-   java -version    # 21 ou 25 (le build cible Java 21)
+   java -version    # 25 (le build cible Java 25)
    node --version   # v24.x
    npm --version    # 11.x
    ```
@@ -53,6 +53,9 @@ docker compose up -d --build
 
 - Le **premier build** est long (téléchargement des dépendances Maven/npm dans les images :
   plusieurs minutes). Les suivants sont rapides.
+- Les images `backend` et `worker` sont construites sur **JDK 25** (`maven:3.9-eclipse-temurin-25`)
+  et s'exécutent sur **JRE 25 Alpine** (`eclipse-temurin:25-jre-alpine`) en utilisateur non root
+  `app` (ADR 0037).
 - Vérifier l'état :
 
   ```bash
