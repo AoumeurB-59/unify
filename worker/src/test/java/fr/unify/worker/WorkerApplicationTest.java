@@ -2,23 +2,39 @@ package fr.unify.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class WorkerApplicationTest {
 
-  @Autowired private TestRestTemplate restTemplate;
+  @LocalServerPort private int port;
+
+  private RestTestClient restTestClient;
+
+  @BeforeEach
+  void setUp() {
+    restTestClient = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+  }
 
   @Test
   void exposesHealthEndpoint() {
-    ResponseEntity<String> response = restTemplate.getForEntity("/actuator/health", String.class);
+    EntityExchangeResult<String> response =
+        restTestClient
+            .get()
+            .uri("/actuator/health")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
 
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(response.getBody()).contains("\"status\":\"UP\"");
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getResponseBody()).contains("\"status\":\"UP\"");
   }
 }

@@ -11,8 +11,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
             title = "API Unify",
             version = "0.1.0",
             description =
-                "Contrat de l'API REST versionnée du backend Unify"
-                    + " (préfixe /api/v1)."))
+                "Contrat de l'API REST versionnée du backend Unify" + " (préfixe /api/v1)."))
 @SpringBootApplication(scanBasePackages = "fr.unify")
 public class UnifyApplication {
 

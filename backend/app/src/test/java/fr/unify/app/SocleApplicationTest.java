@@ -2,14 +2,16 @@ package fr.unify.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -21,25 +23,47 @@ class SocleApplicationTest {
   @Container @ServiceConnection
   static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
 
-  @Autowired private TestRestTemplate restTemplate;
+  @LocalServerPort private int port;
 
   @Autowired private JdbcTemplate jdbcTemplate;
 
+  private RestTestClient restTestClient;
+
+  @BeforeEach
+  void setUp() {
+    restTestClient = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+  }
+
   @Test
   void startsOnEmptyDatabaseAndExposesHealthEndpoint() {
-    ResponseEntity<String> response = restTemplate.getForEntity("/api/v1/health", String.class);
+    EntityExchangeResult<String> response =
+        restTestClient
+            .get()
+            .uri("/api/v1/health")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
 
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(response.getBody()).contains("\"status\":\"UP\"");
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getResponseBody()).contains("\"status\":\"UP\"");
   }
 
   @Test
   void exposesActuatorReadinessProbe() {
-    ResponseEntity<String> response =
-        restTemplate.getForEntity("/actuator/health/readiness", String.class);
+    EntityExchangeResult<String> response =
+        restTestClient
+            .get()
+            .uri("/actuator/health/readiness")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
 
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(response.getBody()).contains("\"status\":\"UP\"");
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getResponseBody()).contains("\"status\":\"UP\"");
   }
 
   @Test
@@ -53,10 +77,18 @@ class SocleApplicationTest {
 
   @Test
   void exposesVersionedOpenApiSpecification() {
-    ResponseEntity<String> response = restTemplate.getForEntity("/v3/api-docs", String.class);
+    EntityExchangeResult<String> response =
+        restTestClient
+            .get()
+            .uri("/v3/api-docs")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
 
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(response.getBody())
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getResponseBody())
         .contains("\"openapi\":\"3.1.0\"")
         .contains("\"title\":\"API Unify\"")
         .contains("\"operationId\":\"getHealth\"")
