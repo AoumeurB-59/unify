@@ -1,0 +1,17 @@
+# Événements : Visibilité à mode unique, Invités externes en option, Invitation distincte de l'Inscription
+
+La définition produit décrivait le module événementiel (accès authentifié, visibilité, invités externes, invitations) sans en fixer les règles. Nous avons décidé que la **Visibilité** d'un **Événement** est un **mode unique** choisi parmi quatre : tous les **Comptes utilisateur** authentifiés, **Adhérents** à jour, périmètre ciblé (union de Groupes, Activités ou Familles), ou invitations nominatives ; « visible » vaut « inscriptible », la règle est vérifiée côté serveur à l'affichage et à chaque tentative d'**Inscription**, et un événement reste toujours réservé aux comptes authentifiés, jamais public. Les **Activités** ordinaires restent visibles de tout Compte utilisateur authentifié ; l'option « réservée aux adhérents à jour » d'une Activité ne joue que sur l'acceptation. Les **Invités externes** ne sont possibles que si l'option par Événement « invités externes autorisés » est activée (désactivée par défaut) : l'administration ou un membre authentifié crée la **Personne** (sans **Compte utilisateur**, réutilisée si elle existe, jamais dupliquée), qui reçoit sa propre **Inscription** soumise au circuit commun (capacité, liste d'attente, Tarif ou gratuité, paiement), sans aucun accès à l'application, ses Notifications passant par le contact fourni. L'**Invitation**, émise par l'administration et ciblant une Personne ou un Invité externe, a pour états *envoyée*, *acceptée* et *déclinée* (réponse depuis le Compte de la Personne ou enregistrée par l'administration pour un invité externe) ; son acceptation **ne crée jamais l'Inscription ni ne la remplace** : elle pré-remplit une demande que la Personne confirme en un clic. En mode « invitations nominatives », l'Invitation ouvre la Visibilité ; dans les autres modes, elle ne l'élargit pas. Un **Événement** reste une **Activité** ponctuelle dont les dates sont des **Séances** et dont les participants ont des Inscriptions ordinaires — un stage de 1 ou 2 jours compris. Enfin, une Activité (Événement compris) peut être acceptée **sans Tarif** : elle est gratuite, sans **Somme due**, sauf si une **Ligne de vente** ultérieure en crée une.
+
+## Considered Options
+
+- Accepter une Invitation crée automatiquement l'Inscription : écarté — cela court-circuiterait le contrôle de capacité (tout-ou-rien et liste d'attente), la décision administrative d'Acceptation et le choix explicite du Tarif ; l'Inscription reste l'acte qui consomme une place et crée la Somme due éventuelle.
+- Visibilité cumulative (ex. Adhérents et périmètre ciblé) : écarté — un mode unique par Événement est plus simple à vérifier et à expliquer ; le périmètre ciblé accepte déjà une union de cibles.
+- Règles distinctes « voir » et « s'inscrire » : écarté — visible = inscriptible.
+- Invités externes autorisés par défaut : écarté — l'option doit être activée par l'administration.
+- Tarif « Gratuit » à 0 € obligatoire : écarté — « sans tarif » signifie aucune Somme due à l'Acceptation.
+
+## Consequences
+
+- L'Invitation et l'Inscription ont des cycles de vie indépendants ; l'acceptation pré-remplit seulement la démarche.
+- Une Inscription acceptée sans Tarif est gratuite et sans Somme due tant qu'aucune Ligne de vente ne s'y ajoute (ADR 0009 ajusté en conséquence).
+- Un stage de 1 ou 2 jours est une Activité ponctuelle à Séances et ses participants ont des Inscriptions ordinaires.

@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: gestion-associative-worker
+
+server:
+  port: ${WORKER_SERVER_PORT:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never

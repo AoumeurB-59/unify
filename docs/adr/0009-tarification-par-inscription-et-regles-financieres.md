@@ -1,0 +1,16 @@
+# Tarification par Inscription (package d'Activités) et règles financières
+
+La tarification d'une Inscription ne se fait pas Activité par Activité mais par Inscription entière : l'ensemble des Activités liées forme un package qui reçoit un unique **Tarif** (référentiel générique versionné : libellé, montant, période de validité, sans rattachement à une Activité ni mode de calcul), choisi explicitement par l'administration à l'**Acceptation** et figé sur la **Somme due**. La Somme due naît à l'Acceptation lorsqu'un Tarif est choisi (ou à la **Validation d'adhésion** pour une cotisation) et porte une ligne de frais d'inscription plus les **Lignes de vente** ajoutées ensuite ; une Inscription acceptée sans Tarif est **gratuite** — pas de Somme due, sauf si une Ligne de vente ultérieure en crée une ; le **retrait ou l'ajout d'une Activité ne recalcule jamais le Tarif** — l'ajustement passe par une **Ligne de réduction** validée par une Personne habilitée ou par le remplacement explicite et tracé du Tarif retenu. Les Échéances non soldées sont recalculées pour que leur somme égale le net dû, une Échéance soldée n'est jamais réécrite, et un excédent déjà imputé devient un **Acompte** de la Personne, imputable manuellement sur ses Échéances ouvertes, jamais remboursé automatiquement. L'administration choisit l'**Échéancier** (comptant par défaut, modèle configurable ou saisie manuelle) ; le statut d'une Échéance est dérivé de son solde et de sa date d'exigibilité. Aucun Tarif famille, réduit ou solidaire n'applique de règle automatique : chaque Tarif est choisi et justifié sur chaque Somme due. Tout **Paiement** est imputé explicitement à une ou plusieurs Échéances ouvertes d'une même Personne ; un paiement en ligne cible une Somme due ou une Échéance et se répartit sur les Échéances ouvertes de cette seule Somme due par date d'exigibilité, le trop-perçu allant en Acompte. Le **Remboursement** est une décision administrative motivée et tracée, **bornée par le net effectivement payé**, passée par **Imputation inverse** ; il ne change pas le net dû par lui-même et suit en principe une Ligne de réduction.
+
+## Considered Options
+
+- Tarif par Activité, Somme due = somme des Tarifs des Activités (formulation initiale de l'ADR 0003) : écarté par le commanditaire — l'association vend un package d'Activités pour un prix unique par Inscription.
+- Entité Package prédéfinie dans un référentiel : écarté — le package est l'Inscription elle-même ; un simple modèle d'Inscription pré-rempli suffirait plus tard sans changer le modèle financier.
+- Tarif « Gratuit » à 0 € obligatoire : écarté — « sans tarif » vaut gratuité : aucun Tarif choisi, aucune Somme due à l'Acceptation (une Ligne de vente ultérieure peut en créer une).
+- Recalcul automatique du Tarif au retrait ou à l'ajout d'une Activité : écarté — le Tarif est figé ; tout ajustement est une décision tracée.
+- Imputation automatique du trop-perçu sur d'autres dettes : écarté — le glossaire prévoit l'Acompte imputé manuellement.
+
+## Consequences
+
+- La Facture d'une Inscription présente une ligne « Frais d'inscription » (Tarif unique, Activités couvertes) à côté des Lignes de vente.
+- La phrase de l'ADR 0003 sur le « total des Tarifs de ses Activités » est remplacée par la présente décision.

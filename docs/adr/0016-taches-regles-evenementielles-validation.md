@@ -1,0 +1,18 @@
+# Tâches : catalogue fermé de règles, statuts à catégorie canonique, validation linéaire
+
+La définition produit décrivait des tâches opérationnelles, des circuits de validation et des liens avec les inscriptions, documents, paiements et expirations, et excluait un outil généraliste de gestion de projet. Nous avons décidé que le **Statut de tâche** est configurable dans un référentiel (libellé, ordre, présentation Kanban) mais porte une **catégorie canonique** parmi *À faire*, *En cours*, *Terminée*, *Annulée* — seule la catégorie porte le comportement ; *Terminée* et *Annulée* sont terminales (pas de réouverture, une reprise crée une nouvelle Tâche) et chaque changement de statut est historisé. Les règles qui génèrent automatiquement des **Tâches** forment un **catalogue fermé, porté par chaque module** (pas un moteur de règles libre) : chaque règle — ex. Inscription *En attente* soumise → Tâche à valider, Document arrivant à expiration → Tâche à vérifier, Demande de droits proche de l'échéance ou Traitement à réviser, Échéance impayée → suivi — est activable/désactivable par l'administration, paramètre son assignation (Personne ou rôle habilité) et crée une Tâche ordinaire portant sa **source tracée** (règle + objet métier par lien typé) ; il n'existe **qu'une seule Tâche active** par couple (règle, objet source), une occurrence supplémentaire étant ignorée sans doublon. Une **Tâche récurrente** est un modèle générant des occurrences ordinaires et indépendantes à chaque échéance tant qu'il est actif, sans dépendance entre occurrences. Un **Circuit de validation** est une suite **ordonnée** d'étapes portée par une Tâche, chaque étape désignant la Personne habilitée attendue et recevant une décision *approuvée* ou *refusée* motivée (motif obligatoire au refus), tracée (auteur, date) ; les étapes se traitent dans l'ordre, un refus arrête le circuit, l'issue est *en attente*, *validée* ou *refusée*. Une Tâche dont le circuit est en attente ou refusé ne peut être *Terminée* (elle peut être *Annulée*) ; après correction, un nouveau circuit peut être relancé, l'ancien demeurant dans l'historique — pas de boucles, pas de conditions, pas de branchements. Les **commentaires** sont en **ajout seul** (jamais modifiés ni supprimés) ; les **pièces jointes** sont des **Documents** dont l'entité porteuse est la Tâche, visibilité par défaut *Équipe* (administration, Personne assignée, validateurs). Une Tâche référence **au plus un objet métier** par lien typé ; assignation, échéance proche, étape attendue, décision et réassignation notifient les Personnes habilitées concernées.
+
+## Considered Options
+
+- Moteur de règles événementielles libre : écarté — catalogue fermé par module, pour rester prévisible et testable.
+- Déduplication « au mieux » sans clé (règle, objet source) : écarté — une seule Tâche active par couple, source tracée.
+- Statuts libres sans catégorie canonique : écarté — le comportement (actif/terminal) doit rester porté par le code, pas par un libellé configuré.
+- Réouverture d'une Tâche terminée ou annulée : écarté — nouvelle Tâche liée.
+- Circuit de validation avec boucles, conditions ou branches : écarté — suite linéaire d'étapes, ce n'est pas un moteur de workflow.
+- Commentaires modifiables ou supprimables, pièces jointes hors gestion documentaire : écarté — ajout seul, et Documents rattachés à la Tâche.
+
+## Consequences
+
+- Une Tâche générée n'est pas différente d'une Tâche manuelle (modifiable, réassignable) ; son historique garde la règle source.
+- Un refus de circuit laisse la Tâche ouverte à correction ; relancer un circuit crée une nouvelle instance historisée.
+- Un impayé, une expiration ou une demande RGPD peuvent créer une Tâche sans jamais être dupliqués.

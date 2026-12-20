@@ -1,0 +1,18 @@
+# Notifications et campagnes : essentielles non bloquables, campagnes sous Finalité et Consentement, Envois figés
+
+La définition produit demandait des notifications événementielles configurables et un système complet de campagnes multicanales (e-mail, SMS, push, in-app), sans chat interne. Nous avons décidé que chaque **Personne** règle des **Préférences de notification** par canal pour les messages non essentiels ; l'administration active les canaux (in-app et e-mail par défaut). Les **Notifications essentielles** (confirmation, refus ou évolution d'Inscription, changement ou annulation de Séance, convocation, échéance de paiement, absence, décision sur un Signalement, etc.) sont envoyées à la Personne concernée et à ses responsables légaux détenant l'**Autorisation de rattachement** *consultation* (ou à ces derniers seuls pour un élève sans **Compte utilisateur**) et ne sont **jamais bloquées** par une préférence ou un refus de **Consentement**, sauf impossibilité légale ou décision d'administration sur le canal ; la notification in-app est leur canal de dernier recours. Une **Campagne** est rattachée à une **Finalité de traitement**, à un ou plusieurs canaux et à des **Modèles de notification** ; au moment de l'envoi, les destinataires d'un segment combinable (Profil, Activité, Groupe, Intervenant, Famille, élève, Adhérents à jour…) sont **résolus côté serveur** selon permissions, préférences et Consentements (*accordé*, non retiré), et la Campagne fige un **instantané** des destinataires retenus et exclus avec leur motif. Ses statuts sont *brouillon*, *programmée*, *en cours*, *terminée* et *annulée* (seulement avant le début de l'envoi). Un **Modèle de notification** est défini par canal et par langue (français, arabe), versionné, à variables typées issues d'un catalogue contrôlé — aucun texte métier en dur. Chaque **Envoi** fige la version du Modèle et la langue choisie (par défaut la langue préférée du destinataire, sinon le français), porte un statut (*en attente*, *envoyé*, *échoué*, *annulé*), l'historique des tentatives et les erreurs ; les Notifications sont produites une seule fois par événement source, les reprises en cas d'échec sont bornées et jamais un envoi réussi n'est dupliqué. Lorsque le canal le fournit, les indicateurs d'ouverture ou de consultation sont tracés par Envoi et agrégés par Campagne, sans usage décisionnel.
+
+## Considered Options
+
+- Appliquer les préférences ou le refus de Consentement aux Notifications essentielles : écarté — elles sont liées à la relation ; seul le canal in-app sert de dernier recours.
+- Exiger un Consentement par Finalité pour toute Notification : écarté — seules les Campagnes en dépendent (en plus des préférences).
+- Textes concaténés en dur ou modèles non versionnés : écarté — Modèle versionné par canal et langue, variables typées contrôlées, version et langue figées sur l'Envoi.
+- Résoudre les destinataires d'une Campagne à sa création plutôt qu'à l'envoi : écarté — la résolution est faite au moment de l'envoi et l'instantané fige retenus et exclus motivés.
+- Annuler une Campagne après le début de l'envoi : écarté.
+- Utiliser les indicateurs d'ouverture pour segmenter ou décider : écarté — agrégats statistiques seulement.
+
+## Consequences
+
+- Un impayé ou une absence ne peut jamais être « désactivé » par la Personne.
+- Chaque Envoi référence la version exacte du Modèle de notification et la langue utilisées ; modifier un Modèle ne réécrit aucun Envoi passé.
+- Une Campagne ne retient que les Personnes consentant pour sa Finalité et n'ayant pas désactivé le canal ; toute exclusion est motivée dans l'instantané.

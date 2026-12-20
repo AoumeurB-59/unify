@@ -1,0 +1,29 @@
+# Build Java / Maven
+target/
+*.class
+
+# Dépendances et artefacts Node
+node_modules/
+npm-debug.log*
+web/dist/
+mobile/dist/
+web/coverage/
+web/playwright-report/
+web/test-results/
+web/blob-report/
+
+# Environnement local (ne jamais versionner de secrets)
+.env
+.env.*
+!.env.example
+
+# IDE et système
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Configuration locale d'outils et brouillons de travail
+.claude/settings.local.json
+.scratch/

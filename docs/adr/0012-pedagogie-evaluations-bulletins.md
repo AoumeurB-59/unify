@@ -1,0 +1,18 @@
+# Pédagogie et évaluations : statuts dérivés, calculs explicites, Bulletin versionné
+
+La définition produit décrivait le dossier pédagogique et les examens sans fixer les règles de calcul ni de diffusion. Nous avons décidé que le **Dossier pédagogique** existe pour toute **Inscription** acceptée sur une **Activité** dont le module pédagogie (activé par le **Type d'activité**, surchargeable par l'Activité) est actif, sans acte de création séparé, et qu'il est conservé après annulation de l'Inscription. L'échelle ordonnée des **Niveaux d'acquisition** et le référentiel des **Compétences** sont définis au Type d'activité et surchargeables par l'Activité, versionnés : modifier une Compétence ou l'échelle ne réécrit jamais les **Résultats** ni les **Objectifs** passés. Un **Objectif** est défini explicitement pour un Dossier, une période et une Compétence ; les statuts *acquis / en cours / à améliorer* sont **dérivés** de la comparaison entre niveau atteint et niveau attendu, jamais stockés. Une **Évaluation** est rattachée à l'Activité (éventuellement à une **Séance**) et porte un **Barème** qui détermine les modes de notation (note chiffrée, grille de Compétences, appréciation, combinables), les pondérations et la règle d'agrégation des Niveaux d'acquisition ; ces règles sont explicites et versionnées, et **sans règle configurée aucune moyenne ni aucun total n'est calculé**. Le **Résultat** est saisi élève par élève par l'Intervenant concerné ou l'administration, historisé, et peut être *absent* — état distinct du **Constat de présence**. L'**Évaluation de rattrapage** est liée à l'Évaluation d'origine, réservée aux élèves concernés (décision tracée), et la règle du résultat retenu (*dernier résultat* ou *meilleur résultat*) est explicite, portée par l'Activité ou le Barème ; le Résultat d'origine n'est jamais écrasé, le retenu est dérivé. Les périodes de **Bilan** sont définies par l'Activité ou son Type d'activité ; un **Bilan périodique** généré à la demande ou à la clôture est ensuite historisé et figé. Le **Bulletin** est généré depuis un Bilan figé, d'abord *brouillon* (administration et Intervenants seulement) puis *publié* (daté, notifié) ; jamais recalculé — une correction crée un nouveau Bilan et un nouveau Bulletin versionnés, l'ancien demeurant dans l'historique. Seuls les Bulletins publiés sont visibles de l'élève et des responsables légaux détenant l'**Autorisation de rattachement** *consultation*.
+
+## Considered Options
+
+- Stocker les statuts *acquis / en cours / à améliorer* sur l'Objectif : écarté — ils se déduisent de la comparaison niveau atteint / niveau attendu.
+- Moyenne par défaut codée en dur : écarté — aucune règle cachée ; sans règle explicite configurée, pas de calcul ni d'affichage de total.
+- Rattrapage écrasant le Résultat d'origine : écarté — le résultat retenu est dérivé par une règle explicite (dernier ou meilleur), l'original reste dans l'historique.
+- Bulletin recalculé ou modifié en place après diffusion : écarté — Bilan figé, correction = nouveau Bilan et nouveau Bulletin versionnés.
+- Montrer aux familles les notes en cours ou les Bilans bruts : écarté — seuls les Bulletins publiés, et seulement avec l'Autorisation de rattachement *consultation*.
+- Confondre le Résultat *absent* à une Évaluation avec le Constat de présence : écarté — deux objets et deux cycles distincts.
+
+## Consequences
+
+- Le niveau atteint d'une Compétence sur une période résulte de la règle d'agrégation explicite du Barème ou de l'Activité.
+- Un Dossier sans Objectif n'affiche aucun statut de comparaison.
+- Un Rattrapage est une Évaluation à part entière, avec ses propres Résultats ; il ne modifie jamais le Résultat d'origine.

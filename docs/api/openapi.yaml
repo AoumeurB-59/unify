@@ -1,0 +1,47 @@
+openapi: 3.1.0
+info:
+  title: API Gestion associative
+  version: 0.1.0
+  description: |
+    Contrat versionné de l'API REST du backend Gestion associative (préfixe `/api/v1`).
+
+    Ce fichier est la référence versionnée du contrat, revue avec le code. La spécification
+    générée à l'exécution par springdoc est exposée sur `/v3/api-docs` et l'interface Swagger UI
+    sur `/swagger-ui.html` ; elle doit rester cohérente avec ce document.
+
+    Les évolutions incompatibles donneront lieu à un nouveau préfixe de version (`/api/v2`).
+tags:
+  - name: Socle
+    description: Endpoints techniques du socle (santé, disponibilité).
+paths:
+  /api/v1/health:
+    get:
+      tags:
+        - Socle
+      operationId: getHealth
+      summary: État de santé de l'API
+      description: |
+        Retourne `UP` lorsque l'API est opérationnelle. Endpoint public, sans authentification.
+      responses:
+        '200':
+          description: API opérationnelle
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: UP
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      description: Réponse de l'endpoint de santé.
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          description: État de l'API.
+          examples:
+            - UP
