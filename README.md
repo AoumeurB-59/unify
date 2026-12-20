@@ -162,6 +162,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Dictionnaire de données](docs/data-dictionary.md)
 - [Contrat OpenAPI](docs/api/openapi.yaml)
 - [Runbook d'exploitation](docs/operations/runbook.md)
+- [Validation manuelle du ticket 01](docs/operations/ticket-01-validation-manuelle.md)
 - [ADR](docs/adr/) — notamment 0018 (monorepo), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale)
 
 ## Sauvegardes
