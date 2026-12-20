@@ -7,7 +7,7 @@ describe('App', () => {
     render(<App />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Gestion associative' }),
+      screen.getByRole('heading', { level: 1, name: 'Unify' }),
     ).toBeInTheDocument();
   });
 

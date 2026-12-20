@@ -1,9 +1,9 @@
 spring:
   application:
-    name: gestion-associative-backend
+    name: unify-backend
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/gestion_associative}
-    username: ${SPRING_DATASOURCE_USERNAME:gestion_associative}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/unify}
+    username: ${SPRING_DATASOURCE_USERNAME:unify}
     password: ${SPRING_DATASOURCE_PASSWORD:}
   jpa:
     open-in-view: false

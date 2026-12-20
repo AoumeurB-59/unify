@@ -8,7 +8,7 @@
 
 - **SGBD** : PostgreSQL 17 (image `postgres:17-alpine` en développement).
 - **Bases** : une instance PostgreSQL porte deux bases créées au premier démarrage du conteneur :
-  - `gestion_associative` (ou la valeur de `POSTGRES_DB`) : base applicative utilisée par le backend (le worker la rejoindra pour les files de jobs asynchrones) ;
+  - `unify` (ou la valeur de `POSTGRES_DB`) : base applicative utilisée par le backend (le worker la rejoindra pour les files de jobs asynchrones) ;
   - `keycloak` : base dédiée à Keycloak (ADR 0034), créée par `infra/postgres/init/01-keycloak-database.sql`.
 - **Schéma applicatif** : `public` (schéma par défaut).
 - **Encodage** : UTF-8 ; les dates/heures sont stockées en UTC (`timestamptz` pour les horodatages).

@@ -1,7 +1,7 @@
 # Validation manuelle — ticket 01 (socle monorepo, Docker Compose et CI)
 
 Mode opératoire complet pour tester manuellement le ticket 01. Toutes les commandes sont à lancer
-depuis **Git Bash** à la racine du dépôt (`gestion-associative`).
+depuis **Git Bash** à la racine du dépôt (`unify`).
 
 > La pile Docker est arrêtée par défaut après une session d'implémentation : l'étape 2 la redémarre.
 
@@ -80,12 +80,12 @@ mv .env.bak .env
 
 | Quoi | URL | Résultat attendu |
 |---|---|---|
-| **Web** | http://localhost:5173 | Page avec le titre « Gestion associative » et « Socle technique — espace en construction. » |
+| **Web** | http://localhost:5173 | Page avec le titre « Unify » et « Socle technique — espace en construction. » |
 | **Web (fallback SPA)** | http://localhost:5173/une/route/inconnue | La même page s'affiche (pas de 404 nginx) |
 | **Backend santé** | http://localhost:8080/api/v1/health | `{"status":"UP"}` |
 | **Backend readiness** | http://localhost:8080/actuator/health/readiness | `{"status":"UP"}` |
 | **Swagger UI** | http://localhost:8080/swagger-ui.html | Interface OpenAPI avec l'opération `GET /api/v1/health` |
-| **OpenAPI JSON** | http://localhost:8080/v3/api-docs | `"openapi":"3.1.0"`, `"title":"API Gestion associative"`, `"operationId":"getHealth"` |
+| **OpenAPI JSON** | http://localhost:8080/v3/api-docs | `"openapi":"3.1.0"`, `"title":"API Unify"`, `"operationId":"getHealth"` |
 | **Worker** | http://localhost:8081/actuator/health/readiness | `{"status":"UP"}` |
 | **Mailpit** | http://localhost:8025 | Interface Mailpit vide (aucun e-mail envoyé à ce stade, c'est normal) |
 | **Keycloak** | http://localhost:8180 | Redirection vers la console admin ; se connecter avec `admin` / `change-me-local-dev` (valeurs de `.env`) |
@@ -111,17 +111,17 @@ curl -sI http://localhost:5173/ | grep -iE 'x-content-type|x-frame|referrer-poli
 
 ```bash
 # Migration appliquée sur la base vide
-docker compose exec postgres psql -U gestion_associative -d gestion_associative \
+docker compose exec postgres psql -U unify -d unify \
   -c "select version, description, success from flyway_schema_history;"
 # attendu : 1 | baseline | t
 
 # Les deux bases existent (applicative + base dédiée Keycloak)
-docker compose exec postgres psql -U gestion_associative -d postgres \
-  -c "select datname from pg_database where datname in ('gestion_associative','keycloak');"
-# attendu : gestion_associative, keycloak
+docker compose exec postgres psql -U unify -d postgres \
+  -c "select datname from pg_database where datname in ('unify','keycloak');"
+# attendu : unify, keycloak
 
 # Extension pgcrypto créée par la baseline
-docker compose exec postgres psql -U gestion_associative -d gestion_associative \
+docker compose exec postgres psql -U unify -d unify \
   -c "select extname from pg_extension;"
 # attendu : plpgsql, pgcrypto
 ```
@@ -132,7 +132,7 @@ Pour tester le **démarrage sur base vide** de bout en bout :
 docker compose down -v          # supprime le volume PostgreSQL
 docker compose up -d            # réapplique V1__baseline.sql automatiquement
 docker compose ps               # backend redevient healthy
-docker compose exec postgres psql -U gestion_associative -d gestion_associative \
+docker compose exec postgres psql -U unify -d unify \
   -c "select version, success from flyway_schema_history;"
 # attendu : 1 | t
 ```
@@ -177,10 +177,10 @@ docker compose logs --tail=20 backend
 
 **Test optionnel — prouver que la CI bloquerait une violation d'architecture** :
 créer temporairement un fichier
-`backend/identity/src/main/java/fr/gestionassociative/identity/domain/TestViolation.java` contenant :
+`backend/identity/src/main/java/fr/unify/identity/domain/TestViolation.java` contenant :
 
 ```java
-package fr.gestionassociative.identity.domain;
+package fr.unify.identity.domain;
 import org.springframework.stereotype.Component;
 @Component
 public class TestViolation {}

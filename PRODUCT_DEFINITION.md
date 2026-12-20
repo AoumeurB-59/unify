@@ -1,6 +1,6 @@
 # PRODUCT_DEFINITION.md
 
-# Définition produit --- Application de gestion associative
+# Définition produit --- Unify
 
 > **Statut :** définition produit consolidée à partir des décisions
 > validées dans les échanges.

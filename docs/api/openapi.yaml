@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: API Gestion associative
+  title: API Unify
   version: 0.1.0
   description: |
-    Contrat versionné de l'API REST du backend Gestion associative (préfixe `/api/v1`).
+    Contrat versionné de l'API REST du backend Unify (préfixe `/api/v1`).
 
     Ce fichier est la référence versionnée du contrat, revue avec le code. La spécification
     générée à l'exécution par springdoc est exposée sur `/v3/api-docs` et l'interface Swagger UI

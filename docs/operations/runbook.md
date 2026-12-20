@@ -15,7 +15,7 @@ seront traités au lot déploiement (ADR 0024, 0029, 0034).
 | `worker`   | `worker/Dockerfile`            | `8081`           | `wget http://127.0.0.1:8081/actuator/health/readiness`                |
 | `web`      | `web/Dockerfile` (nginx)       | `5173` → `80`    | `wget http://127.0.0.1/healthz`                                       |
 
-Tous les services partagent le réseau bridge dédié `gestion-associative_app` et ont une politique de
+Tous les services partagent le réseau bridge dédié `unify_app` et ont une politique de
 redémarrage `restart: unless-stopped`. Le backend et Keycloak attendent `postgres` en état
 `service_healthy` (`depends_on`).
 
@@ -30,9 +30,9 @@ cp .env.example .env
 
 | Variable                   | Rôle                                                  | Requise | Valeur d'exemple locale |
 | -------------------------- | ----------------------------------------------------- | ------- | ----------------------- |
-| `POSTGRES_USER`            | Utilisateur PostgreSQL (base applicative et Keycloak) | non (défaut `gestion_associative`) | `gestion_associative` |
+| `POSTGRES_USER`            | Utilisateur PostgreSQL (base applicative et Keycloak) | non (défaut `unify`) | `unify` |
 | `POSTGRES_PASSWORD`        | Mot de passe PostgreSQL                               | **oui** | `change-me-local-dev`   |
-| `POSTGRES_DB`              | Nom de la base applicative                            | non (défaut `gestion_associative`) | `gestion_associative` |
+| `POSTGRES_DB`              | Nom de la base applicative                            | non (défaut `unify`) | `unify` |
 | `KEYCLOAK_ADMIN_USERNAME`  | Administrateur initial de la console Keycloak         | non (défaut `admin`) | `admin` |
 | `KEYCLOAK_ADMIN_PASSWORD`  | Mot de passe de l'administrateur Keycloak initial     | **oui** | `change-me-local-dev`   |
 

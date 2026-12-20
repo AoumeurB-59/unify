@@ -1,11 +1,11 @@
-name: gestion-associative
+name: unify
 
 services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-gestion_associative}
-      POSTGRES_USER: ${POSTGRES_USER:-gestion_associative}
+      POSTGRES_DB: ${POSTGRES_DB:-unify}
+      POSTGRES_USER: ${POSTGRES_USER:-unify}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env}
     ports:
       - "127.0.0.1:5432:5432"
@@ -28,7 +28,7 @@ services:
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
-      KC_DB_USERNAME: ${POSTGRES_USER:-gestion_associative}
+      KC_DB_USERNAME: ${POSTGRES_USER:-unify}
       KC_DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env}
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD est requis dans .env}
@@ -75,8 +75,8 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-gestion_associative}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-gestion_associative}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-unify}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-unify}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env}
     ports:
       - "127.0.0.1:8080:8080"

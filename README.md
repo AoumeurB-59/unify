@@ -1,6 +1,6 @@
-# Gestion associative
+# Unify
 
-Application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
+Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
 > État actuel : **ticket 01 — socle monorepo exécutable, Docker Compose et CI bloquante**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 
@@ -73,7 +73,7 @@ Procédures détaillées : `docs/operations/runbook.md`.
 
 Au démarrage, l'API attend une base PostgreSQL accessible via `SPRING_DATASOURCE_URL`,
 `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` (défauts : `localhost:5432`,
-base `gestion_associative`). Flyway applique automatiquement les migrations de
+base `unify`). Flyway applique automatiquement les migrations de
 `backend/app/src/main/resources/db/migration` sur une base vide.
 
 ### Web

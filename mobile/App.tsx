@@ -5,7 +5,7 @@ export function App() {
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
       <Text accessibilityRole="header" style={styles.title}>
-        Gestion associative
+        Unify
       </Text>
       <Text style={styles.subtitle}>Socle technique — espace en construction.</Text>
     </View>

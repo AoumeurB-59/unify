@@ -1,4 +1,4 @@
-# Gestion associative
+# Unify
 
 Vocabulaire du domaine d'une application de gestion d'une association unique : personnes, activités, inscriptions, adhésions, cotisations et paiements. Le français est la langue de référence du produit.
 
