@@ -19,7 +19,10 @@ import org.springframework.web.util.UriUtils;
 public class KeycloakAdminAdapter implements IdentityProviderPort {
 
   private static final String CONFIGURE_TOTP = "CONFIGURE_TOTP";
+  private static final String OTP_CREDENTIAL_TYPE = "otp";
   private static final ParameterizedTypeReference<Map<String, Object>> JSON_OBJECT =
+      new ParameterizedTypeReference<>() {};
+  private static final ParameterizedTypeReference<List<Map<String, Object>>> JSON_LIST =
       new ParameterizedTypeReference<>() {};
 
   private final KeycloakAdminProperties properties;
@@ -35,41 +38,58 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
     restClient
         .post()
         .uri(userEndpoint(subject) + "/logout")
-        .header(HttpHeaders.AUTHORIZATION, bearerToken())
+        .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
         .retrieve()
         .toBodilessEntity();
   }
 
   @Override
   public void requireMfa(String subject) {
+    String authorization = authorizationHeader();
     String userUrl = userEndpoint(subject);
-    String accessToken = bearerToken();
+    if (hasOtpCredential(userUrl + "/credentials", authorization)) {
+      return;
+    }
     Map<String, Object> user =
         restClient
             .get()
             .uri(userUrl)
-            .header(HttpHeaders.AUTHORIZATION, accessToken)
+            .header(HttpHeaders.AUTHORIZATION, authorization)
             .retrieve()
             .body(JSON_OBJECT);
     if (user == null) {
       throw new IllegalStateException("Utilisateur Keycloak introuvable : " + subject);
     }
     List<String> requiredActions = requiredActionsOf(user);
-    if (!requiredActions.contains(CONFIGURE_TOTP)) {
-      requiredActions.add(CONFIGURE_TOTP);
-      user.put("requiredActions", requiredActions);
+    if (requiredActions.contains(CONFIGURE_TOTP)) {
+      return;
     }
+    requiredActions.add(CONFIGURE_TOTP);
+    user.put("requiredActions", requiredActions);
     restClient
         .put()
         .uri(userUrl)
-        .header(HttpHeaders.AUTHORIZATION, accessToken)
+        .header(HttpHeaders.AUTHORIZATION, authorization)
         .contentType(MediaType.APPLICATION_JSON)
         .body(user)
         .retrieve()
         .toBodilessEntity();
   }
 
-  private String bearerToken() {
+  private boolean hasOtpCredential(String credentialsUrl, String authorization) {
+    List<Map<String, Object>> credentials =
+        restClient
+            .get()
+            .uri(credentialsUrl)
+            .header(HttpHeaders.AUTHORIZATION, authorization)
+            .retrieve()
+            .body(JSON_LIST);
+    return credentials != null
+        && credentials.stream()
+            .anyMatch(credential -> OTP_CREDENTIAL_TYPE.equals(credential.get("type")));
+  }
+
+  private String authorizationHeader() {
     MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
     form.add("grant_type", "client_credentials");
     form.add("client_id", properties.clientId());

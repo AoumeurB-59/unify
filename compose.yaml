@@ -43,6 +43,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_SSL: ${SMTP_SSL:-false}
       WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:5173}
       MOBILE_REDIRECT_URI: ${MOBILE_REDIRECT_URI:-unifymobile://auth/callback}
       KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:?KEYCLOAK_BACKEND_CLIENT_SECRET est requis dans .env}
@@ -144,6 +145,7 @@ services:
       args:
         VITE_OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/unify
         VITE_OIDC_CLIENT_ID: unify-web
+        VITE_OIDC_SCOPE: ${VITE_OIDC_SCOPE:-openid profile email}
     ports:
       - "127.0.0.1:5173:80"
     healthcheck:

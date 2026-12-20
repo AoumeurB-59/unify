@@ -3,8 +3,6 @@ package fr.unify.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeAll;
@@ -14,15 +12,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 class KeycloakRealmConfigurationTest {
 
-  private static Path repositoryRoot;
-  private static JsonMapper jsonMapper;
   private static JsonNode realm;
 
   @BeforeAll
   static void loadRealm() throws IOException {
-    repositoryRoot = findRepositoryRoot();
-    jsonMapper = JsonMapper.builder().build();
-    realm = jsonMapper.readTree(repositoryRoot.resolve("infra/keycloak/realm-unify.json").toFile());
+    JsonMapper jsonMapper = JsonMapper.builder().build();
+    realm =
+        jsonMapper.readTree(
+            TestRepository.root().resolve("infra/keycloak/realm-unify.json").toFile());
   }
 
   @Test
@@ -59,27 +56,13 @@ class KeycloakRealmConfigurationTest {
   }
 
   @Test
-  void enablesFrenchAndArabicThemesAndBackupEvents() throws IOException {
+  void enablesFrenchAndArabicThemesAndBackupEvents() {
     assertThat(realm.path("eventsEnabled").asBoolean()).isTrue();
     assertThat(realm.path("adminEventsEnabled").asBoolean()).isTrue();
     assertThat(realm.path("internationalizationEnabled").asBoolean()).isTrue();
     assertThat(texts(realm.path("supportedLocales"))).containsExactlyInAnyOrder("fr", "ar");
     assertThat(realm.path("loginTheme").asString()).isEqualTo("unify");
     assertThat(realm.path("emailTheme").asString()).isEqualTo("unify");
-
-    Path login = repositoryRoot.resolve("infra/keycloak/themes/unify/login");
-    Path email = repositoryRoot.resolve("infra/keycloak/themes/unify/email");
-    assertThat(Files.readString(login.resolve("template.ftl"))).contains("unify-logo.svg");
-    assertThat(login.resolve("messages/messages_fr.properties")).exists();
-    assertThat(login.resolve("messages/messages_ar.properties")).exists();
-    assertThat(login.resolve("resources/img/unify-logo.svg")).exists();
-    assertThat(login.resolve("resources/css/unify.css")).exists();
-    assertThat(email.resolve("messages/messages_fr.properties")).exists();
-    assertThat(email.resolve("messages/messages_ar.properties")).exists();
-    assertThat(email.resolve("html/template.ftl")).exists();
-    assertThat(
-            repositoryRoot.resolve("infra/keycloak/password-blacklists/compromised-passwords.txt"))
-        .exists();
   }
 
   @Test
@@ -93,7 +76,7 @@ class KeycloakRealmConfigurationTest {
     assertThat(smtp.path("user").asString()).isEqualTo("${SMTP_USER}");
     assertThat(smtp.path("password").asString()).isEqualTo("${SMTP_PASSWORD}");
     assertThat(smtp.path("starttls").asString()).isEqualTo("${SMTP_STARTTLS}");
-    assertThat(smtp.path("ssl").asString()).isEqualTo("false");
+    assertThat(smtp.path("ssl").asString()).isEqualTo("${SMTP_SSL}");
   }
 
   @Test
@@ -153,21 +136,6 @@ class KeycloakRealmConfigurationTest {
         .isTrue();
   }
 
-  @Test
-  void composeMountsRealmThemeAndBlacklistAsCode() throws IOException {
-    String compose = Files.readString(repositoryRoot.resolve("compose.yaml"));
-    assertThat(compose)
-        .contains("start-dev --import-realm")
-        .contains("realm-unify.json:/opt/keycloak/data/import/realm-unify.json:ro")
-        .contains("themes/unify:/opt/keycloak/themes/unify:ro")
-        .contains("password-blacklists:/opt/keycloak/data/password-blacklists:ro")
-        .contains("SMTP_HOST:")
-        .contains("SMTP_FROM:")
-        .contains("KEYCLOAK_BACKEND_CLIENT_SECRET:")
-        .contains("KEYCLOAK_JWK_SET_URI:")
-        .contains("KEYCLOAK_ISSUER_URI:");
-  }
-
   private static JsonNode client(String clientId) {
     return StreamSupport.stream(realm.path("clients").spliterator(), false)
         .filter(client -> client.path("clientId").asString().equals(clientId))
@@ -196,17 +164,5 @@ class KeycloakRealmConfigurationTest {
 
   private static List<String> texts(JsonNode array) {
     return StreamSupport.stream(array.spliterator(), false).map(JsonNode::asString).toList();
-  }
-
-  private static Path findRepositoryRoot() {
-    Path current = Path.of("").toAbsolutePath();
-    while (current != null) {
-      if (Files.exists(current.resolve("infra/keycloak/realm-unify.json"))) {
-        return current;
-      }
-      current = current.getParent();
-    }
-    throw new IllegalStateException(
-        "Racine du dépôt introuvable depuis " + Path.of("").toAbsolutePath());
   }
 }

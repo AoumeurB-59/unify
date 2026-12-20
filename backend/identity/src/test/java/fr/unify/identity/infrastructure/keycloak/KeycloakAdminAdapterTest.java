@@ -83,17 +83,27 @@ class KeycloakAdminAdapterTest {
   }
 
   @Test
-  void requiringMfaIsIdempotentWhenAlreadyEnrolled() {
+  void doesNotRewriteUserWhenTotpIsAlreadyRequired() {
     keycloak.userRequiredActions(List.of("CONFIGURE_TOTP"));
 
     identityProvider.requireMfa(SUBJECT);
 
-    Request put =
-        keycloak.requests().stream()
-            .filter(request -> request.method().equals("PUT"))
-            .findFirst()
-            .orElseThrow();
-    assertThat(countOccurrences(put.body(), "CONFIGURE_TOTP")).isEqualTo(1);
+    assertThat(keycloak.requests())
+        .noneMatch(request ->
+            request.method().equals("PUT")
+                && request.path().equals("/admin/realms/unify/users/" + SUBJECT));
+  }
+
+  @Test
+  void doesNotRequireTotpWhenUserAlreadyHasOtpCredential() {
+    keycloak.userCredentials(List.of("otp"));
+
+    identityProvider.requireMfa(SUBJECT);
+
+    assertThat(keycloak.requests())
+        .noneMatch(request ->
+            !request.path().endsWith("/credentials")
+                && request.path().contains("/admin/realms/unify/users/"));
   }
 
   @Test
@@ -154,16 +164,6 @@ class KeycloakAdminAdapterTest {
                     parts.length > 1 ? URLDecoder.decode(parts[1], StandardCharsets.UTF_8) : ""));
   }
 
-  private static int countOccurrences(String text, String token) {
-    int count = 0;
-    int index = 0;
-    while ((index = text.indexOf(token, index)) >= 0) {
-      count++;
-      index += token.length();
-    }
-    return count;
-  }
-
   record Request(String method, String path, String authorization, String body) {}
 
   private static final class StubKeycloakAdminServer implements AutoCloseable {
@@ -172,6 +172,7 @@ class KeycloakAdminAdapterTest {
     private final String baseUrl;
     private final List<Request> requests = new CopyOnWriteArrayList<>();
     private volatile List<String> requiredActions = List.of();
+    private volatile List<String> credentialTypes = List.of();
     private volatile String tokenResponse =
         "{\"access_token\":\"admin-token\",\"expires_in\":300,\"token_type\":\"Bearer\"}";
     private volatile String userResponse;
@@ -200,6 +201,10 @@ class KeycloakAdminAdapterTest {
       requiredActions = actions;
     }
 
+    void userCredentials(List<String> types) {
+      credentialTypes = types;
+    }
+
     void tokenResponse(String response) {
       tokenResponse = response;
     }
@@ -217,6 +222,12 @@ class KeycloakAdminAdapterTest {
 
       if (path.equals("/realms/unify/protocol/openid-connect/token") && method.equals("POST")) {
         respond(exchange, 200, tokenResponse);
+      } else if (method.equals("GET") && path.endsWith("/credentials")) {
+        String credentials =
+            credentialTypes.stream()
+                .map(type -> "{\"type\":\"" + type + "\"}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        respond(exchange, 200, credentials);
       } else if (method.equals("GET") && path.startsWith("/admin/realms/unify/users/")) {
         if (userResponse != null) {
           respond(exchange, 200, userResponse);

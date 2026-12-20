@@ -117,7 +117,7 @@ Procédures détaillées : `docs/operations/runbook.md`.
   `UNIFY_CORS_ALLOWED_ORIGINS` (défaut `WEB_BASE_URL`).
 - **E-mails techniques** : émis par Keycloak via un relais SMTP configuré uniquement par variables
   d'environnement (`SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_FROM_DISPLAY_NAME`, `SMTP_REPLY_TO`,
-  `SMTP_AUTH`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`) ; Mailpit capture tous les e-mails
+  `SMTP_AUTH`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `SMTP_SSL`) ; Mailpit capture tous les e-mails
   en développement (http://localhost:8025).
 - **Événements** : les événements d'authentification et d'administration Keycloak sont activés
   côté serveur en secours ; le listener SPI vers le journal d'audit applicatif arrive au ticket 12.

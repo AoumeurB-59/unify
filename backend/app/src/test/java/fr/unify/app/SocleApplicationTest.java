@@ -162,8 +162,15 @@ class SocleApplicationTest {
             .findFirst()
             .orElseThrow(() -> new AssertionError("Aucun log corrélé à la trace " + traceId));
 
+    String correlatedSpanId = OtlpCaptureServer.spanId(correlatedLog);
     assertThat(traceId).hasSize(32);
-    assertThat(OtlpCaptureServer.spanId(correlatedLog)).hasSize(16);
+    assertThat(correlatedSpanId).hasSize(16);
+    assertThat(OTLP.spans())
+        .anySatisfy(span -> {
+          assertThat(span.serviceName()).isEqualTo("unify-backend");
+          assertThat(OtlpCaptureServer.traceId(span.span())).isEqualTo(traceId);
+          assertThat(OtlpCaptureServer.spanId(span.span())).isEqualTo(correlatedSpanId);
+        });
     assertThat(correlatedLog.getSeverityText()).isEqualTo("INFO");
   }
 

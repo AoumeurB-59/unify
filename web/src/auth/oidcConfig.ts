@@ -9,11 +9,7 @@ export interface OidcConfig {
 export const CALLBACK_PATH = '/auth/callback';
 
 export function buildOidcConfig(
-  env: {
-    VITE_OIDC_ISSUER?: string;
-    VITE_OIDC_CLIENT_ID?: string;
-    VITE_OIDC_SCOPE?: string;
-  },
+  env: Pick<ImportMetaEnv, 'VITE_OIDC_ISSUER' | 'VITE_OIDC_CLIENT_ID' | 'VITE_OIDC_SCOPE'>,
   location: Pick<Location, 'origin'>,
 ): OidcConfig {
   return {

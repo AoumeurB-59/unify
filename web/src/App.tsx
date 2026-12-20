@@ -44,21 +44,12 @@ export function App({ auth = oidcAuthClient }: AppProps) {
     };
   }, [auth]);
 
-  async function login() {
+  async function runAuthAction(action: () => Promise<void>, errorMessage: string) {
     setActionError(null);
     try {
-      await auth.login();
+      await action();
     } catch {
-      setActionError('Impossible de démarrer la connexion.');
-    }
-  }
-
-  async function logout() {
-    setActionError(null);
-    try {
-      await auth.logout();
-    } catch {
-      setActionError('Impossible de se déconnecter.');
+      setActionError(errorMessage);
     }
   }
 
@@ -70,7 +61,12 @@ export function App({ auth = oidcAuthClient }: AppProps) {
       {state.status === 'loading' && <p>Chargement…</p>}
 
       {state.status === 'anonymous' && (
-        <button type="button" onClick={() => void login()}>
+        <button
+          type="button"
+          onClick={() =>
+            void runAuthAction(() => auth.login(), 'Impossible de démarrer la connexion.')
+          }
+        >
           Se connecter
         </button>
       )}
@@ -78,7 +74,10 @@ export function App({ auth = oidcAuthClient }: AppProps) {
       {state.status === 'authenticated' && (
         <section aria-label="Session">
           <p>Connecté en tant que {state.user.email}</p>
-          <button type="button" onClick={() => void logout()}>
+          <button
+            type="button"
+            onClick={() => void runAuthAction(() => auth.logout(), 'Impossible de se déconnecter.')}
+          >
             Se déconnecter
           </button>
         </section>

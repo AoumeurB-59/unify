@@ -276,7 +276,7 @@
     "user": "${SMTP_USER}",
     "password": "${SMTP_PASSWORD}",
     "starttls": "${SMTP_STARTTLS}",
-    "ssl": "false"
+    "ssl": "${SMTP_SSL}"
   },
   "identityProviders": [],
   "identityProviderMappers": [],

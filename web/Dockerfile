@@ -11,8 +11,10 @@ COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src ./src
 ARG VITE_OIDC_ISSUER=http://localhost:8180/realms/unify
 ARG VITE_OIDC_CLIENT_ID=unify-web
+ARG VITE_OIDC_SCOPE="openid profile email"
 ENV VITE_OIDC_ISSUER=$VITE_OIDC_ISSUER
 ENV VITE_OIDC_CLIENT_ID=$VITE_OIDC_CLIENT_ID
+ENV VITE_OIDC_SCOPE=$VITE_OIDC_SCOPE
 RUN npm run build
 
 FROM nginx:alpine AS runtime

@@ -17,7 +17,7 @@ Toutes les commandes sont à lancer depuis **Git Bash** à la racine du dépôt 
 
    `.env.example` contient les valeurs de développement : `KEYCLOAK_BACKEND_CLIENT_SECRET`,
    `KEYCLOAK_PUBLIC_URL=http://localhost:8180`, `WEB_BASE_URL=http://localhost:5173`,
-   `SMTP_HOST=mailpit`, `SMTP_PORT=1025`, `SMTP_FROM=no-reply@unify.local`, etc.
+   `SMTP_HOST=mailpit`, `SMTP_PORT=1025`, `SMTP_FROM=no-reply@unify.local`, `SMTP_SSL=false`, etc.
 
 ## 1. Vérifications automatisées
 
@@ -33,11 +33,13 @@ Attendu :
 
 - Backend **BUILD SUCCESS** : `MfaPolicyTest` (MFA obligatoire pour Administrateur et Personnel
   administratif, facultative sinon, union des Profils), `KeycloakAdminAdapterTest` (jeton client
-  credentials, révocation via `POST .../users/{sub}/logout`, exigence TOTP via `CONFIGURE_TOTP`),
-  `ResourceServerSecurityTest` (401 sans jeton / jeton invalide, expiré, mauvaise clé, mauvais
-  émetteur ; 200 avec jeton valide ; endpoints publics ; CORS) et
-  `KeycloakRealmConfigurationTest` (realm en code, thèmes, blacklist, clients, flux TOTP/codes de
-  secours, SMTP par variables d'environnement).
+  credentials, révocation via `POST .../users/{sub}/logout`, exigence TOTP via `CONFIGURE_TOTP`,
+  idempotence), `ResourceServerSecurityTest` (401 sans jeton / jeton invalide, expiré, mauvaise
+  clé, mauvais émetteur ; 200 avec jeton valide ; endpoints publics ; CORS),
+  `KeycloakRealmConfigurationTest` (contrat du realm en code) et `KeycloakRealmIntegrationTest`
+  (import réel du realm dans un conteneur Keycloak Testcontainers : résolution des variables
+  d'environnement, thème FR/AR RTL, politique de mot de passe + blacklist locale, API Admin avec
+  le client de service, révocation de session).
 - Frontend : tests Vitest de la configuration OIDC (`response_type=code`, aucun secret client),
   du client `OidcAuthClient` et de l'interface de connexion ; couverture ≥ 80 %.
 - Mobile : `npm run typecheck` OK.

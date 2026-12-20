@@ -1,4 +1,4 @@
-import { User } from 'oidc-client-ts';
+import { OidcClient, User, UserManager } from 'oidc-client-ts';
 import { describe, expect, it, vi } from 'vitest';
 import {
   OidcAuthClient,
@@ -16,10 +16,11 @@ const config: OidcConfig = {
   scope: 'openid profile email',
 };
 
-function user(profile: Record<string, unknown> & { sub: string }): User {
+function user(profile: Record<string, unknown> & { sub: string }, expiresAt = 1893456000): User {
   return new User({
     access_token: 'access-token',
     token_type: 'Bearer',
+    expires_at: expiresAt,
     profile: {
       iss: 'http://localhost:8180/realms/unify',
       aud: ['unify-web'],
@@ -37,30 +38,40 @@ function fakeManager(userValue: User | null = null): UserManagerLike {
     signinRedirectCallback: vi
       .fn()
       .mockResolvedValue(user({ sub: 'sub-1', email: 'invite@example.test' })),
+    signinSilent: vi.fn().mockResolvedValue(null),
+    removeUser: vi.fn().mockResolvedValue(undefined),
     signoutRedirect: vi.fn().mockResolvedValue(undefined),
   };
 }
 
-describe('settings OIDC', () => {
-  it('configure un client public en Authorization Code sans secret', () => {
-    const settings = buildUserManagerSettings(config);
+describe('client OIDC public', () => {
+  it('génère une requête Authorization Code + PKCE S256 sans secret client', async () => {
+    const client = new OidcClient({
+      ...buildUserManagerSettings(config),
+      metadata: {
+        issuer: config.issuer,
+        authorization_endpoint: `${config.issuer}/protocol/openid-connect/auth`,
+        token_endpoint: `${config.issuer}/protocol/openid-connect/token`,
+        end_session_endpoint: `${config.issuer}/protocol/openid-connect/logout`,
+        jwks_uri: `${config.issuer}/protocol/openid-connect/certs`,
+      },
+    });
 
-    expect(settings.authority).toBe(config.issuer);
-    expect(settings.client_id).toBe('unify-web');
-    expect(settings.redirect_uri).toBe(config.redirectUri);
-    expect(settings.post_logout_redirect_uri).toBe(config.postLogoutRedirectUri);
-    expect(settings.response_type).toBe('code');
-    expect(settings.scope).toBe('openid profile email');
-    expect(settings.automaticSilentRenew).toBe(false);
-    expect(settings).not.toHaveProperty('client_secret');
+    const request = await client.createSigninRequest({});
+    const url = new URL(request.url);
+
+    expect(url.searchParams.get('client_id')).toBe('unify-web');
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('redirect_uri')).toBe(config.redirectUri);
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(url.searchParams.has('client_secret')).toBe(false);
   });
 
-  it('crée un UserManager standard avec ces paramètres', () => {
-    const manager = createUserManager(config);
+  it('crée un UserManager standard pour la session navigateur', () => {
+    const manager: UserManager = createUserManager(config);
 
-    expect(manager.settings.authority).toBe(config.issuer);
-    expect(manager.settings.client_id).toBe('unify-web');
-    expect(manager.settings.response_type).toBe('code');
+    expect(manager).toBeInstanceOf(UserManager);
   });
 });
 
@@ -95,6 +106,28 @@ describe('OidcAuthClient', () => {
     const auth = new OidcAuthClient(fakeManager(null), () => '/');
 
     await expect(auth.getCurrentUser()).resolves.toBeNull();
+  });
+
+  it('renouvelle silencieusement une session expirée', async () => {
+    const renewed = user({ sub: 'sub-1', email: 'renouvele@example.test' });
+    const manager = fakeManager(user({ sub: 'sub-1', email: 'ancien@example.test' }, 1));
+    manager.signinSilent = vi.fn().mockResolvedValue(renewed);
+    const auth = new OidcAuthClient(manager, () => '/');
+
+    await expect(auth.getCurrentUser()).resolves.toEqual({
+      email: 'renouvele@example.test',
+      name: 'renouvele@example.test',
+    });
+    expect(manager.signinSilent).toHaveBeenCalledOnce();
+  });
+
+  it('efface la session lorsque le renouvellement silencieux échoue', async () => {
+    const manager = fakeManager(user({ sub: 'sub-1', email: 'ancien@example.test' }, 1));
+    manager.signinSilent = vi.fn().mockRejectedValue(new Error('refresh expiré'));
+    const auth = new OidcAuthClient(manager, () => '/');
+
+    await expect(auth.getCurrentUser()).resolves.toBeNull();
+    expect(manager.removeUser).toHaveBeenCalledOnce();
   });
 
   it('détecte l’URL de retour OIDC', () => {

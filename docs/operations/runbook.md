@@ -57,6 +57,7 @@ cp .env.example .env
 | `SMTP_AUTH`                | Authentification SMTP (`true`/`false`)                 | non (défaut `false`) | `false` |
 | `SMTP_USER` / `SMTP_PASSWORD` | Identifiants SMTP (si `SMTP_AUTH=true`)             | non (vides) | — |
 | `SMTP_STARTTLS`            | Activation STARTTLS (`true`/`false`)                  | non (défaut `false`) | `false` |
+| `SMTP_SSL`                 | Connexion SMTP implicite TLS (`true`/`false`)         | non (défaut `false`) | `false` |
 | `GRAFANA_ADMIN_USER`       | Administrateur initial de Grafana                     | non (défaut `admin`) | `admin` |
 | `GRAFANA_ADMIN_PASSWORD`   | Mot de passe de l'administrateur Grafana initial      | **oui** | `change-me-local-dev`   |
 
@@ -176,7 +177,16 @@ curl -fsS -H "Authorization: Bearer $KC_ADMIN_TOKEN" http://localhost:8180/admin
 E-mails techniques : en développement, Keycloak envoie vers `mailpit:1025` et tous les e-mails
 sont consultables sur http://localhost:8025 (aucun envoi réel). En production, renseigner les
 variables `SMTP_*` avec le relais français et le domaine expéditeur dédiés (hors code source,
-ADR 0029).
+ADR 0029). Les placeholders `${SMTP_*}` du realm sont résolus **une seule fois à l'import** : après
+un changement de relais ou de domaine, supprimer le realm puis le réimporter (ou réinitialiser les
+volumes en développement).
+
+Liste locale de mots de passe compromis : le fichier
+`infra/keycloak/password-blacklists/compromised-passwords.txt` (un mot de passe en minuscules par
+ligne) est versionné dans l'infrastructure, sans appel externe (ADR 0028). Pour la mettre à jour
+périodiquement, remplacer son contenu depuis une liste hors ligne et redémarrer Keycloak ou
+attendre le rechargement automatique du fournisseur (intervalle de vérification 60 s par défaut) ;
+en cas d'ajout d'un nouveau fichier, adapter `passwordBlacklist(<nom-fichier>)` dans le realm.
 
 ## Observabilité
 

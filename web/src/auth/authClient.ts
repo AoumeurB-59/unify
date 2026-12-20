@@ -23,6 +23,8 @@ export interface UserManagerLike {
   getUser: () => Promise<User | null>;
   signinRedirect: () => Promise<void>;
   signinRedirectCallback: () => Promise<User>;
+  signinSilent: () => Promise<User | null>;
+  removeUser: () => Promise<void>;
   signoutRedirect: () => Promise<void>;
 }
 
@@ -68,7 +70,19 @@ export class OidcAuthClient implements AuthClient {
 
   async getCurrentUser(): Promise<AuthenticatedUser | null> {
     const user = await this.manager.getUser();
-    return user === null ? null : toAuthenticatedUser(user);
+    if (user === null) {
+      return null;
+    }
+    if (!user.expired) {
+      return toAuthenticatedUser(user);
+    }
+    try {
+      const renewed = await this.manager.signinSilent();
+      return renewed === null ? null : toAuthenticatedUser(renewed);
+    } catch {
+      await this.manager.removeUser();
+      return null;
+    }
   }
 
   async login(): Promise<void> {

@@ -17,7 +17,7 @@ export const mobileOidcClient: PublicOidcClientConfig = {
   issuer: 'http://localhost:8180/realms/unify',
   clientId: 'unify-mobile',
   redirectUri: 'unifymobile://auth/callback',
-  postLogoutRedirectUri: 'unifymobile://',
+  postLogoutRedirectUri: 'unifymobile://auth/callback',
   scope: 'openid profile email',
   responseType: 'code',
   usePkce: true,
