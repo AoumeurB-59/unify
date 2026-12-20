@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-gestion_associative}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -34,7 +34,7 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD est requis dans .env}
       KC_HEALTH_ENABLED: "true"
     ports:
-      - "8180:8080"
+      - "127.0.0.1:8180:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -58,8 +58,8 @@ services:
   mailpit:
     image: axllent/mailpit:v1.35.1
     ports:
-      - "8025:8025"
-      - "1025:1025"
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8025/readyz"]
       interval: 10s
@@ -79,7 +79,7 @@ services:
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-gestion_associative}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,7 +100,7 @@ services:
     environment:
       WORKER_SERVER_PORT: "8081"
     ports:
-      - "8081:8081"
+      - "127.0.0.1:8081:8081"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/actuator/health/readiness"]
       interval: 10s
@@ -116,7 +116,7 @@ services:
       context: .
       dockerfile: web/Dockerfile
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz"]
       interval: 10s

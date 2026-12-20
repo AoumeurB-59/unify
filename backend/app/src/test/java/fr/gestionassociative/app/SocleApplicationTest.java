@@ -56,6 +56,10 @@ class SocleApplicationTest {
     ResponseEntity<String> response = restTemplate.getForEntity("/v3/api-docs", String.class);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(response.getBody()).contains("/api/v1/health");
+    assertThat(response.getBody())
+        .contains("\"openapi\":\"3.1.0\"")
+        .contains("\"title\":\"API Gestion associative\"")
+        .contains("\"operationId\":\"getHealth\"")
+        .contains("/api/v1/health");
   }
 }

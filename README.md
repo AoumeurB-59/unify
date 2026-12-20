@@ -21,7 +21,7 @@ Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0018 à 
 
 ## Prérequis
 
-- Docker 29+ avec Docker Compose v2/v5 (pour la pile complète et les tests Testcontainers)
+- Docker 29+ avec Docker Compose (v2+) pour la pile complète et les tests Testcontainers
 - JDK 21 (le build cible Java 21 ; Maven est fourni par le wrapper `./mvnw`)
 - Node.js 24 et npm 11 (Web et Mobile)
 - Git
@@ -62,8 +62,13 @@ Procédures détaillées : `docs/operations/runbook.md`.
 ```bash
 ./mvnw -B verify                     # compile, tests, Spotless, Checkstyle, JaCoCo, ArchUnit (Docker requis)
 ./mvnw -B verify -Psecurity          # ajoute l'analyse de vulnérabilités OWASP (NVD_API_KEY recommandé)
-./mvnw -B -pl backend/app -am spring-boot:run   # API sur http://localhost:8080
-./mvnw -B -pl worker spring-boot:run            # worker sur http://localhost:8081
+
+# API sur http://localhost:8080 (PostgreSQL local requis : docker compose up -d postgres)
+./mvnw -B -pl backend/app -am install -DskipTests
+./mvnw -B -pl backend/app spring-boot:run
+
+# Worker sur http://localhost:8081
+./mvnw -B -pl worker spring-boot:run
 ```
 
 Au démarrage, l'API attend une base PostgreSQL accessible via `SPRING_DATASOURCE_URL`,

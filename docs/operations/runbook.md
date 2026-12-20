@@ -36,11 +36,12 @@ cp .env.example .env
 | `KEYCLOAK_ADMIN_USERNAME`  | Administrateur initial de la console Keycloak         | non (défaut `admin`) | `admin` |
 | `KEYCLOAK_ADMIN_PASSWORD`  | Mot de passe de l'administrateur Keycloak initial     | **oui** | `change-me-local-dev`   |
 
-Variables passées directement aux conteneurs par Compose (non exposées dans `.env.example`) :
+Variables lues par les applications et injectées par Compose (non exposées dans `.env.example`) :
 
 - `backend` : `SPRING_DATASOURCE_URL` (`jdbc:postgresql://postgres:5432/<POSTGRES_DB>`),
-  `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` ; port interne `SERVER_PORT` (défaut `8080`).
-- `worker` : `WORKER_SERVER_PORT` (défaut `8081`).
+  `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` ; le port d'écoute `SERVER_PORT`
+  (défaut `8080`) est défini dans `application.yml`, pas dans Compose.
+- `worker` : `WORKER_SERVER_PORT` (défaut `8081`, injecté par Compose à `8081`).
 - `keycloak` : `KC_DB=postgres`, `KC_DB_URL=jdbc:postgresql://postgres:5432/keycloak`, `KC_DB_USERNAME`,
   `KC_DB_PASSWORD` (réutilise les variables PostgreSQL), `KC_BOOTSTRAP_ADMIN_USERNAME/PASSWORD`,
   `KC_HEALTH_ENABLED=true`.
@@ -86,7 +87,7 @@ curl -fsS http://localhost:8025/readyz
 | Symptôme                                              | Pistes                                                                                   |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `POSTGRES_PASSWORD est requis dans .env` au démarrage | `.env` absent ou incomplet : `cp .env.example .env`.                                     |
-| Port déjà utilisé (`5432`, `8080`, `8081`, `5173`, `8025`, `8180`) | Arrêter le processus local concerné ou adapter le port hôte dans `compose.yaml`. |
+| Port déjà utilisé (`5432`, `8080`, `8081`, `5173`, `8025`, `1025`, `8180`) | Arrêter le processus local concerné ou adapter le port hôte dans `compose.yaml`. |
 | `keycloak` reste `starting` longtemps                 | Premier démarrage (augmentation Quarkus + schéma) : compter 1 à 2 minutes ; suivre `docker compose logs -f keycloak`. |
 | `backend` ne démarre pas                              | Vérifier `docker compose logs backend` : base accessible (`postgres` healthy), migrations Flyway valides. |
 | Schéma ou données incohérents après un changement de migration | En développement uniquement : `docker compose down -v` puis `docker compose up -d --build` (réinitialise la base). |
