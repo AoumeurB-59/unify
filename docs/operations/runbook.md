@@ -60,7 +60,10 @@ Variables lues par les applications et injectées par Compose (non exposées dan
   `KC_DB_PASSWORD` (réutilise les variables PostgreSQL), `KC_BOOTSTRAP_ADMIN_USERNAME/PASSWORD`,
   `KC_HEALTH_ENABLED=true`.
 - `grafana` : `GF_SECURITY_ADMIN_USER/PASSWORD` (depuis `GRAFANA_ADMIN_*`), désactivation des
-  rapports d'usage, vérifications de mises à jour, liens de retour et flux d'actualités.
+  rapports d'usage (`GF_ANALYTICS_REPORTING_ENABLED=false`), vérifications de mises à jour
+  (`GF_ANALYTICS_CHECK_FOR_UPDATES=false`, `GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false`), liens de
+  retour (`GF_ANALYTICS_FEEDBACK_LINKS_ENABLED=false`) et flux d'actualités
+  (`GF_NEWS_NEWS_FEED_ENABLED=false`).
 
 Variables OTLP optionnelles lues par les applications (valeurs par défaut dans `application.yml`) :
 `OTEL_EXPORTER_OTLP_ENDPOINT` (défaut `http://localhost:4318`), `OTEL_TRACES_SAMPLING_PROBABILITY`
@@ -86,10 +89,11 @@ docker compose logs -f backend
 # Redémarrer un service
 docker compose restart backend
 
-# Arrêter en conservant les données (volume postgres-data)
+# Arrêter en conservant les données (volumes postgres-data et volumes d'observabilité)
 docker compose down
 
-# Arrêter et réinitialiser complètement (supprime le volume PostgreSQL)
+# Arrêter et réinitialiser complètement (supprime les volumes postgres-data, tempo-data,
+# loki-data, prometheus-data et grafana-data)
 docker compose down -v
 ```
 

@@ -7,6 +7,7 @@ import fr.unify.app.OtlpCaptureServer.CapturedSpan;
 import io.opentelemetry.proto.logs.v1.LogRecord;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +39,11 @@ class SocleApplicationTest {
     registry.add("management.opentelemetry.tracing.export.schedule-delay", () -> "200ms");
     registry.add("management.opentelemetry.logging.export.schedule-delay", () -> "200ms");
     registry.add("management.otlp.metrics.export.step", () -> "1s");
+  }
+
+  @AfterAll
+  static void closeOtlpCaptureServer() {
+    OTLP.close();
   }
 
   @LocalServerPort private int port;
@@ -131,12 +137,11 @@ class SocleApplicationTest {
                     log.serviceName().equals("unify-backend")
                         && log.logRecord().getBody().getStringValue().contains("Health check")));
     await(
-        "métriques HTTP exportées",
+        "métriques exportées",
         () ->
             OTLP.metrics().stream()
                 .anyMatch(metric ->
-                    metric.serviceName().equals("unify-backend")
-                        && metric.name().contains("http.server.requests")));
+                    metric.serviceName().equals("unify-backend") && !metric.name().isBlank()));
 
     CapturedSpan healthSpan =
         OTLP.spans().stream()

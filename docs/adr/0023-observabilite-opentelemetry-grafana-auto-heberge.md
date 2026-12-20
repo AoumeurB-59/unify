@@ -22,7 +22,8 @@ L'instrumentation est **OpenTelemetry** (traces, métriques, logs) dans le backe
   `opentelemetry-logback-appender-1.0` configuré dans `logback-spring.xml` et installé par une
   configuration Spring (`OpenTelemetryLoggingConfiguration`) dans chaque application.
 - **Export** : OTLP/HTTP sur le port 4318 (`management.opentelemetry.otlp.endpoint`, surchargeable par
-  `OTEL_EXPORTER_OTLP_ENDPOINT`), échantillonnage à 100 % en développement, attributs de ressource
+  `OTEL_EXPORTER_OTLP_ENDPOINT`), échantillonnage par défaut à 100 % (surchargeable par
+  `OTEL_TRACES_SAMPLING_PROBABILITY`), attributs de ressource
   `service.name` (`unify-backend`/`unify-worker`) et `deployment.environment.name`.
 - **Collecteur** : `otel/opentelemetry-collector-contrib:0.167.0` reçoit OTLP gRPC/HTTP et exporte les
   traces vers Tempo (`otlp_grpc`), les logs vers Loki (`otlp_http` sur `/otlp`) et les métriques en

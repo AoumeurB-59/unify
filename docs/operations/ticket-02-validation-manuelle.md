@@ -121,7 +121,7 @@ La même corrélation est visible dans les logs console du backend :
 
 ```bash
 docker compose logs --tail=20 backend | grep "Health check requested"
-# attendu : ligne avec [traceId,spanId], ex. [38f9cab2...-c9b3a198...]
+# attendu : ligne avec [traceId-spanId], ex. [38f9cab2...-c9b3a198...]
 ```
 
 ### 3.3 Métriques dans Prometheus
@@ -183,7 +183,7 @@ Ouvrir http://localhost:3000 et se connecter avec `GRAFANA_ADMIN_USER` /
      internes ;
    - `compose.yaml` définit `GF_ANALYTICS_REPORTING_ENABLED=false`,
      `GF_ANALYTICS_CHECK_FOR_UPDATES=false`, `GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false`,
-     `GF_ANALYTICS_FEEDBACK_LINKS=false` et `GF_NEWS_NEWS_FEED_ENABLED=false` ;
+     `GF_ANALYTICS_FEEDBACK_LINKS_ENABLED=false` et `GF_NEWS_NEWS_FEED_ENABLED=false` ;
    - `infra/observability/loki.yaml` définit `analytics.reporting_enabled: false` ;
    - `infra/observability/tempo.yaml` définit `usage_report.reporting_enabled: false`.
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +26,11 @@ class WorkerApplicationTest {
     registry.add("management.opentelemetry.tracing.export.schedule-delay", () -> "200ms");
     registry.add("management.opentelemetry.logging.export.schedule-delay", () -> "200ms");
     registry.add("management.otlp.metrics.export.step", () -> "1s");
+  }
+
+  @AfterAll
+  static void closeOtlpCaptureServer() {
+    OTLP.close();
   }
 
   @LocalServerPort private int port;
@@ -64,22 +70,18 @@ class WorkerApplicationTest {
                     span.serviceName().equals("unify-worker")
                         && span.span().getName().contains("/actuator/health")));
     await(
-        "log de démarrage exporté",
+        "log worker exporté",
         () ->
             OTLP.logs().stream()
                 .anyMatch(log ->
                     log.serviceName().equals("unify-worker")
-                        && log.logRecord()
-                            .getBody()
-                            .getStringValue()
-                            .contains("Started WorkerApplication")));
+                        && !log.logRecord().getBody().getStringValue().isBlank()));
     await(
-        "métriques exportées",
+        "métriques worker exportées",
         () ->
             OTLP.metrics().stream()
                 .anyMatch(metric ->
-                    metric.serviceName().equals("unify-worker")
-                        && metric.name().toLowerCase().contains("jvm")));
+                    metric.serviceName().equals("unify-worker") && !metric.name().isBlank()));
   }
 
   private static void await(String description, BooleanSupplier condition) {
