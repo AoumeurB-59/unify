@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Contexte de build : racine du dépôt.
 
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /workspace
 
 # POMs de tous les modules : Maven charge le reactor complet même avec -pl.
@@ -21,7 +21,7 @@ COPY config/checkstyle/checkstyle.xml config/checkstyle/checkstyle.xml
 
 RUN mvn -B -q -DskipTests -pl backend/app -am package
 
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre-alpine AS runtime
 RUN addgroup -S app && adduser -S -G app app
 WORKDIR /app
 COPY --from=build /workspace/backend/app/target/app-*.jar app.jar
