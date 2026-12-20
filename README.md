@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose et CI bloquante migrés sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante et observabilité OpenTelemetry migrés sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 
 ## Stack
 
@@ -14,6 +14,7 @@ Unify est une application privée de gestion associative (adhérents, élèves, 
 | Mobile           | React Native 0.89 + TypeScript (squelette uniquement au lot 1)               |
 | Identité         | Keycloak 26 (auto-hébergé, base PostgreSQL dédiée)                            |
 | E-mails (dev)    | Mailpit (capture SMTP locale, aucun envoi réel)                               |
+| Observabilité    | OpenTelemetry (traces, métriques, logs OTLP), OTel Collector, Grafana 13, Loki 3, Tempo 3, Prometheus 3 |
 | Infra locale     | Docker Compose                                                                |
 | CI               | GitHub Actions (bloquante, seuils qualité ADR 0025)                           |
 
@@ -42,6 +43,11 @@ docker compose up -d --build
 | Worker (santé)  | http://localhost:8081/actuator/health/readiness                         |
 | Keycloak        | http://localhost:8180 (console admin, identifiants dans `.env`)         |
 | Mailpit         | http://localhost:8025 (SMTP sur le port 1025)                           |
+| Grafana         | http://localhost:3000 (identifiants `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` dans `.env`) |
+| Prometheus      | http://localhost:9090 (métriques OTLP collectées par l'OTel Collector)  |
+| Tempo           | http://localhost:3200 (traces OTLP)                                     |
+| Loki            | http://localhost:3100 (logs OTLP)                                       |
+| OTel Collector  | `localhost:4317` (gRPC) et `localhost:4318` (HTTP)                       |
 | PostgreSQL      | `localhost:5432` (base applicative + base `keycloak`)                   |
 
 Vérifier l'état de tous les services :
@@ -50,8 +56,27 @@ Vérifier l'état de tous les services :
 docker compose ps
 docker compose logs -f backend
 docker compose down          # arrêter sans perdre les données
-docker compose down -v       # arrêter et réinitialiser le volume PostgreSQL
+docker compose down -v       # arrêter et réinitialiser les volumes PostgreSQL et d'observabilité
 ```
+
+### Observabilité
+
+Le backend et le worker exportent leurs **traces, métriques et logs** en OTLP vers l'OTel Collector
+(`OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318` dans Compose). Le Collector route les
+traces vers Tempo, les logs vers Loki et les métriques vers Prometheus ; Grafana est pré-provisionné
+avec les trois sources de données et la corrélation trace ↔ logs (`trace_id`).
+
+Pour observer un appel API :
+
+```bash
+curl -fsS http://localhost:8080/api/v1/health
+# Ouvrir Grafana → Explore → Tempo : chercher service.name=unify-backend
+# Puis « Logs for this trace » (ou Loki : {service_name="unify-backend"} | trace_id="<traceId>")
+```
+
+Aucune donnée d'observabilité ne sort de la pile locale : les ports sont liés à `127.0.0.1`, le
+Collector n'exporte que vers Tempo, Loki et Prometheus, et les rapports d'usage/télémétrie Grafana,
+Loki et Tempo sont désactivés. Procédure complète : `docs/operations/ticket-02-validation-manuelle.md`.
 
 Procédures détaillées : `docs/operations/runbook.md`.
 
@@ -129,6 +154,7 @@ Les seuils sont définis par l'ADR 0025 et appliqués par la CI (`.github/workfl
 ├── web/              # SPA React + TypeScript (Vite)
 ├── mobile/           # squelette React Native + TypeScript
 ├── infra/
+│   ├── observability/ # configs OTel Collector, Tempo, Loki, Prometheus, provisioning Grafana
 │   ├── postgres/     # scripts d'initialisation PostgreSQL (base Keycloak)
 │   └── web/          # configuration nginx (SPA, en-têtes de sécurité, /healthz)
 ├── config/checkstyle # règles Checkstyle partagées
@@ -137,7 +163,7 @@ Les seuils sont définis par l'ADR 0025 et appliqués par la CI (`.github/workfl
 │   ├── specs/        # spécifications de lot
 │   ├── architecture/ # C4 initial (contexte + conteneurs)
 │   ├── api/          # contrat OpenAPI versionné
-│   └── operations/   # runbook d'exploitation
+│   └── operations/   # runbook d'exploitation et guides de validation
 ├── compose.yaml      # pile de développement complète
 ├── pom.xml           # reactor Maven (backend + worker)
 ├── .env.example      # variables locales attendues par Docker Compose
@@ -163,7 +189,8 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Contrat OpenAPI](docs/api/openapi.yaml)
 - [Runbook d'exploitation](docs/operations/runbook.md)
 - [Validation manuelle du ticket 01](docs/operations/ticket-01-validation-manuelle.md)
-- [ADR](docs/adr/) — notamment 0018 (monorepo), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
+- [Validation manuelle du ticket 02 — observabilité](docs/operations/ticket-02-validation-manuelle.md)
+- [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
 
 ## Sauvegardes
 

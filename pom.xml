@@ -31,6 +31,8 @@
     <springdoc.version>3.3.0</springdoc.version>
     <swagger-annotations.version>3.0.0</swagger-annotations.version>
     <archunit.version>1.5.1</archunit.version>
+    <opentelemetry-logback-appender.version>2.34.0-alpha</opentelemetry-logback-appender.version>
+    <opentelemetry-proto.version>1.12.0-alpha</opentelemetry-proto.version>
     <spotless.version>3.12.0</spotless.version>
     <checkstyle.plugin.version>3.6.0</checkstyle.plugin.version>
     <checkstyle.version>14.5.0</checkstyle.version>

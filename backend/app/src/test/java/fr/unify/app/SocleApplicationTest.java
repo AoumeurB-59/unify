@@ -2,6 +2,11 @@ package fr.unify.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import fr.unify.app.OtlpCaptureServer.CapturedLog;
+import fr.unify.app.OtlpCaptureServer.CapturedSpan;
+import io.opentelemetry.proto.logs.v1.LogRecord;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,6 +15,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -22,6 +29,16 @@ class SocleApplicationTest {
 
   @Container @ServiceConnection
   static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+
+  static final OtlpCaptureServer OTLP = new OtlpCaptureServer();
+
+  @DynamicPropertySource
+  static void otlpProperties(DynamicPropertyRegistry registry) {
+    registry.add("management.opentelemetry.otlp.endpoint", OTLP::endpoint);
+    registry.add("management.opentelemetry.tracing.export.schedule-delay", () -> "200ms");
+    registry.add("management.opentelemetry.logging.export.schedule-delay", () -> "200ms");
+    registry.add("management.otlp.metrics.export.step", () -> "1s");
+  }
 
   @LocalServerPort private int port;
 
@@ -93,5 +110,69 @@ class SocleApplicationTest {
         .contains("\"title\":\"API Unify\"")
         .contains("\"operationId\":\"getHealth\"")
         .contains("/api/v1/health");
+  }
+
+  @Test
+  void exportsTracesMetricsAndLogsToOtlpWithTraceCorrelation() {
+    restTestClient.get().uri("/api/v1/health").exchange().expectStatus().isOk();
+
+    await(
+        "trace HTTP /api/v1/health exportée",
+        () ->
+            OTLP.spans().stream()
+                .anyMatch(span ->
+                    span.serviceName().equals("unify-backend")
+                        && span.span().getName().contains("/api/v1/health")));
+    await(
+        "log du contrôleur exporté",
+        () ->
+            OTLP.logs().stream()
+                .anyMatch(log ->
+                    log.serviceName().equals("unify-backend")
+                        && log.logRecord().getBody().getStringValue().contains("Health check")));
+    await(
+        "métriques HTTP exportées",
+        () ->
+            OTLP.metrics().stream()
+                .anyMatch(metric ->
+                    metric.serviceName().equals("unify-backend")
+                        && metric.name().contains("http.server.requests")));
+
+    CapturedSpan healthSpan =
+        OTLP.spans().stream()
+            .filter(span -> span.serviceName().equals("unify-backend"))
+            .filter(span -> span.span().getName().contains("/api/v1/health"))
+            .findFirst()
+            .orElseThrow();
+    String traceId = OtlpCaptureServer.traceId(healthSpan.span());
+    String spanId = OtlpCaptureServer.spanId(healthSpan.span());
+
+    LogRecord correlatedLog =
+        OTLP.logs().stream()
+            .filter(log -> log.serviceName().equals("unify-backend"))
+            .map(CapturedLog::logRecord)
+            .filter(log -> log.getBody().getStringValue().contains("Health check requested"))
+            .filter(log -> OtlpCaptureServer.traceId(log).equals(traceId))
+            .filter(log -> OtlpCaptureServer.spanId(log).equals(spanId))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("Aucun log corrélé à la trace " + traceId));
+
+    assertThat(traceId).hasSize(32);
+    assertThat(correlatedLog.getSeverityText()).isEqualTo("INFO");
+  }
+
+  private static void await(String description, BooleanSupplier condition) {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+    while (!condition.getAsBoolean()) {
+      if (System.nanoTime() > deadline) {
+        throw new AssertionError("Condition non satisfaite dans le délai : " + description);
+      }
+      try {
+        Thread.sleep(100);
+      } catch (InterruptedException exception) {
+        Thread.currentThread().interrupt();
+        throw new AssertionError("Attente interrompue : " + description, exception);
+      }
+    }
   }
 }

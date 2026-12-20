@@ -15,3 +15,21 @@ management:
       probes:
         enabled: true
       show-details: never
+  tracing:
+    sampling:
+      probability: ${OTEL_TRACES_SAMPLING_PROBABILITY:1.0}
+  opentelemetry:
+    otlp:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}
+    resource-attributes:
+      "[deployment.environment.name]": ${DEPLOYMENT_ENVIRONMENT:development}
+    tracing:
+      export:
+        schedule-delay: 1s
+    logging:
+      export:
+        schedule-delay: 1s
+  otlp:
+    metrics:
+      export:
+        step: 15s
