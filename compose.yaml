@@ -24,7 +24,7 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.3
-    command: start-dev
+    command: start-dev --import-realm
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
@@ -33,6 +33,23 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD est requis dans .env}
       KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST est requis dans .env}
+      SMTP_PORT: ${SMTP_PORT:?SMTP_PORT est requis dans .env}
+      SMTP_FROM: ${SMTP_FROM:?SMTP_FROM est requis dans .env}
+      SMTP_FROM_DISPLAY_NAME: ${SMTP_FROM_DISPLAY_NAME:-Unify}
+      SMTP_REPLY_TO: ${SMTP_REPLY_TO:-}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:5173}
+      MOBILE_REDIRECT_URI: ${MOBILE_REDIRECT_URI:-unifymobile://auth/callback}
+      KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:?KEYCLOAK_BACKEND_CLIENT_SECRET est requis dans .env}
+    volumes:
+      - ./infra/keycloak/realm-unify.json:/opt/keycloak/data/import/realm-unify.json:ro
+      - ./infra/keycloak/themes/unify:/opt/keycloak/themes/unify:ro
+      - ./infra/keycloak/password-blacklists:/opt/keycloak/data/password-blacklists:ro
     ports:
       - "127.0.0.1:8180:8080"
     depends_on:
@@ -79,6 +96,13 @@ services:
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-unify}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/unify
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/unify/protocol/openid-connect/certs
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080
+      KEYCLOAK_REALM: unify
+      KEYCLOAK_ADMIN_CLIENT_ID: unify-backend
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:?KEYCLOAK_BACKEND_CLIENT_SECRET est requis dans .env}
+      UNIFY_CORS_ALLOWED_ORIGINS: ${WEB_BASE_URL:-http://localhost:5173}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -117,6 +141,9 @@ services:
     build:
       context: .
       dockerfile: web/Dockerfile
+      args:
+        VITE_OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/unify
+        VITE_OIDC_CLIENT_ID: unify-web
     ports:
       - "127.0.0.1:5173:80"
     healthcheck:

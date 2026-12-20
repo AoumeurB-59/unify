@@ -1,0 +1,88 @@
+import {
+  UserManager,
+  WebStorageStateStore,
+  type User,
+  type UserManagerSettings,
+} from 'oidc-client-ts';
+import { CALLBACK_PATH, oidcConfig, type OidcConfig } from './oidcConfig';
+
+export interface AuthenticatedUser {
+  email: string;
+  name: string;
+}
+
+export interface AuthClient {
+  isCallbackUrl: () => boolean;
+  getCurrentUser: () => Promise<AuthenticatedUser | null>;
+  login: () => Promise<void>;
+  completeLogin: () => Promise<AuthenticatedUser>;
+  logout: () => Promise<void>;
+}
+
+export interface UserManagerLike {
+  getUser: () => Promise<User | null>;
+  signinRedirect: () => Promise<void>;
+  signinRedirectCallback: () => Promise<User>;
+  signoutRedirect: () => Promise<void>;
+}
+
+export function buildUserManagerSettings(config: OidcConfig): UserManagerSettings {
+  return {
+    authority: config.issuer,
+    client_id: config.clientId,
+    redirect_uri: config.redirectUri,
+    post_logout_redirect_uri: config.postLogoutRedirectUri,
+    // Flux Authorization Code (PKCE S256 appliqué par oidc-client-ts, aucun secret client).
+    response_type: 'code',
+    scope: config.scope,
+    userStore: new WebStorageStateStore({ store: window.sessionStorage }),
+    stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
+    automaticSilentRenew: false,
+    monitorSession: false,
+  };
+}
+
+export function createUserManager(config: OidcConfig = oidcConfig): UserManager {
+  return new UserManager(buildUserManagerSettings(config));
+}
+
+function toAuthenticatedUser(user: User): AuthenticatedUser {
+  const profile = user.profile;
+  const email =
+    typeof profile.email === 'string'
+      ? profile.email
+      : (profile.preferred_username ?? user.profile.sub);
+  const name = typeof profile.name === 'string' && profile.name.length > 0 ? profile.name : email;
+  return { email, name };
+}
+
+export class OidcAuthClient implements AuthClient {
+  constructor(
+    private readonly manager: UserManagerLike = createUserManager(),
+    private readonly pathname: () => string = () => window.location.pathname,
+  ) {}
+
+  isCallbackUrl(): boolean {
+    return this.pathname() === CALLBACK_PATH;
+  }
+
+  async getCurrentUser(): Promise<AuthenticatedUser | null> {
+    const user = await this.manager.getUser();
+    return user === null ? null : toAuthenticatedUser(user);
+  }
+
+  async login(): Promise<void> {
+    await this.manager.signinRedirect();
+  }
+
+  async completeLogin(): Promise<AuthenticatedUser> {
+    const user = await this.manager.signinRedirectCallback();
+    return toAuthenticatedUser(user);
+  }
+
+  async logout(): Promise<void> {
+    await this.manager.signoutRedirect();
+  }
+}
+
+export const oidcAuthClient: AuthClient = new OidcAuthClient();

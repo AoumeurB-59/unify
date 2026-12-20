@@ -9,7 +9,7 @@ seront traités au lot déploiement (ADR 0024, 0029, 0034).
 | Service         | Image / build                      | Port(s) hôte         | Health check                                                          |
 | --------------- | ---------------------------------- | -------------------- | --------------------------------------------------------------------- |
 | `postgres`      | `postgres:17-alpine`               | `5432`               | `pg_isready -U $POSTGRES_USER -d $POSTGRES_DB`                        |
-| `keycloak`      | `quay.io/keycloak/keycloak:26.8.3` | `8180` → `8080`      | HTTP `GET /health/ready` sur le port de management interne `9000`     |
+| `keycloak`      | `quay.io/keycloak/keycloak:26.8.3` | `8180` → `8080`      | HTTP `GET /health/ready` sur le port de management interne `9000` ; importe le realm `unify` au démarrage |
 | `mailpit`       | `axllent/mailpit:v1.35.1`          | `8025`, `1025`       | HTTP `GET /readyz` sur `http://127.0.0.1:8025`                        |
 | `backend`       | `backend/Dockerfile`               | `8080`               | `wget http://127.0.0.1:8080/actuator/health/readiness`                |
 | `worker`        | `worker/Dockerfile`                | `8081`               | `wget http://127.0.0.1:8081/actuator/health/readiness`                |
@@ -45,6 +45,18 @@ cp .env.example .env
 | `POSTGRES_DB`              | Nom de la base applicative                            | non (défaut `unify`) | `unify` |
 | `KEYCLOAK_ADMIN_USERNAME`  | Administrateur initial de la console Keycloak         | non (défaut `admin`) | `admin` |
 | `KEYCLOAK_ADMIN_PASSWORD`  | Mot de passe de l'administrateur Keycloak initial     | **oui** | `change-me-local-dev`   |
+| `KEYCLOAK_BACKEND_CLIENT_SECRET` | Secret du client de service `unify-backend` (API Admin) | **oui** | `change-me-local-dev` |
+| `KEYCLOAK_PUBLIC_URL`      | URL publique de Keycloak (émetteur des jetons)         | non (défaut `http://localhost:8180`) | `http://localhost:8180` |
+| `WEB_BASE_URL`             | URL publique de la SPA (redirections OIDC et CORS)     | non (défaut `http://localhost:5173`) | `http://localhost:5173` |
+| `MOBILE_REDIRECT_URI`      | URI de retour du client mobile public                 | non (défaut `unifymobile://auth/callback`) | `unifymobile://auth/callback` |
+| `SMTP_HOST`                | Relais SMTP pour les e-mails techniques Keycloak       | **oui** | `mailpit` |
+| `SMTP_PORT`                | Port du relais SMTP                                   | **oui** | `1025` |
+| `SMTP_FROM`                | Adresse expéditrice des e-mails techniques             | **oui** | `no-reply@unify.local` |
+| `SMTP_FROM_DISPLAY_NAME`   | Nom affiché de l'expéditeur                           | non (défaut `Unify`) | `Unify` |
+| `SMTP_REPLY_TO`            | Adresse de réponse                                     | non (vide) | `no-reply@unify.local` |
+| `SMTP_AUTH`                | Authentification SMTP (`true`/`false`)                 | non (défaut `false`) | `false` |
+| `SMTP_USER` / `SMTP_PASSWORD` | Identifiants SMTP (si `SMTP_AUTH=true`)             | non (vides) | — |
+| `SMTP_STARTTLS`            | Activation STARTTLS (`true`/`false`)                  | non (défaut `false`) | `false` |
 | `GRAFANA_ADMIN_USER`       | Administrateur initial de Grafana                     | non (défaut `admin`) | `admin` |
 | `GRAFANA_ADMIN_PASSWORD`   | Mot de passe de l'administrateur Grafana initial      | **oui** | `change-me-local-dev`   |
 
@@ -52,13 +64,25 @@ Variables lues par les applications et injectées par Compose (non exposées dan
 
 - `backend` : `SPRING_DATASOURCE_URL` (`jdbc:postgresql://postgres:5432/<POSTGRES_DB>`),
   `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `OTEL_EXPORTER_OTLP_ENDPOINT`
-  (`http://otel-collector:4318`) ; le port d'écoute `SERVER_PORT` (défaut `8080`) est défini dans
-  `application.yml`, pas dans Compose.
+  (`http://otel-collector:4318`), `KEYCLOAK_ISSUER_URI`
+  (`<KEYCLOAK_PUBLIC_URL>/realms/unify`), `KEYCLOAK_JWK_SET_URI`
+  (`http://keycloak:8080/realms/unify/protocol/openid-connect/certs`), `KEYCLOAK_ADMIN_URL`
+  (`http://keycloak:8080`), `KEYCLOAK_REALM=unify`, `KEYCLOAK_ADMIN_CLIENT_ID=unify-backend`,
+  `KEYCLOAK_ADMIN_CLIENT_SECRET` (depuis `KEYCLOAK_BACKEND_CLIENT_SECRET`) et
+  `UNIFY_CORS_ALLOWED_ORIGINS` (depuis `WEB_BASE_URL`) ; le port d'écoute `SERVER_PORT` (défaut
+  `8080`) est défini dans `application.yml`, pas dans Compose.
 - `worker` : `WORKER_SERVER_PORT` (défaut `8081`, injecté par Compose à `8081`),
   `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://otel-collector:4318`).
 - `keycloak` : `KC_DB=postgres`, `KC_DB_URL=jdbc:postgresql://postgres:5432/keycloak`, `KC_DB_USERNAME`,
   `KC_DB_PASSWORD` (réutilise les variables PostgreSQL), `KC_BOOTSTRAP_ADMIN_USERNAME/PASSWORD`,
-  `KC_HEALTH_ENABLED=true`.
+  `KC_HEALTH_ENABLED=true`, `KC_HOSTNAME` (depuis `KEYCLOAK_PUBLIC_URL`), `SMTP_*` (voir tableau
+  ci-dessus), `WEB_BASE_URL`, `MOBILE_REDIRECT_URI`, `KEYCLOAK_BACKEND_CLIENT_SECRET` ; ces
+  variables sont résolues par le remplacement `${...}` du JSON du realm à l'import. Le realm,
+  le thème et la blacklist sont montés en lecture seule dans
+  `/opt/keycloak/data/import`, `/opt/keycloak/themes/unify` et
+  `/opt/keycloak/data/password-blacklists`.
+- `web` : arguments de build `VITE_OIDC_ISSUER` (`<KEYCLOAK_PUBLIC_URL>/realms/unify`) et
+  `VITE_OIDC_CLIENT_ID` (`unify-web`), lus par Vite à la compilation.
 - `grafana` : `GF_SECURITY_ADMIN_USER/PASSWORD` (depuis `GRAFANA_ADMIN_*`), désactivation des
   rapports d'usage (`GF_ANALYTICS_REPORTING_ENABLED=false`), vérifications de mises à jour
   (`GF_ANALYTICS_CHECK_FOR_UPDATES=false`, `GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false`), liens de
@@ -111,6 +135,49 @@ curl -fsS http://localhost:3200/ready
 curl -fsS http://localhost:3100/ready
 ```
 
+## Authentification Keycloak
+
+Le realm unique `unify` est défini en code dans `infra/keycloak/realm-unify.json` et importé par
+Keycloak (`start-dev --import-realm`) lorsque le realm n'existe pas dans la base `keycloak`.
+
+| Élément | Valeur configurée |
+| ------- | ----------------- |
+| Inscription / fédération | Auto-inscription désactivée ; aucune fédération d'identité ; connexion par courriel et mot de passe |
+| Sessions / jetons | Access Token 15 min (900 s), SSO idle 30 jours (2 592 000 s), SSO max 90 jours (7 776 000 s), rotation des refresh tokens (`revokeRefreshToken=true`, `refreshTokenMaxReuse=0`) |
+| Réinitialisation | Lien valable 1 heure (`actionTokenGeneratedByUserLifespan=3600`), à usage unique |
+| Anti-force brute | `bruteForceProtected=true`, verrouillage temporaire après 5 échecs (4 s min, paliers 60 s, max 900 s), pas de verrouillage permanent |
+| Mot de passe | `length(12)`, `hashAlgorithm(argon2)` (Argon2id, paramètres par défaut Keycloak équivalents OWASP : m=7168 Kio, t=5, p=1), `passwordBlacklist(compromised-passwords.txt)` local, pas d'expiration périodique |
+| MFA | TOTP (6 chiffres, 30 s, HmacSHA1), codes de secours générés par l'action `CONFIGURE_TOTP` (`add-recovery-codes=true`) ; flux `unify-browser` acceptant TOTP **ou** code de secours |
+| Thèmes | `loginTheme=unify`, `emailTheme=unify` (nom/logo Unify, français et arabe RTL ; e-mails FR/AR selon la langue de l'utilisateur) |
+| Langues | `fr` (défaut) et `ar` |
+| Événements | `eventsEnabled=true`, `adminEventsEnabled=true`, listener `jboss-logging` en secours (le listener SPI arrive au ticket 12) |
+| Clients | `unify-web` (public, Authorization Code + PKCE S256, redirection `<WEB_BASE_URL>/*`), `unify-mobile` (public, PKCE S256, redirection `<MOBILE_REDIRECT_URI>`), `unify-backend` (confidentiel, service account, rôles `realm-management` `manage-users`, `view-users`, `query-users`, portée `kc-admin-api`) |
+
+URLs utiles :
+
+- Découverte OIDC : `http://localhost:8180/realms/unify/.well-known/openid-configuration`
+- Console du compte (profil, langue, MFA, codes de secours) :
+  `http://localhost:8180/realms/unify/account/`
+- Console d'administration : `http://localhost:8180/admin/` (identifiants
+  `KEYCLOAK_ADMIN_USERNAME` / `KEYCLOAK_ADMIN_PASSWORD`)
+
+Vérifier le realm et la politique de mot de passe via l'API Admin (le jeton `master` de
+l'administrateur bootstrap) :
+
+```bash
+KC_ADMIN_TOKEN=$(curl -fsS -X POST http://localhost:8180/realms/master/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=admin-cli \
+  -d username=admin -d password=change-me-local-dev \
+  | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+curl -fsS -H "Authorization: Bearer $KC_ADMIN_TOKEN" http://localhost:8180/admin/realms/unify \
+  | python -c "import sys,json; r=json.load(sys.stdin); print({k:r[k] for k in ['realm','passwordPolicy','accessTokenLifespan','ssoSessionIdleTimeout','ssoSessionMaxLifespan','revokeRefreshToken','actionTokenGeneratedByUserLifespan','bruteForceProtected','eventsEnabled','loginTheme','emailTheme','supportedLocales']})"
+```
+
+E-mails techniques : en développement, Keycloak envoie vers `mailpit:1025` et tous les e-mails
+sont consultables sur http://localhost:8025 (aucun envoi réel). En production, renseigner les
+variables `SMTP_*` avec le relais français et le domaine expéditeur dédiés (hors code source,
+ADR 0029).
+
 ## Observabilité
 
 Le backend et le worker sont instrumentés avec **OpenTelemetry** (Spring Boot Starter OpenTelemetry,
@@ -160,7 +227,11 @@ sont désactivés. Les configurations sont dans `infra/observability/`.
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `POSTGRES_PASSWORD est requis dans .env` au démarrage | `.env` absent ou incomplet : `cp .env.example .env`.                                     |
 | Port déjà utilisé (`5432`, `8080`, `8081`, `5173`, `8025`, `1025`, `8180`, `3000`, `3100`, `3200`, `4317`, `4318`, `9090`) | Arrêter le processus local concerné ou adapter le port hôte dans `compose.yaml`. |
-| `keycloak` reste `starting` longtemps                 | Premier démarrage (augmentation Quarkus + schéma) : compter 1 à 2 minutes ; suivre `docker compose logs -f keycloak`. |
+| `keycloak` reste `starting` longtemps                 | Premier démarrage (augmentation Quarkus, schéma et import du realm) : compter 1 à 3 minutes ; suivre `docker compose logs -f keycloak`. |
+| Le realm `unify` n'est pas réimporté après modification | L'import ne s'exécute que si le realm n'existe pas : supprimer le realm via l'API Admin (`DELETE /admin/realms/unify`) puis redémarrer Keycloak, ou en développement `docker compose down -v` (efface toutes les données). |
+| E-mails non reçus dans Mailpit                      | Vérifier `SMTP_HOST`/`SMTP_PORT`/`SMTP_FROM` dans `.env`, `docker compose logs keycloak`, et `curl -fsS http://localhost:8025/readyz`. |
+| Erreur `invalidPasswordBlacklistedMessage` ou min 12 | Comportement attendu : politique de mot de passe du realm (`length(12)`, blacklist locale, Argon2id). |
+| 401 sur l'API malgré un jeton                           | Vérifier `KEYCLOAK_ISSUER_URI` (doit égaler `iss` du jeton, URL publique `KEYCLOAK_PUBLIC_URL`) et `KEYCLOAK_JWK_SET_URI` (clés publiques accessibles depuis le conteneur backend). |
 | `backend` ne démarre pas                              | Vérifier `docker compose logs backend` : base accessible (`postgres` healthy), migrations Flyway valides. |
 | Aucune trace ou aucun log dans Grafana                | Vérifier `docker compose ps` et `docker compose logs otel-collector` ; `tempo` et `loki` n'ont pas de healthcheck Docker (images distroless) mais répondent sur `/ready` après quelques secondes. |
 | Grafana ne démarre pas                                | Vérifier que `GRAFANA_ADMIN_PASSWORD` est défini dans `.env` (`cp .env.example .env`) et consulter `docker compose logs grafana`. |
@@ -182,8 +253,9 @@ reproductible. Un volume Docker supprimé (`docker compose down -v`) est irrécu
 - Les secrets CI et de déploiement vivent dans les secrets GitHub Actions (ADR 0031).
 - Les valeurs de `.env.example` sont strictement locales et ne doivent pas être réutilisées hors
   développement.
-- Les identifiants de service de l'API Admin Keycloak (tickets suivants) seront fournis par
-  l'environnement, hors code source.
+- Les identifiants de service de l'API Admin Keycloak (`KEYCLOAK_BACKEND_CLIENT_SECRET`) et les
+  variables SMTP sont fournis par l'environnement, hors code source ; le realm JSON ne contient
+  que des références `${...}`.
 
 ## CI
 

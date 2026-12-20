@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante et observabilité OpenTelemetry migrés sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry et authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 
 ## Stack
 
@@ -35,13 +35,21 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+Au premier démarrage, Keycloak importe automatiquement le realm `unify` défini en code dans
+`infra/keycloak/realm-unify.json` (durées de session, politique de mots de passe, MFA TOTP,
+codes de secours, thème français/arabe RTL, clients OIDC et relais SMTP par variables
+d'environnement). Le compte administrateur initial de la console Keycloak est
+`KEYCLOAK_ADMIN_USERNAME` / `KEYCLOAK_ADMIN_PASSWORD` ; les comptes applicatifs sont créés via
+l'API Admin (tickets suivants).
+
 | Service         | URL / port                                                              |
 | --------------- | ----------------------------------------------------------------------- |
 | Web             | http://localhost:5173                                                   |
 | Backend (santé) | http://localhost:8080/api/v1/health                                     |
 | OpenAPI runtime | http://localhost:8080/v3/api-docs · Swagger UI http://localhost:8080/swagger-ui.html |
 | Worker (santé)  | http://localhost:8081/actuator/health/readiness                         |
-| Keycloak        | http://localhost:8180 (console admin, identifiants dans `.env`)         |
+| Keycloak        | http://localhost:8180 (console admin ; realm `unify` : http://localhost:8180/realms/unify) |
+| Compte Keycloak | http://localhost:8180/realms/unify/account/ (profil, langue, MFA, codes de secours) |
 | Mailpit         | http://localhost:8025 (SMTP sur le port 1025)                           |
 | Grafana         | http://localhost:3000 (identifiants `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` dans `.env`) |
 | Prometheus      | http://localhost:9090 (métriques OTLP collectées par l'OTel Collector)  |
@@ -80,6 +88,42 @@ Loki et Tempo sont désactivés. Procédure complète : `docs/operations/ticket-
 
 Procédures détaillées : `docs/operations/runbook.md`.
 
+### Authentification Keycloak (ADR 0034)
+
+- **Realm unique `unify` configuré comme code** : `infra/keycloak/realm-unify.json` est importé au
+  démarrage (`start-dev --import-realm`). Auto-inscription désactivée, aucune fédération
+  d'identité, connexion par courriel et mot de passe.
+- **Sessions et mots de passe** : jeton d'accès 15 min, session inactive 30 jours, session
+  maximale 90 jours, rotation des refresh tokens, lien de réinitialisation valable 1 heure à usage
+  unique, verrouillage temporaire après 5 échecs, mot de passe de 12 caractères minimum haché en
+  Argon2id, liste locale de mots de passe compromis
+  (`infra/keycloak/password-blacklists/compromised-passwords.txt`).
+- **MFA TOTP et codes de secours** : flux de connexion `unify-browser` avec TOTP ou code de
+  secours à usage unique ; l'action `CONFIGURE_TOTP` déclenche la génération des codes de secours
+  (affichés une seule fois, régénérables depuis le compte Keycloak). La règle de MFA obligatoire
+  par Profil est portée par `MfaPolicy` dans `identity` (Administrateur et Personnel administratif
+  obligatoires) et le port `IdentityProviderPort` (révocation de sessions et exigence MFA via l'API
+  Admin), prêts à être branchés à l'attribution des Profils.
+- **Clients OIDC publics** : `unify-web` (SPA React, Authorization Code + PKCE S256) et
+  `unify-mobile` (squelette React Native, Authorization Code + PKCE S256), sans secret embarqué.
+  `unify-backend` est un client confidentiel de service pour l'API Admin Keycloak (secret fourni
+  par `KEYCLOAK_BACKEND_CLIENT_SECRET`).
+- **Thème personnalisé** : `infra/keycloak/themes/unify/` (nom et logo Unify, français et arabe
+  RTL pour connexion, MFA et mots de passe, e-mails techniques FR/AR).
+- **API resource server** : Spring Security valide les JWT Keycloak (émetteur et clé publique via
+  `KEYCLOAK_ISSUER_URI` et `KEYCLOAK_JWK_SET_URI`). Les endpoints publics sont `/api/v1/health`,
+  les sondes `/actuator/health/**` et la documentation OpenAPI ; tous les autres exigent un jeton
+  valide (401 sinon). Les origines CORS autorisées pour la SPA sont configurables par
+  `UNIFY_CORS_ALLOWED_ORIGINS` (défaut `WEB_BASE_URL`).
+- **E-mails techniques** : émis par Keycloak via un relais SMTP configuré uniquement par variables
+  d'environnement (`SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_FROM_DISPLAY_NAME`, `SMTP_REPLY_TO`,
+  `SMTP_AUTH`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`) ; Mailpit capture tous les e-mails
+  en développement (http://localhost:8025).
+- **Événements** : les événements d'authentification et d'administration Keycloak sont activés
+  côté serveur en secours ; le listener SPI vers le journal d'audit applicatif arrive au ticket 12.
+
+Validation manuelle complète du parcours : `docs/operations/ticket-03-validation-manuelle.md`.
+
 ## Développement local (hors conteneurs)
 
 ### Backend
@@ -99,7 +143,12 @@ Procédures détaillées : `docs/operations/runbook.md`.
 Au démarrage, l'API attend une base PostgreSQL accessible via `SPRING_DATASOURCE_URL`,
 `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` (défauts : `localhost:5432`,
 base `unify`). Flyway applique automatiquement les migrations de
-`backend/app/src/main/resources/db/migration` sur une base vide.
+`backend/app/src/main/resources/db/migration` sur une base vide. En développement hors conteneurs,
+démarrer Keycloak (`docker compose up -d postgres keycloak`) et définir si besoin
+`KEYCLOAK_ISSUER_URI` (défaut `http://localhost:8180/realms/unify`), `KEYCLOAK_JWK_SET_URI`
+(défaut `<issuer>/protocol/openid-connect/certs`), `KEYCLOAK_ADMIN_URL` (défaut
+`http://localhost:8180`), `KEYCLOAK_REALM` (`unify`), `KEYCLOAK_ADMIN_CLIENT_ID` (`unify-backend`)
+et `KEYCLOAK_ADMIN_CLIENT_SECRET`.
 
 ### Web
 
@@ -114,6 +163,13 @@ npm run test:coverage  # Vitest + seuils 80 %
 npm run build
 npm run test:e2e       # Playwright (lance le build puis le preview sur le port 4173)
 ```
+
+La SPA utilise `oidc-client-ts` en Authorization Code + PKCE (client public `unify-web`). En
+développement elle cible `http://localhost:8180/realms/unify` ; surchargez au build avec
+`VITE_OIDC_ISSUER`, `VITE_OIDC_CLIENT_ID` et `VITE_OIDC_SCOPE` (arguments de build Docker Compose
+`VITE_OIDC_ISSUER` / `VITE_OIDC_CLIENT_ID`). Le bouton « Se connecter » redirige vers Keycloak,
+le retour se fait sur `/auth/callback`, puis la session est conservée en `sessionStorage` et la
+déconnexion passe par l'endpoint de fin de session Keycloak.
 
 ### Mobile
 
@@ -154,6 +210,7 @@ Les seuils sont définis par l'ADR 0025 et appliqués par la CI (`.github/workfl
 ├── web/              # SPA React + TypeScript (Vite)
 ├── mobile/           # squelette React Native + TypeScript
 ├── infra/
+│   ├── keycloak/     # realm unify en code, thème FR/AR RTL, blacklist de mots de passe
 │   ├── observability/ # configs OTel Collector, Tempo, Loki, Prometheus, provisioning Grafana
 │   ├── postgres/     # scripts d'initialisation PostgreSQL (base Keycloak)
 │   └── web/          # configuration nginx (SPA, en-têtes de sécurité, /healthz)
@@ -178,6 +235,8 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - Les secrets CI (`NVD_API_KEY`, secrets de déploiement) sont stockés dans les secrets GitHub Actions (ADR 0031).
 - Les identifiants de développement (Keycloak, PostgreSQL) sont fournis via `.env` et ne doivent jamais être réutilisés hors développement local.
 - L'application ne stocke ni mot de passe ni secret TOTP : l'authentification est déléguée à Keycloak (ADR 0034).
+- Le secret du client de service `unify-backend` (`KEYCLOAK_BACKEND_CLIENT_SECRET`) et les variables SMTP (`SMTP_PASSWORD`, etc.) viennent de l'environnement, jamais du code versionné ; le realm ne contient que des références `${...}`.
+- Les clients Web et Mobile sont publics (Authorization Code + PKCE, aucun secret embarqué) ; l'API valide les jetons Keycloak en resource server.
 - En développement, tous les e-mails d'authentification sont capturés par Mailpit, sans envoi réel (ADR 0029).
 
 ## Documentation
@@ -190,6 +249,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Runbook d'exploitation](docs/operations/runbook.md)
 - [Validation manuelle du ticket 01](docs/operations/ticket-01-validation-manuelle.md)
 - [Validation manuelle du ticket 02 — observabilité](docs/operations/ticket-02-validation-manuelle.md)
+- [Validation manuelle du ticket 03 — authentification Keycloak](docs/operations/ticket-03-validation-manuelle.md)
 - [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
 
 ## Sauvegardes

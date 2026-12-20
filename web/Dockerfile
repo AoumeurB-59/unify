@@ -9,6 +9,10 @@ RUN npm ci
 
 COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src ./src
+ARG VITE_OIDC_ISSUER=http://localhost:8180/realms/unify
+ARG VITE_OIDC_CLIENT_ID=unify-web
+ENV VITE_OIDC_ISSUER=$VITE_OIDC_ISSUER
+ENV VITE_OIDC_CLIENT_ID=$VITE_OIDC_CLIENT_ID
 RUN npm run build
 
 FROM nginx:alpine AS runtime

@@ -1,6 +1,7 @@
 package fr.unify.shared.infrastructure.rest;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +19,7 @@ public class HealthController {
       summary = "État de santé de l'API",
       description =
           "Retourne `UP` lorsque l'API est opérationnelle. Endpoint public, sans authentification.")
+  @SecurityRequirements
   @GetMapping("/api/v1/health")
   public HealthResponse health() {
     LOGGER.info("Health check requested");

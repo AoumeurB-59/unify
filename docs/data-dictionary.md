@@ -46,6 +46,14 @@ Table gérée par Flyway (ne pas modifier manuellement) :
 | `execution_time`  | `int`         | Durée d'exécution en millisecondes                         |
 | `success`         | `boolean`     | Succès de l'application                                    |
 
+## Base Keycloak
+
+Les identifiants, mots de passe hachés (Argon2id), secrets TOTP, codes de secours et sessions
+d'authentification vivent dans la **base PostgreSQL dédiée `keycloak`**, schéma géré par Keycloak
+(ADR 0034) : ils ne font pas partie du schéma applicatif et ne sont jamais dupliqués dans la base
+`unify`. À partir du ticket 05, le **Compte utilisateur** applicatif stockera uniquement le sujet
+Keycloak `sub` comme clé de liaison stable.
+
 ## Conventions de nommage
 
 - **Langage** : identifiants SQL en anglais (`snake_case`), vocabulaire métier aligné sur `GLOSSARY.md`

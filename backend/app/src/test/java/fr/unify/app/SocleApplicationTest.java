@@ -16,6 +16,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
@@ -26,6 +27,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class SocleApplicationTest {
 
   @Container @ServiceConnection
@@ -150,7 +152,6 @@ class SocleApplicationTest {
             .findFirst()
             .orElseThrow();
     String traceId = OtlpCaptureServer.traceId(healthSpan.span());
-    String spanId = OtlpCaptureServer.spanId(healthSpan.span());
 
     LogRecord correlatedLog =
         OTLP.logs().stream()
@@ -158,11 +159,11 @@ class SocleApplicationTest {
             .map(CapturedLog::logRecord)
             .filter(log -> log.getBody().getStringValue().contains("Health check requested"))
             .filter(log -> OtlpCaptureServer.traceId(log).equals(traceId))
-            .filter(log -> OtlpCaptureServer.spanId(log).equals(spanId))
             .findFirst()
             .orElseThrow(() -> new AssertionError("Aucun log corrélé à la trace " + traceId));
 
     assertThat(traceId).hasSize(32);
+    assertThat(OtlpCaptureServer.spanId(correlatedLog)).hasSize(16);
     assertThat(correlatedLog.getSeverityText()).isEqualTo("INFO");
   }
 

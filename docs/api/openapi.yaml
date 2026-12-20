@@ -10,6 +10,12 @@ info:
     sur `/swagger-ui.html` ; elle doit rester cohérente avec ce document.
 
     Les évolutions incompatibles donneront lieu à un nouveau préfixe de version (`/api/v2`).
+
+    L'API est **resource server** (ADR 0034) : tous les endpoints sont protégés par un jeton
+    d'accès JWT émis par Keycloak (`Authorization: Bearer <jeton>`), sauf ceux marqués publics.
+    Un jeton absent, invalide ou expiré renvoie `401`.
+security:
+  - bearerAuth: []
 tags:
   - name: Socle
     description: Endpoints techniques du socle (santé, disponibilité).
@@ -22,6 +28,7 @@ paths:
       summary: État de santé de l'API
       description: |
         Retourne `UP` lorsque l'API est opérationnelle. Endpoint public, sans authentification.
+      security: []
       responses:
         '200':
           description: API opérationnelle
@@ -32,6 +39,12 @@ paths:
               example:
                 status: UP
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Jeton d'accès JWT émis par Keycloak (resource server, ADR 0034).
   schemas:
     HealthResponse:
       type: object

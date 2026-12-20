@@ -1,0 +1,71 @@
+/* Thème de connexion Unify (français / arabe RTL) — surcharge de keycloak.v2. */
+
+body#keycloak-bg {
+  background: linear-gradient(135deg, #eef4fb 0%, #dce9f7 100%);
+}
+
+.pf-v5-theme-dark body#keycloak-bg {
+  background: linear-gradient(135deg, #101923 0%, #162536 100%);
+}
+
+.unify-header {
+  display: flex;
+  justify-content: center;
+}
+
+.unify-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: start;
+}
+
+.unify-logo {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+}
+
+.unify-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.unify-brand-name {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #1f5f99;
+  letter-spacing: -0.01em;
+}
+
+.pf-v5-theme-dark .unify-brand-name {
+  color: #8fc3f5;
+}
+
+.unify-brand-tagline {
+  font-size: 0.95rem;
+  color: #4a6278;
+}
+
+.pf-v5-theme-dark .unify-brand-tagline {
+  color: #b5c7d8;
+}
+
+.unify-main-card {
+  border-top: 4px solid #1f5f99;
+}
+
+.pf-v5-theme-dark .unify-main-card {
+  border-top-color: #8fc3f5;
+}
+
+[dir='rtl'] .unify-brand {
+  text-align: start;
+}
+
+[dir='rtl'] input,
+[dir='rtl'] select,
+[dir='rtl'] textarea {
+  text-align: right;
+}
