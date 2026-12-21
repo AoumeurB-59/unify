@@ -14,7 +14,7 @@ final class FakeIdentityProvider implements IdentityProviderPort {
   private final List<String> enabledSubjects = new ArrayList<>();
   private Optional<String> existingSubject = Optional.empty();
   private boolean failActivation;
-  private boolean failLifecycle;
+  private boolean failKeycloak;
 
   List<String> revokedSubjects() {
     return List.copyOf(revokedSubjects);
@@ -28,8 +28,8 @@ final class FakeIdentityProvider implements IdentityProviderPort {
     return List.copyOf(enabledSubjects);
   }
 
-  void failLifecycle(boolean fail) {
-    failLifecycle = fail;
+  void failKeycloak(boolean fail) {
+    failKeycloak = fail;
   }
 
   List<IdentityProviderUser> createdUsers() {
@@ -54,7 +54,7 @@ final class FakeIdentityProvider implements IdentityProviderPort {
 
   @Override
   public void revokeSessions(String subject) {
-    if (failLifecycle) {
+    if (failKeycloak) {
       throw new IdentityProviderException("API Admin Keycloak indisponible : révocation");
     }
     revokedSubjects.add(subject);
@@ -62,7 +62,7 @@ final class FakeIdentityProvider implements IdentityProviderPort {
 
   @Override
   public void disableUser(String subject) {
-    if (failLifecycle) {
+    if (failKeycloak) {
       throw new IdentityProviderException("API Admin Keycloak indisponible : désactivation");
     }
     disabledSubjects.add(subject);
@@ -70,7 +70,7 @@ final class FakeIdentityProvider implements IdentityProviderPort {
 
   @Override
   public void enableUser(String subject) {
-    if (failLifecycle) {
+    if (failKeycloak) {
       throw new IdentityProviderException("API Admin Keycloak indisponible : réactivation");
     }
     enabledSubjects.add(subject);
@@ -78,7 +78,7 @@ final class FakeIdentityProvider implements IdentityProviderPort {
 
   @Override
   public void requireMfa(String subject) {
-    if (failLifecycle) {
+    if (failKeycloak) {
       throw new IdentityProviderException("API Admin Keycloak indisponible : MFA");
     }
     mfaSubjects.add(subject);

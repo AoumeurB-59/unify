@@ -200,11 +200,12 @@ public class UserAccountController {
       summary = "Attribuer un Profil supplémentaire à un Compte utilisateur",
       description =
           "Attribue un Profil supplémentaire au Compte utilisateur ; le Profil self-service"
-              + " Élève / Adhérent est toujours détenu. Si l'attribution rend le compte porteur"
-              + " d'un Profil à privilèges (Administrateur, Personnel administratif), le MFA TOTP"
-              + " obligatoire est exigé dans Keycloak. Les droits effectifs suivent immédiatement"
-              + " et le changement est tracé dans le journal d'audit"
-              + " (`ACCOUNT_PROFILES_CHANGED`). Exige la permission"
+              + " Élève / Adhérent est toujours détenu. Si l'attribution rend le Compte utilisateur"
+              + " porteur d'un Profil à privilèges (Administrateur, Personnel administratif), le"
+              + " MFA TOTP obligatoire est exigé dans Keycloak et les sessions actives sont"
+              + " révoquées afin que le MFA s'applique dès la connexion suivante. Les droits"
+              + " effectifs du Compte utilisateur suivent immédiatement et le changement est tracé"
+              + " dans le journal d'audit (`ACCOUNT_PROFILES_CHANGED`). Exige la permission"
               + " `identity/account/UPDATE`.")
   @ApiResponses({
     @ApiResponse(
@@ -229,7 +230,7 @@ public class UserAccountController {
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
-        description = "Profil déjà attribué au compte (`PROFILE_ALREADY_ASSIGNED`)",
+        description = "Profil déjà attribué au Compte utilisateur (`PROFILE_ALREADY_ASSIGNED`)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "503",
@@ -252,8 +253,8 @@ public class UserAccountController {
       description =
           "Retire un Profil au Compte utilisateur. Le Profil self-service Élève / Adhérent ne"
               + " peut jamais être retiré (`409 SELF_SERVICE_PROFILE_REQUIRED`). Les droits"
-              + " effectifs du compte suivent immédiatement et le changement est tracé dans le"
-              + " journal d'audit (`ACCOUNT_PROFILES_CHANGED`). Exige la permission"
+              + " effectifs du Compte utilisateur suivent immédiatement et le changement est tracé"
+              + " dans le journal d'audit (`ACCOUNT_PROFILES_CHANGED`). Exige la permission"
               + " `identity/account/UPDATE`.")
   @ApiResponses({
     @ApiResponse(
@@ -278,7 +279,7 @@ public class UserAccountController {
         responseCode = "409",
         description =
             "Profil self-service non retirable (`SELF_SERVICE_PROFILE_REQUIRED`) ou Profil non"
-                + " attribué au compte (`PROFILE_NOT_ASSIGNED`)",
+                + " attribué au Compte utilisateur (`PROFILE_NOT_ASSIGNED`)",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
   })
   @DeleteMapping("/profiles/{profile}")

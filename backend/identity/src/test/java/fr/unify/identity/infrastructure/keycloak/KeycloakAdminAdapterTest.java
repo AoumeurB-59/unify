@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.IdentityProviderUser;
 import java.io.IOException;
@@ -111,7 +112,7 @@ class KeycloakAdminAdapterTest {
     keycloak.userResponse("null");
 
     assertThatThrownBy(() -> identityProvider.disableUser(SUBJECT))
-        .isInstanceOf(fr.unify.identity.application.IdentityProviderException.class)
+        .isInstanceOf(IdentityProviderException.class)
         .hasMessageContaining("introuvable");
   }
 
@@ -302,7 +303,7 @@ class KeycloakAdminAdapterTest {
     keycloak.failWithStatus(500);
 
     assertThatThrownBy(() -> identityProvider.sendActivationEmail(SUBJECT))
-        .isInstanceOf(fr.unify.identity.application.IdentityProviderException.class)
+        .isInstanceOf(IdentityProviderException.class)
         .hasMessageContaining("500");
   }
 
@@ -315,7 +316,7 @@ class KeycloakAdminAdapterTest {
             new KeycloakAdminProperties(baseUrl, REALM, "unify-backend", "backend-secret"));
 
     assertThatThrownBy(() -> unreachable.sendActivationEmail(SUBJECT))
-        .isInstanceOf(fr.unify.identity.application.IdentityProviderException.class)
+        .isInstanceOf(IdentityProviderException.class)
         .hasMessageContaining("Keycloak");
   }
 

@@ -35,7 +35,7 @@ public class AcceptPendingInvitationUseCase {
     }
     UserAccount accepted = account.acceptInvitation();
     auditLog.record(
-        AccountAudit.invitationEvent(subject, AuditEventType.INVITATION_ACCEPTED, accepted));
+        AccountAudit.profilesEvent(subject, AuditEventType.INVITATION_ACCEPTED, accepted));
     return accepted;
   }
 }

@@ -10,10 +10,17 @@ import java.util.stream.Collectors;
 final class AccountAudit {
 
   private static final String PROFILES = "profiles";
+  private static final String PROFILE = "profile";
+  private static final String CHANGE = "change";
+  private static final String BEFORE = "before";
+  private static final String AFTER = "after";
+  private static final String ASSIGNED = "ASSIGNED";
+  private static final String REMOVED = "REMOVED";
 
   private AccountAudit() {}
 
-  static AuditEvent invitationEvent(String actor, AuditEventType eventType, UserAccount account) {
+  /** Événement dont les détails portent les Profils du compte (invitation, création, statut…). */
+  static AuditEvent profilesEvent(String actor, AuditEventType eventType, UserAccount account) {
     return new AuditEvent(
         actor, eventType, account.personId(), Map.of(PROFILES, profiles(account)));
   }
@@ -28,14 +35,6 @@ final class AccountAudit {
     return account.profiles().stream().map(Profile::name).collect(Collectors.joining(","));
   }
 
-  static AuditEvent createdEvent(String actor, UserAccount account) {
-    return new AuditEvent(
-        actor,
-        AuditEventType.ACCOUNT_CREATED,
-        account.personId(),
-        Map.of(PROFILES, profiles(account)));
-  }
-
   static AuditEvent profilesChangedEvent(
       String actor, UserAccount before, UserAccount after, Profile profile) {
     return new AuditEvent(
@@ -43,16 +42,14 @@ final class AccountAudit {
         AuditEventType.ACCOUNT_PROFILES_CHANGED,
         after.personId(),
         Map.of(
-            "profile", profile.name(),
-            "change", after.hasProfile(profile) ? "ASSIGNED" : "REMOVED",
-            "before", profiles(before),
-            "after", profiles(after)));
-  }
-
-  static AuditEvent statusChangedEvent(
-      String actor, AuditEventType eventType, UserAccount account) {
-    return new AuditEvent(
-        actor, eventType, account.personId(), Map.of(PROFILES, profiles(account)));
+            PROFILE,
+            profile.name(),
+            CHANGE,
+            after.hasProfile(profile) ? ASSIGNED : REMOVED,
+            BEFORE,
+            profiles(before),
+            AFTER,
+            profiles(after)));
   }
 
   static AuditEvent sessionsRevokedEvent(String actor, UserAccount account) {

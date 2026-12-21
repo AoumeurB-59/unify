@@ -14,8 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
  * Cas d'usage d'attribution d'un Profil supplémentaire à un Compte utilisateur (ADR 0021), réservé
  * aux détenteurs de la permission {@code identity/account/UPDATE}. Le Profil self-service « Élève /
  * Adhérent » étant toujours détenu, il ne peut pas être attribué à nouveau. Si l'attribution rend
- * le compte porteur d'un Profil à privilèges, le MFA TOTP obligatoire est exigé dans Keycloak avant
- * l'enregistrement. Le changement est tracé dans le journal d'audit.
+ * le Compte utilisateur porteur d'un Profil à privilèges, le MFA TOTP obligatoire est exigé dans
+ * Keycloak avant l'enregistrement et, lorsque l'exigence apparaît, les sessions actives sont
+ * révoquées afin que le MFA s'applique dès la connexion suivante. Le changement est tracé dans le
+ * journal d'audit.
  */
 public class AssignProfileUseCase {
 
@@ -50,8 +52,13 @@ public class AssignProfileUseCase {
     }
     String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
     UserAccount updated = account.assignProfile(profile);
-    if (MfaPolicy.requiresMfa(updated.profiles()) && !MfaPolicy.requiresMfa(account.profiles())) {
+    boolean requiresMfa = MfaPolicy.requiresMfa(updated.profiles());
+    boolean newlyRequiresMfa = requiresMfa && !MfaPolicy.requiresMfa(account.profiles());
+    if (requiresMfa) {
       identityProvider.requireMfa(account.subject());
+    }
+    if (newlyRequiresMfa) {
+      identityProvider.revokeSessions(account.subject());
     }
     UserAccount saved = accounts.save(updated);
     auditLog.record(AccountAudit.profilesChangedEvent(actor, account, saved, profile));

@@ -84,7 +84,7 @@ class ReactivateAccountUseCaseTest {
 
   @Test
   void leavesAccountDisabledWhenKeycloakIsUnavailable() {
-    identityProvider.failLifecycle(true);
+    identityProvider.failKeycloak(true);
 
     assertThatThrownBy(() -> useCase.reactivate(PERSON_ID))
         .isInstanceOf(IdentityProviderException.class);

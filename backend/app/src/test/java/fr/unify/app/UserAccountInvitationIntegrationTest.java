@@ -44,7 +44,7 @@ class UserAccountInvitationIntegrationTest {
   private static final String INTERVENANT_SUBJECT = "subject-intervenant";
   private static final String INTERVENANT_EMAIL = "intervenant.existant@example.test";
   private static final TestIdentityServer IDENTITY = new TestIdentityServer();
-  private static final InvitationKeycloakStub KEYCLOAK = new InvitationKeycloakStub();
+  private static final KeycloakAdminStub KEYCLOAK = new KeycloakAdminStub();
   private static final OtlpCaptureServer OTLP = new OtlpCaptureServer();
 
   @Container @ServiceConnection

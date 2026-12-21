@@ -140,7 +140,8 @@ public final class UserAccount {
 
   /**
    * Attribue un Profil supplémentaire au compte sans modifier son identité, son état, son
-   * invitation ni sa date de création. Attribuer un Profil déjà détenu est idempotent.
+   * invitation ni sa date de création. Attribuer un Profil déjà détenu retourne le compte inchangé
+   * (le cas d'usage d'administration le refuse en conflit).
    */
   public UserAccount assignProfile(Profile profile) {
     Objects.requireNonNull(profile, "profile");
@@ -154,7 +155,7 @@ public final class UserAccount {
 
   /**
    * Retire un Profil au compte. Le Profil self-service « Élève / Adhérent » ne peut jamais être
-   * retiré ; retirer un Profil non détenu est idempotent.
+   * retiré ; retirer un Profil non détenu retourne le compte inchangé.
    */
   public UserAccount removeProfile(Profile profile) {
     Objects.requireNonNull(profile, "profile");
@@ -172,20 +173,19 @@ public final class UserAccount {
 
   /** Désactive le compte ; désactiver un compte déjà désactivé est idempotent. */
   public UserAccount disable() {
-    if (status == AccountStatus.DISABLED) {
-      return this;
-    }
-    return new UserAccount(
-        id, personId, subject, AccountStatus.DISABLED, invitationStatus, createdAt, profiles);
+    return withStatus(AccountStatus.DISABLED);
   }
 
   /** Réactive le compte ; réactiver un compte déjà actif est idempotent. */
   public UserAccount reactivate() {
-    if (status == AccountStatus.ACTIVE) {
+    return withStatus(AccountStatus.ACTIVE);
+  }
+
+  private UserAccount withStatus(AccountStatus newStatus) {
+    if (status == newStatus) {
       return this;
     }
-    return new UserAccount(
-        id, personId, subject, AccountStatus.ACTIVE, invitationStatus, createdAt, profiles);
+    return new UserAccount(id, personId, subject, newStatus, invitationStatus, createdAt, profiles);
   }
 
   private UserAccount withProfiles(Collection<Profile> updatedProfiles) {

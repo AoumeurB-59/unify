@@ -318,7 +318,8 @@ self-service « Élève / Adhérent » est toujours détenu et ne peut jamais ê
 (`409 SELF_SERVICE_PROFILE_REQUIRED`). Les droits effectifs suivent immédiatement le changement
 car le contrôle d'accès relit les Profils du compte à chaque appel. Si l'attribution rend le
 compte porteur d'un Profil à privilèges (`ADMINISTRATEUR`, `PERSONNEL_ADMINISTRATIF`), le MFA TOTP
-obligatoire est exigé dans Keycloak (`CONFIGURE_TOTP`).
+obligatoire est exigé dans Keycloak (`CONFIGURE_TOTP`) et les sessions actives sont révoquées afin
+qu'il s'applique dès la connexion suivante.
 
 La désactivation est appliquée d'abord dans Keycloak via l'API Admin (utilisateur désactivé et
 sessions actives révoquées), puis dans l'application (`status = DISABLED`) : un jeton encore valide

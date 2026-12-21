@@ -105,13 +105,17 @@ public class IdentityExceptionHandler {
   @ExceptionHandler(ProfileAlreadyAssignedException.class)
   ResponseEntity<ApiError> handleProfileAlreadyAssigned(ProfileAlreadyAssignedException exception) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(ApiError.of(PROFILE_ALREADY_ASSIGNED, "Ce Profil est déjà attribué au compte."));
+        .body(
+            ApiError.of(
+                PROFILE_ALREADY_ASSIGNED, "Ce Profil est déjà attribué au Compte utilisateur."));
   }
 
   @ExceptionHandler(ProfileNotAssignedException.class)
   ResponseEntity<ApiError> handleProfileNotAssigned(ProfileNotAssignedException exception) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(ApiError.of(PROFILE_NOT_ASSIGNED, "Ce Profil n'est pas attribué au compte."));
+        .body(
+            ApiError.of(
+                PROFILE_NOT_ASSIGNED, "Ce Profil n'est pas attribué au Compte utilisateur."));
   }
 
   @ExceptionHandler(SelfServiceProfileRequiredException.class)

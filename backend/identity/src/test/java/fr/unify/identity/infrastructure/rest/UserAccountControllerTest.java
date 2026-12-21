@@ -17,7 +17,9 @@ import fr.unify.identity.application.RemoveProfileUseCase;
 import fr.unify.identity.application.ResendInvitationUseCase;
 import fr.unify.identity.application.RevokeAccountSessionsUseCase;
 import fr.unify.identity.application.UserAccountRepository;
+import fr.unify.identity.domain.AccountStatus;
 import fr.unify.identity.domain.AuditEntry;
+import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.InvitationStatus;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
@@ -412,7 +414,7 @@ class UserAccountControllerTest {
             UUID.randomUUID(),
             PERSON_ID,
             "subject-invite",
-            fr.unify.identity.domain.AccountStatus.ACTIVE,
+            AccountStatus.ACTIVE,
             InvitationStatus.PENDING,
             Instant.parse("2026-12-21T10:15:30Z"),
             Set.of(Profile.INTERVENANT)));
@@ -511,8 +513,7 @@ class UserAccountControllerTest {
         .hasSize(2)
         .allSatisfy(event -> {
           assertThat(event.actor()).isEqualTo(ADMIN_SUBJECT);
-          assertThat(event.eventType())
-              .isEqualTo(fr.unify.identity.domain.AuditEventType.ACCOUNT_PROFILES_CHANGED);
+          assertThat(event.eventType()).isEqualTo(AuditEventType.ACCOUNT_PROFILES_CHANGED);
         });
   }
 
@@ -612,9 +613,7 @@ class UserAccountControllerTest {
     assertThat(enabledSubjects).containsExactly("subject-invite");
     assertThat(auditEvents)
         .extracting(AuditEvent::eventType)
-        .containsExactly(
-            fr.unify.identity.domain.AuditEventType.ACCOUNT_DISABLED,
-            fr.unify.identity.domain.AuditEventType.ACCOUNT_REACTIVATED);
+        .containsExactly(AuditEventType.ACCOUNT_DISABLED, AuditEventType.ACCOUNT_REACTIVATED);
   }
 
   @Test
@@ -664,7 +663,7 @@ class UserAccountControllerTest {
     assertThat(auditEvents)
         .singleElement()
         .extracting(AuditEvent::eventType)
-        .isEqualTo(fr.unify.identity.domain.AuditEventType.ACCOUNT_SESSIONS_REVOKED);
+        .isEqualTo(AuditEventType.ACCOUNT_SESSIONS_REVOKED);
   }
 
   @Test
