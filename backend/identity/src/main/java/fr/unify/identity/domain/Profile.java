@@ -17,9 +17,4 @@ public enum Profile {
   public boolean requiresMfa() {
     return mfaRequired;
   }
-
-  /** Indique si ce Profil est le Profil self-service attribué automatiquement à tout compte. */
-  public boolean isSelfService() {
-    return this == ELEVE_ADHERENT;
-  }
 }

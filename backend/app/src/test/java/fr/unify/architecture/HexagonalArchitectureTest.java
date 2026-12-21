@@ -4,8 +4,10 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -77,25 +79,69 @@ class HexagonalArchitectureTest {
       @Override
       public void check(JavaClass originClass, ConditionEvents events) {
         String context = contextOf(originClass.getPackageName());
-        for (JavaFieldAccess access : originClass.getFieldAccessesFromSelf()) {
-          JavaClass targetOwner = access.getTargetOwner();
-          Optional<JavaField> targetField = targetOwner.tryGetField(access.getName());
-          if (targetField.isPresent()
-              && targetField.get().getRawType().isAssignableTo(Permission.class)
-              && !belongsToContext(targetOwner.getPackageName(), context)) {
-            events.add(
-                SimpleConditionEvent.violated(
-                    originClass,
-                    "%s utilise la permission %s.%s déclarée hors de son contexte (%s)"
-                        .formatted(
-                            originClass.getName(),
-                            targetOwner.getName(),
-                            access.getName(),
-                            context)));
-          }
-        }
+        checkFieldAccesses(originClass, context, events);
+        checkCatalogCalls(originClass, context, events);
+        checkPermissionConstructions(originClass, context, events);
       }
     };
+  }
+
+  private static void checkFieldAccesses(
+      JavaClass originClass, String context, ConditionEvents events) {
+    for (JavaFieldAccess access : originClass.getFieldAccessesFromSelf()) {
+      JavaClass targetOwner = access.getTargetOwner();
+      Optional<JavaField> targetField = targetOwner.tryGetField(access.getName());
+      if (targetField.isPresent()
+          && targetField.get().getRawType().isAssignableTo(Permission.class)
+          && !belongsToContext(targetOwner.getPackageName(), context)) {
+        events.add(
+            SimpleConditionEvent.violated(
+                originClass,
+                "%s utilise la permission %s.%s déclarée hors de son contexte (%s)"
+                    .formatted(
+                        originClass.getName(), targetOwner.getName(), access.getName(), context)));
+      }
+    }
+  }
+
+  private static void checkCatalogCalls(
+      JavaClass originClass, String context, ConditionEvents events) {
+    for (JavaMethodCall call : originClass.getMethodCallsFromSelf()) {
+      JavaClass targetOwner = call.getTargetOwner();
+      if (targetOwner.getSimpleName().endsWith("Permissions")
+          && !belongsToContext(targetOwner.getPackageName(), context)) {
+        events.add(
+            SimpleConditionEvent.violated(
+                originClass,
+                "%s utilise le catalogue %s déclaré hors de son contexte (%s)"
+                    .formatted(originClass.getName(), targetOwner.getName(), context)));
+      }
+    }
+  }
+
+  private static void checkPermissionConstructions(
+      JavaClass originClass, String context, ConditionEvents events) {
+    if (!isPermissionCatalog(originClass, context)
+        && !isPersistenceReconstruction(originClass, context)) {
+      for (JavaConstructorCall call : originClass.getConstructorCallsFromSelf()) {
+        if (call.getTargetOwner().getName().equals(Permission.class.getName())) {
+          events.add(
+              SimpleConditionEvent.violated(
+                  originClass,
+                  "%s construit une permission hors d'un catalogue déclaré du contexte %s"
+                      .formatted(originClass.getName(), context)));
+        }
+      }
+    }
+  }
+
+  private static boolean isPermissionCatalog(JavaClass originClass, String context) {
+    return originClass.getSimpleName().endsWith("Permissions")
+        && belongsToContext(originClass.getPackageName(), context);
+  }
+
+  private static boolean isPersistenceReconstruction(JavaClass originClass, String context) {
+    return originClass.getPackageName().startsWith(context + ".infrastructure.persistence");
   }
 
   private static String contextOf(String packageName) {

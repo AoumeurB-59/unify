@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.PermissionMatrixRepository;
-import fr.unify.identity.application.UserAccountAlreadyExistsForPersonException;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AccountStatus;
 import fr.unify.identity.domain.IdentityPermissions;
@@ -15,6 +14,7 @@ import fr.unify.identity.domain.UserAccount;
 import fr.unify.person.application.PersonRepository;
 import fr.unify.person.domain.Person;
 import fr.unify.person.domain.PersonPermissions;
+import fr.unify.shared.application.AccessDeniedException;
 import fr.unify.shared.domain.Permission;
 import java.time.LocalDate;
 import java.util.EnumSet;
@@ -35,6 +35,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -152,7 +154,7 @@ class IdentityIntegrationTest {
                 "Dupont", "Marie", LocalDate.of(1990, 5, 12), "marie.dupont@example.test", null));
 
     UserAccount created =
-        createUserAccountUseCase.create(
+        createAccount(
             person.id(), "  subject-marie  ", Set.of(Profile.ADMINISTRATEUR, Profile.INTERVENANT));
 
     UserAccount found = userAccountRepository.findBySubject("subject-marie").orElseThrow();
@@ -173,23 +175,17 @@ class IdentityIntegrationTest {
                 created.id()))
         .isEqualTo(3);
 
-    assertThatThrownBy(
-            () -> createUserAccountUseCase.create(person.id(), "subject-other", Set.of()))
-        .isInstanceOf(UserAccountAlreadyExistsForPersonException.class);
     assertThatThrownBy(() ->
-            jdbcTemplate.update(
-                "insert into user_accounts (person_id, subject, status, invitation_status)"
-                    + " values (?, ?, 'ACTIVE', 'PENDING')",
-                person.id(),
-                "subject-duplicate-person"))
+            userAccountRepository.save(UserAccount.create(person.id(), "subject-other", Set.of())))
         .isInstanceOf(DataIntegrityViolationException.class);
 
     Person secondPerson =
         personRepository.save(
             Person.create(
                 "Martin", "Paul", LocalDate.of(1985, 3, 2), "paul.martin@example.test", null));
-    assertThatThrownBy(
-            () -> createUserAccountUseCase.create(secondPerson.id(), "subject-marie", Set.of()))
+    assertThatThrownBy(() ->
+            userAccountRepository.save(
+                UserAccount.create(secondPerson.id(), "subject-marie", Set.of())))
         .isInstanceOf(DataIntegrityViolationException.class);
     assertThat(
             jdbcTemplate.queryForObject(
@@ -197,6 +193,49 @@ class IdentityIntegrationTest {
                 Integer.class,
                 person.id()))
         .isEqualTo(1);
+  }
+
+  @Test
+  void restrictsAccountCreationUseCaseToAdministratorAccounts() {
+    Person adminPerson =
+        personRepository.save(
+            Person.create(
+                "Admin", "Premier", LocalDate.of(1980, 1, 1), "admin.premier@example.test", null));
+    createAccount(adminPerson.id(), "subject-admin", Set.of(Profile.ADMINISTRATEUR));
+    Person nonAdminPerson =
+        personRepository.save(
+            Person.create(
+                "Intervenant",
+                "Deux",
+                LocalDate.of(1985, 2, 2),
+                "intervenant.deux@example.test",
+                null));
+    createAccount(nonAdminPerson.id(), "subject-intervenant", Set.of(Profile.INTERVENANT));
+    Person targetPerson =
+        personRepository.save(
+            Person.create(
+                "Cible", "Trois", LocalDate.of(1990, 3, 3), "cible.trois@example.test", null));
+
+    try {
+      authenticate("subject-admin");
+      UserAccount created =
+          createUserAccountUseCase.create(
+              targetPerson.id(), "subject-cree", Set.of(Profile.INTERVENANT));
+      assertThat(created.profiles()).contains(Profile.INTERVENANT, Profile.ELEVE_ADHERENT);
+
+      authenticate("subject-intervenant");
+      Person otherPerson =
+          personRepository.save(
+              Person.create(
+                  "Autre", "Quatre", LocalDate.of(1995, 4, 4), "autre.quatre@example.test", null));
+      assertThatThrownBy(() ->
+              createUserAccountUseCase.create(
+                  otherPerson.id(), "subject-refuse", Set.of(Profile.ADMINISTRATEUR)))
+          .isInstanceOf(AccessDeniedException.class);
+      assertThat(userAccountRepository.findBySubject("subject-refuse")).isEmpty();
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
   }
 
   @Test
@@ -232,7 +271,7 @@ class IdentityIntegrationTest {
         personRepository.save(
             Person.create(
                 "Dupont", "Marie", LocalDate.of(1990, 5, 12), "marie.dupont@example.test", null));
-    createUserAccountUseCase.create(
+    createAccount(
         person.id(),
         "subject-me",
         Set.of(Profile.ADMINISTRATEUR, Profile.PARENT_RESPONSABLE_LEGAL));
@@ -252,6 +291,7 @@ class IdentityIntegrationTest {
     assertThat(body.path("personId").asString()).isEqualTo(person.id().toString());
     assertThat(body.path("lastName").asString()).isEqualTo("Dupont");
     assertThat(body.path("firstName").asString()).isEqualTo("Marie");
+    assertThat(body.path("birthDate").asString()).isEqualTo("1990-05-12");
     assertThat(body.path("email").asString()).isEqualTo("marie.dupont@example.test");
     assertThat(body.path("profiles").toString())
         .isEqualTo("[\"ADMINISTRATEUR\",\"ELEVE_ADHERENT\",\"PARENT_RESPONSABLE_LEGAL\"]");
@@ -263,7 +303,7 @@ class IdentityIntegrationTest {
         personRepository.save(
             Person.create(
                 "Dupont", "Marie", LocalDate.of(1990, 5, 12), "marie.dupont@example.test", null));
-    createUserAccountUseCase.create(person.id(), "subject-disabled", Set.of());
+    createAccount(person.id(), "subject-disabled", Set.of());
     jdbcTemplate.update(
         "update user_accounts set status = 'DISABLED' where subject = 'subject-disabled'");
 
@@ -295,6 +335,14 @@ class IdentityIntegrationTest {
         .isEqualTo("getMyProfile");
     assertThat(document.path("components").path("schemas").has("MyProfileResponse")).isTrue();
     assertThat(
+            document
+                .path("components")
+                .path("schemas")
+                .path("MyProfileResponse")
+                .path("properties")
+                .has("birthDate"))
+        .isTrue();
+    assertThat(
             document.path("paths").path("/api/v1/persons").path("get").path("responses").has("403"))
         .isTrue();
     Set<String> profileValues =
@@ -317,6 +365,16 @@ class IdentityIntegrationTest {
             "INTERVENANT",
             "ELEVE_ADHERENT",
             "PARENT_RESPONSABLE_LEGAL");
+  }
+
+  private UserAccount createAccount(UUID personId, String subject, Set<Profile> profiles) {
+    return userAccountRepository.save(UserAccount.create(personId, subject, profiles));
+  }
+
+  private static void authenticate(String subject) {
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(subject, null, List.of()));
   }
 
   private EntityExchangeResult<String> getMe(String token) {

@@ -20,6 +20,10 @@ class IdentityPersonBridgeConfiguration {
             .findById(personId)
             .map(person ->
                 new PersonSummary(
-                    person.id(), person.lastName(), person.firstName(), person.email()));
+                    person.id(),
+                    person.lastName(),
+                    person.firstName(),
+                    person.birthDate(),
+                    person.email()));
   }
 }

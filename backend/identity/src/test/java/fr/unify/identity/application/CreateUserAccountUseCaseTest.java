@@ -3,8 +3,14 @@ package fr.unify.identity.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import fr.unify.identity.domain.IdentityPermissions;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
+import fr.unify.shared.application.AccessDeniedException;
+import fr.unify.shared.application.AuthorizationPort;
+import fr.unify.shared.domain.Permission;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -15,7 +21,32 @@ class CreateUserAccountUseCaseTest {
   private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000040");
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
-  private final CreateUserAccountUseCase useCase = new CreateUserAccountUseCase(accounts);
+  private final List<Permission> requiredPermissions = new ArrayList<>();
+  private final AuthorizationPort authorization = requiredPermissions::add;
+  private final CreateUserAccountUseCase useCase =
+      new CreateUserAccountUseCase(accounts, authorization);
+
+  @Test
+  void requiresAccountCreatePermissionBeforeSaving() {
+    useCase.create(PERSON_ID, "  subject-new  ", Set.of(Profile.ADMINISTRATEUR));
+
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.ACCOUNT_CREATE);
+  }
+
+  @Test
+  void refusesCreationWhenPermissionIsDenied() {
+    AuthorizationPort denying =
+        permission -> {
+          throw new AccessDeniedException("refus");
+        };
+    CreateUserAccountUseCase denied = new CreateUserAccountUseCase(accounts, denying);
+
+    assertThatThrownBy(
+            () -> denied.create(PERSON_ID, "subject-refused", Set.of(Profile.ADMINISTRATEUR)))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThat(accounts.saveCount()).isZero();
+    assertThat(accounts.findBySubject("subject-refused")).isEmpty();
+  }
 
   @Test
   void createsAccountWithSelfServiceProfileAndSavesIt() {

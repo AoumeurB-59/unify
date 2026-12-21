@@ -52,6 +52,10 @@ TOKEN=$(curl -fsS -X POST http://localhost:8180/realms/unify/protocol/openid-con
 
 ## 4. Créer, consulter et rechercher une Personne
 
+> Depuis le ticket 05, l'exécution de cette section suppose un Compte Administrateur rattaché au
+> sujet du jeton (voir `docs/operations/ticket-05-validation-manuelle.md` §3) ; sans ce compte,
+> les endpoints Personne répondent `403 ACCESS_DENIED`.
+
 ```bash
 # 401 sans jeton
 curl -s -o /dev/null -w "sans jeton=%{http_code}\n" http://localhost:8080/api/v1/persons

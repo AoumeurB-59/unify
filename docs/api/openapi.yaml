@@ -66,6 +66,7 @@ paths:
                 personId: 00000000-0000-0000-0000-000000000001
                 lastName: Dupont
                 firstName: Marie
+                birthDate: '1990-05-12'
                 email: marie.dupont@example.test
                 profiles:
                   - ADMINISTRATEUR
@@ -355,6 +356,7 @@ components:
         - personId
         - lastName
         - firstName
+        - birthDate
         - email
         - profiles
       properties:
@@ -365,6 +367,9 @@ components:
           type: string
         firstName:
           type: string
+        birthDate:
+          type: string
+          format: date
         email:
           type: string
           format: email

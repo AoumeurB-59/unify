@@ -47,7 +47,8 @@ public class PersonController {
       summary = "Créer une Personne",
       description =
           "Crée une Personne (identité civile et coordonnées). L'e-mail est normalisé (espaces"
-              + " retirés, minuscules) et doit être unique.")
+              + " retirés, minuscules) et doit être unique. Exige la permission"
+              + " `person/person/CREATE` (détenue par le seul Profil Administrateur au lot 1).")
   @ApiResponses({
     @ApiResponse(
         responseCode = "201",
@@ -66,8 +67,8 @@ public class PersonController {
     @ApiResponse(
         responseCode = "403",
         description =
-            "Permission `person/person/CREATE` requise (détenue par le Profil Administrateur au"
-                + " lot 1) (`ACCESS_DENIED`)",
+            "Permission `person/person/CREATE` absente, Compte utilisateur absent ou désactivé"
+                + " (`ACCESS_DENIED`).",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
@@ -86,7 +87,9 @@ public class PersonController {
       summary = "Lister et rechercher les Personnes",
       description =
           "Retourne une page de Personnes triées par nom, prénom puis identifiant. Le paramètre"
-              + " `search` filtre, sans distinction de casse, sur le nom, le prénom ou l'e-mail.")
+              + " `search` filtre, sans distinction de casse, sur le nom, le prénom ou l'e-mail."
+              + " Exige la permission `person/person/READ` (détenue par le seul Profil"
+              + " Administrateur au lot 1).")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -99,8 +102,8 @@ public class PersonController {
     @ApiResponse(
         responseCode = "403",
         description =
-            "Permission `person/person/READ` requise (détenue par le Profil Administrateur au lot"
-                + " 1) (`ACCESS_DENIED`)",
+            "Permission `person/person/READ` absente, Compte utilisateur absent ou désactivé"
+                + " (`ACCESS_DENIED`).",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
   })
   @GetMapping
@@ -123,7 +126,12 @@ public class PersonController {
     return PersonPageResponse.from(listPersons.list(page, size, search));
   }
 
-  @Operation(operationId = "getPerson", summary = "Consulter la fiche détaillée d'une Personne")
+  @Operation(
+      operationId = "getPerson",
+      summary = "Consulter la fiche détaillée d'une Personne",
+      description =
+          "Exige la permission `person/person/READ` (détenue par le seul Profil Administrateur"
+              + " au lot 1).")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -136,8 +144,8 @@ public class PersonController {
     @ApiResponse(
         responseCode = "403",
         description =
-            "Permission `person/person/READ` requise (détenue par le Profil Administrateur au lot"
-                + " 1) (`ACCESS_DENIED`)",
+            "Permission `person/person/READ` absente, Compte utilisateur absent ou désactivé"
+                + " (`ACCESS_DENIED`).",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "404",

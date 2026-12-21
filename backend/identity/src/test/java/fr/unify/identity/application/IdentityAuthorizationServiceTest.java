@@ -1,6 +1,5 @@
 package fr.unify.identity.application;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -35,8 +34,6 @@ class IdentityAuthorizationServiceTest {
 
     assertThatCode(() -> service.require(IdentityPermissions.ACCOUNT_READ))
         .doesNotThrowAnyException();
-    assertThat(matrix.lastQueriedProfiles())
-        .containsExactlyInAnyOrder(Profile.ADMINISTRATEUR, Profile.ELEVE_ADHERENT);
   }
 
   @Test

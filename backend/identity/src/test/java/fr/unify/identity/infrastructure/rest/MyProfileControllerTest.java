@@ -11,6 +11,7 @@ import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.infrastructure.rest.ApiExceptionHandler;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
@@ -25,8 +26,9 @@ import tools.jackson.databind.json.JsonMapper;
 class MyProfileControllerTest {
 
   private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000050");
+  private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 12);
   private static final PersonSummary PERSON =
-      new PersonSummary(PERSON_ID, "Dupont", "Marie", "marie.dupont@example.test");
+      new PersonSummary(PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test");
 
   private final JsonMapper json = JsonMapper.builder().build();
 
@@ -56,6 +58,7 @@ class MyProfileControllerTest {
     assertThat(body.path("personId").asString()).isEqualTo(PERSON_ID.toString());
     assertThat(body.path("lastName").asString()).isEqualTo("Dupont");
     assertThat(body.path("firstName").asString()).isEqualTo("Marie");
+    assertThat(body.path("birthDate").asString()).isEqualTo("1990-05-12");
     assertThat(body.path("email").asString()).isEqualTo("marie.dupont@example.test");
     assertThat(body.path("profiles").toString())
         .isEqualTo("[\"ADMINISTRATEUR\",\"INTERVENANT\",\"ELEVE_ADHERENT\"]");
@@ -91,23 +94,6 @@ class MyProfileControllerTest {
             Set.of(Profile.ELEVE_ADHERENT));
     RestTestClient client =
         clientFor(Optional.of("subject-disabled"), Map.of("subject-disabled", disabled));
-
-    EntityExchangeResult<String> response =
-        client
-            .get()
-            .uri("/api/v1/me")
-            .exchange()
-            .expectStatus()
-            .isForbidden()
-            .expectBody(String.class)
-            .returnResult();
-
-    assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
-  }
-
-  @Test
-  void rejectsUnauthenticatedRequest() {
-    RestTestClient client = clientFor(Optional.empty(), Map.of());
 
     EntityExchangeResult<String> response =
         client

@@ -33,18 +33,13 @@ public final class IdentityAuthorizationService implements AuthorizationPort {
   @Override
   public void require(Permission permission) {
     Objects.requireNonNull(permission, "permission");
-    String subject =
-        currentSubject
-            .currentSubject()
-            .orElseThrow(() -> new AccessDeniedException("Aucun utilisateur authentifié"));
+    String subject = AccountAccess.requireSubject(currentSubject);
     UserAccount account =
-        accounts
-            .findBySubject(subject)
-            .orElseThrow(
-                () -> new AccessDeniedException("Aucun compte actif pour le sujet authentifié"));
-    if (!account.isActive()) {
-      throw new AccessDeniedException("Compte désactivé");
-    }
+        AccountAccess.requireActive(
+            accounts
+                .findBySubject(subject)
+                .orElseThrow(() ->
+                    new AccessDeniedException("Aucun compte actif pour le sujet authentifié")));
     Map<Profile, Set<Permission>> matrix = permissions.findPermissionsByProfile(account.profiles());
     Set<Permission> effective = account.effectivePermissions(matrix);
     if (!effective.contains(permission)) {

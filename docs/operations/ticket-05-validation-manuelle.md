@@ -121,8 +121,8 @@ curl -sS -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/persons
 Attendu :
 
 - les réponses `403` portent `{"code":"ACCESS_DENIED",...}` ;
-- `GET /api/v1/me` retourne `personId`, `lastName`, `firstName`, `email` et `profiles` triés,
-  incluant toujours `ELEVE_ADHERENT` ;
+- `GET /api/v1/me` retourne `personId`, `lastName`, `firstName`, `birthDate`, `email` et
+  `profiles` triés, incluant toujours `ELEVE_ADHERENT` ;
 - un jeton valide sans Compte utilisateur renvoie `404 ACCOUNT_NOT_FOUND` sur `/api/v1/me`
   (couvert par les tests d'intégration).
 

@@ -3,6 +3,7 @@ package fr.unify.identity.infrastructure.rest;
 import fr.unify.identity.application.MyProfile;
 import fr.unify.identity.domain.Profile;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,6 +14,7 @@ public record MyProfileResponse(
     @Schema(description = "Nom de famille.", requiredMode = Schema.RequiredMode.REQUIRED)
         String lastName,
     @Schema(description = "Prénom.", requiredMode = Schema.RequiredMode.REQUIRED) String firstName,
+    @Schema(format = "date", requiredMode = Schema.RequiredMode.REQUIRED) LocalDate birthDate,
     @Schema(format = "email", requiredMode = Schema.RequiredMode.REQUIRED) String email,
     @Schema(
             description =
@@ -26,6 +28,7 @@ public record MyProfileResponse(
         profile.personId(),
         profile.lastName(),
         profile.firstName(),
+        profile.birthDate(),
         profile.email(),
         List.copyOf(profile.profiles()));
   }

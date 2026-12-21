@@ -1,6 +1,7 @@
 package fr.unify.identity.application;
 
 import fr.unify.identity.domain.Profile;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Objects;
@@ -12,12 +13,18 @@ import java.util.UUID;
  * incluant toujours le Profil self-service).
  */
 public record MyProfile(
-    UUID personId, String lastName, String firstName, String email, Set<Profile> profiles) {
+    UUID personId,
+    String lastName,
+    String firstName,
+    LocalDate birthDate,
+    String email,
+    Set<Profile> profiles) {
 
   public MyProfile {
     Objects.requireNonNull(personId, "personId");
     Objects.requireNonNull(lastName, "lastName");
     Objects.requireNonNull(firstName, "firstName");
+    Objects.requireNonNull(birthDate, "birthDate");
     Objects.requireNonNull(email, "email");
     Objects.requireNonNull(profiles, "profiles");
     profiles =

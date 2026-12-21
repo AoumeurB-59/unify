@@ -142,8 +142,9 @@ Les endpoints exigent un jeton Keycloak valide (`401` sinon) et la permission `p
 ou `person/person/CREATE` (`403 ACCESS_DENIED` sinon), détenue par le seul Profil Administrateur au
 lot 1. Les erreurs exposent des codes stables (`VALIDATION_ERROR` avec `details[].code` :
 `REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`, `INVALID_BIRTH_DATE`, `OUT_OF_RANGE` ;
-`INVALID_REQUEST` ; `ACCESS_DENIED` ; `PERSON_NOT_FOUND` ; `PERSON_EMAIL_ALREADY_EXISTS`), les
-messages étant localisés côté client. Contrat complet : `docs/api/openapi.yaml`.
+`INVALID_REQUEST` ; `ACCESS_DENIED` ; `ACCOUNT_NOT_FOUND` ; `PERSON_NOT_FOUND` ;
+`PERSON_EMAIL_ALREADY_EXISTS`), les messages étant localisés côté client. Contrat complet :
+`docs/api/openapi.yaml`.
 
 Validation manuelle (ticket 04, antérieure au contrôle par permission) :
 `docs/operations/ticket-04-validation-manuelle.md`.
@@ -169,7 +170,7 @@ déclarée hors du contexte appelant.
 
 | Endpoint                 | Rôle                                                                           |
 | ------------------------ | ------------------------------------------------------------------------------ |
-| `GET /api/v1/me`         | Profil de l'utilisateur authentifié : identité, e-mail et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
+| `GET /api/v1/me`         | Profil de l'utilisateur authentifié : identité (nom, prénom, date de naissance), e-mail et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
 
 Au lot 1, seul le Profil Administrateur détient des permissions (gestion des comptes `identity/account/*`
 et des Personnes `person/person/{READ,CREATE}`) ; aucun autre Profil ne peut gérer les comptes ni

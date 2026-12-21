@@ -9,6 +9,7 @@ import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.application.AccessDeniedException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -19,6 +20,7 @@ class GetMyProfileUseCaseTest {
 
   private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000030");
   private static final String SUBJECT = "subject-eleve";
+  private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 12);
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
   private final Map<UUID, PersonSummary> persons = new java.util.HashMap<>();
@@ -35,13 +37,15 @@ class GetMyProfileUseCaseTest {
         UserAccount.create(
             PERSON_ID, SUBJECT, Set.of(Profile.INTERVENANT, Profile.PARENT_RESPONSABLE_LEGAL)));
     persons.put(
-        PERSON_ID, new PersonSummary(PERSON_ID, "Dupont", "Marie", "marie.dupont@example.test"));
+        PERSON_ID,
+        new PersonSummary(PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test"));
 
     MyProfile profile = useCase.get();
 
     assertThat(profile.personId()).isEqualTo(PERSON_ID);
     assertThat(profile.lastName()).isEqualTo("Dupont");
     assertThat(profile.firstName()).isEqualTo("Marie");
+    assertThat(profile.birthDate()).isEqualTo(BIRTH_DATE);
     assertThat(profile.email()).isEqualTo("marie.dupont@example.test");
     assertThat(profile.profiles())
         .containsExactly(

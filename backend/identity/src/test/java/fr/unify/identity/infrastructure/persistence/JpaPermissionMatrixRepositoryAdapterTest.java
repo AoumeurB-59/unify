@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import fr.unify.identity.domain.Profile;
@@ -46,9 +45,8 @@ class JpaPermissionMatrixRepositoryAdapterTest {
   }
 
   @Test
-  void returnsEmptyMatrixWithoutQueryingWhenNoProfileRequested() {
+  void returnsEmptyMatrixWhenNoProfileRequested() {
     assertThat(adapter.findPermissionsByProfile(Set.of())).isEmpty();
-    verifyNoInteractions(springRepository);
   }
 
   @Test

@@ -31,7 +31,8 @@ public class IdentityConfiguration {
   }
 
   @Bean
-  CreateUserAccountUseCase createUserAccountUseCase(UserAccountRepository accounts) {
-    return new CreateUserAccountUseCase(accounts);
+  CreateUserAccountUseCase createUserAccountUseCase(
+      UserAccountRepository accounts, AuthorizationPort authorization) {
+    return new CreateUserAccountUseCase(accounts, authorization);
   }
 }
