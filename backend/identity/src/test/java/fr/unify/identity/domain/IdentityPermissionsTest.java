@@ -2,8 +2,6 @@ package fr.unify.identity.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import fr.unify.shared.domain.Permission;
-import fr.unify.shared.domain.PermissionAction;
 import org.junit.jupiter.api.Test;
 
 class IdentityPermissionsTest {
@@ -16,13 +14,15 @@ class IdentityPermissionsTest {
   }
 
   @Test
-  void exposesAccountManagementActions() {
+  void exposesAccountManagementAndAuditReadActions() {
     assertThat(IdentityPermissions.all())
-        .extracting(Permission::action)
+        .extracting(permission ->
+            permission.module() + "/" + permission.feature() + "/" + permission.action())
         .containsExactlyInAnyOrder(
-            PermissionAction.READ,
-            PermissionAction.CREATE,
-            PermissionAction.UPDATE,
-            PermissionAction.DELETE);
+            "identity/account/READ",
+            "identity/account/CREATE",
+            "identity/account/UPDATE",
+            "identity/account/DELETE",
+            "identity/audit/READ");
   }
 }

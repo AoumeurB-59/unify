@@ -7,6 +7,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-unify}
       POSTGRES_USER: ${POSTGRES_USER:-unify}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-change-me-local-dev}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -94,8 +95,11 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-unify}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-unify}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env}
+      SPRING_DATASOURCE_USERNAME: unify_app
+      SPRING_DATASOURCE_PASSWORD: ${APP_DB_PASSWORD:-change-me-local-dev}
+      SPRING_FLYWAY_USER: ${POSTGRES_USER:-unify}
+      SPRING_FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env}
+      UNIFY_AUDIT_PSEUDONYM_KEY: ${UNIFY_AUDIT_PSEUDONYM_KEY:-change-me-local-dev}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/unify
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/unify/protocol/openid-connect/certs

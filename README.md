@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`) et commande d'amorçage idempotente du premier Administrateur sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur et journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 
 ## Stack
 
@@ -215,6 +215,42 @@ TOTP à la première connexion puis accède aux endpoints réservés à son Prof
 
 Validation manuelle : `docs/operations/ticket-06-validation-manuelle.md`.
 
+### Journal d'audit append-only à chaîne de hachage (ADR 0027, ADR 0030)
+
+Le journal d'audit (`audit_log`, migration `V5__create_audit_log.sql`) trace les actions sensibles
+de façon inaltérable : amorçage du premier Administrateur (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`) et
+refus d'accès significatifs (`ACCESS_DENIED` : sujet sans compte, compte désactivé ou permission
+manquante). Chaque entrée porte l'acteur, la date, le type d'événement, la Personne référencée par
+un identifiant pseudonymisé (HMAC-SHA256 de son `id` avec `UNIFY_AUDIT_PSEUDONYM_KEY`, stable pour
+le filtrage et non réversible sans la clé), l'identifiant de corrélation (`trace_id` OpenTelemetry
+ou identifiant généré) et le hachage SHA-256 chaîné à l'entrée précédente. Les ajouts sont
+sérialisés par un verrou consultatif PostgreSQL dans la transaction afin que la chaîne ne bifurque
+jamais.
+
+L'application se connecte avec le rôle **`unify_app`** (non superutilisateur, créé par
+`infra/postgres/init/02-app-role.sh` avec `APP_DB_PASSWORD`) tandis que Flyway applique les
+migrations avec le rôle propriétaire (`POSTGRES_USER`). Sur `audit_log`, `unify_app` ne dispose que
+de `SELECT` et `INSERT` : toute tentative d'`UPDATE`, de `DELETE` ou de `TRUNCATE` échoue au niveau
+des droits PostgreSQL.
+
+| Endpoint                  | Rôle                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `GET /api/v1/audit-log`   | Journal d'audit trié par séquence décroissante, filtres `from`/`to` (période ISO 8601, `from` inclus / `to` exclu), `eventType`, `personId`, pagination `page`/`size` ; exige `identity/audit/READ` (Profil Administrateur) et renvoie `403` sinon |
+
+Vérification de l'intégrité de la chaîne (signale une chaîne valide ou l'entrée altérée, avec code
+de sortie non nul en cas d'altération), en mode commande sans serveur HTTP :
+
+```bash
+docker compose run --rm backend --unify.audit.verify.enabled=true
+# ou dans l'environnement du processus : UNIFY_AUDIT_VERIFY_ENABLED=true
+```
+
+Attendu : `Chaîne d'audit valide : N entrées vérifiées.` ; en cas d'altération :
+`Chaîne d'audit invalide : entrée altérée à la séquence S (id=..., ...).` et échec du processus.
+Un volume PostgreSQL créé avant le ticket 07 ne contient pas le rôle `unify_app` : réinitialiser
+l'environnement local (`docker compose down -v`, puis `docker compose up -d --build`) ou créer le
+rôle manuellement. Validation manuelle : `docs/operations/ticket-07-validation-manuelle.md`.
+
 ## Développement local (hors conteneurs)
 
 ### Backend
@@ -239,8 +275,13 @@ pour reproduire fidèlement la CI, et les rapports sont générés dans le dossi
 
 Au démarrage, l'API attend une base PostgreSQL accessible via `SPRING_DATASOURCE_URL`,
 `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` (défauts : `localhost:5432`,
-base `unify`). Flyway applique automatiquement les migrations de
-`backend/app/src/main/resources/db/migration` sur une base vide. En développement hors conteneurs,
+base `unify`). En conteneurs, l'application utilise le rôle non superutilisateur `unify_app`
+(`SPRING_DATASOURCE_USERNAME=unify_app`, `SPRING_DATASOURCE_PASSWORD=APP_DB_PASSWORD`) et Flyway le
+rôle propriétaire (`SPRING_FLYWAY_USER`/`SPRING_FLYWAY_PASSWORD`, par défaut celui des migrations).
+Flyway applique automatiquement les migrations de
+`backend/app/src/main/resources/db/migration` sur une base vide. Hors conteneurs, créer le rôle
+`unify_app` (ou utiliser `POSTGRES_USER` pour le développement local hors périmètre append-only) et
+définir `UNIFY_AUDIT_PSEUDONYM_KEY`. En développement hors conteneurs,
 démarrer Keycloak (`docker compose up -d postgres keycloak`) et définir si besoin
 `KEYCLOAK_ISSUER_URI` (défaut `http://localhost:8180/realms/unify`), `KEYCLOAK_JWK_SET_URI`
 (défaut `<issuer>/protocol/openid-connect/certs`), `KEYCLOAK_ADMIN_URL` (défaut

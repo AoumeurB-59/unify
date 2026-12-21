@@ -43,6 +43,8 @@ cp .env.example .env
 | `POSTGRES_USER`            | Utilisateur PostgreSQL (base applicative et Keycloak) | non (défaut `unify`) | `unify` |
 | `POSTGRES_PASSWORD`        | Mot de passe PostgreSQL                               | **oui** | `change-me-local-dev`   |
 | `POSTGRES_DB`              | Nom de la base applicative                            | non (défaut `unify`) | `unify` |
+| `APP_DB_PASSWORD`          | Mot de passe du rôle applicatif non superutilisateur `unify_app` (ADR 0030) | non (défaut `change-me-local-dev`) | `change-me-local-dev` |
+| `UNIFY_AUDIT_PSEUDONYM_KEY`| Clé HMAC-SHA256 de pseudonymisation des Personnes dans le journal d'audit (à changer en production ; la modifier change les pseudonymes donc le filtrage par Personne des entrées antérieures) | non (défaut `change-me-local-dev`) | `change-me-local-dev` |
 | `KEYCLOAK_ADMIN_USERNAME`  | Administrateur initial de la console Keycloak         | non (défaut `admin`) | `admin` |
 | `KEYCLOAK_ADMIN_PASSWORD`  | Mot de passe de l'administrateur Keycloak initial     | **oui** | `change-me-local-dev`   |
 | `KEYCLOAK_BACKEND_CLIENT_SECRET` | Secret du client de service `unify-backend` (API Admin) | **oui** | `change-me-local-dev` |
@@ -64,7 +66,12 @@ cp .env.example .env
 Variables lues par les applications et injectées par Compose (non exposées dans `.env.example`) :
 
 - `backend` : `SPRING_DATASOURCE_URL` (`jdbc:postgresql://postgres:5432/<POSTGRES_DB>`),
-  `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `OTEL_EXPORTER_OTLP_ENDPOINT`
+  `SPRING_DATASOURCE_USERNAME=unify_app`, `SPRING_DATASOURCE_PASSWORD` (depuis `APP_DB_PASSWORD`),
+  `SPRING_FLYWAY_USER` (depuis `POSTGRES_USER`) et `SPRING_FLYWAY_PASSWORD` (depuis
+  `POSTGRES_PASSWORD`) pour que Flyway migre avec le rôle propriétaire superutilisateur tandis que
+  l'application utilise le rôle non superutilisateur `unify_app` (ADR 0030),
+  `UNIFY_AUDIT_PSEUDONYM_KEY` (pseudonymisation du journal d'audit),
+  `OTEL_EXPORTER_OTLP_ENDPOINT`
   (`http://otel-collector:4318`), `KEYCLOAK_ISSUER_URI`
   (`<KEYCLOAK_PUBLIC_URL>/realms/unify`), `KEYCLOAK_JWK_SET_URI`
   (`http://keycloak:8080/realms/unify/protocol/openid-connect/certs`), `KEYCLOAK_ADMIN_URL`
@@ -72,6 +79,9 @@ Variables lues par les applications et injectées par Compose (non exposées dan
   `KEYCLOAK_ADMIN_CLIENT_SECRET` (depuis `KEYCLOAK_BACKEND_CLIENT_SECRET`) et
   `UNIFY_CORS_ALLOWED_ORIGINS` (depuis `WEB_BASE_URL`) ; le port d'écoute `SERVER_PORT` (défaut
   `8080`) est défini dans `application.yml`, pas dans Compose.
+- `postgres` : `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` et `APP_DB_PASSWORD` (utilisé
+  par `infra/postgres/init/02-app-role.sh` à la première initialisation du volume pour créer le
+  rôle `unify_app LOGIN` non superutilisateur).
 - `worker` : `WORKER_SERVER_PORT` (défaut `8081`, injecté par Compose à `8081`),
   `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://otel-collector:4318`).
 - `keycloak` : `KC_DB=postgres`, `KC_DB_URL=jdbc:postgresql://postgres:5432/keycloak`, `KC_DB_USERNAME`,
@@ -93,7 +103,10 @@ Variables lues par les applications et injectées par Compose (non exposées dan
 Variables optionnelles de la commande d'amorçage lues par le backend (valeurs par défaut dans
 `application.yml`) : `UNIFY_BOOTSTRAP_ENABLED` (`false`), `UNIFY_BOOTSTRAP_EMAIL`,
 `UNIFY_BOOTSTRAP_LAST_NAME`, `UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE` (ISO
-`AAAA-MM-JJ`) et `UNIFY_BOOTSTRAP_PHONE` (vide par défaut).
+`AAAA-MM-JJ`) et `UNIFY_BOOTSTRAP_PHONE` (vide par défaut). Variables du journal d'audit :
+`UNIFY_AUDIT_PSEUDONYM_KEY` (clé HMAC de pseudonymisation, `change-me-local-dev` par défaut en
+développement) et `UNIFY_AUDIT_VERIFY_ENABLED` (`false` par défaut ; `true` active la commande de
+vérification de la chaîne de hachage).
 
 Variables OTLP optionnelles lues par les applications (valeurs par défaut dans `application.yml`) :
 `OTEL_EXPORTER_OTLP_ENDPOINT` (défaut `http://localhost:4318`), `OTEL_TRACES_SAMPLING_PROBABILITY`
@@ -277,6 +290,43 @@ l'endpoint Prometheus interne, et les rapports d'usage/télémétrie de Grafana 
 `GF_NEWS_*`) comme de Loki/Tempo (`analytics.reporting_enabled`, `usage_report.reporting_enabled`)
 sont désactivés. Les configurations sont dans `infra/observability/`.
 
+## Journal d'audit et vérification de la chaîne
+
+Le journal d'audit (`audit_log`, ADR 0030) est append-only pour le rôle applicatif `unify_app`
+(`SELECT` et `INSERT` uniquement). Vérifier les droits :
+
+```bash
+docker compose exec -T postgres psql -U unify -d unify -c \
+  "SELECT grantee, privilege_type FROM information_schema.role_table_grants \
+   WHERE table_name = 'audit_log' ORDER BY grantee, privilege_type"
+# attendu : unify_app | INSERT et unify_app | SELECT uniquement (pour unify_app)
+```
+
+Vérifier l'intégrité de la chaîne de hachage (mode commande, sans serveur HTTP) :
+
+```bash
+docker compose run --rm backend --unify.audit.verify.enabled=true
+```
+
+- Chaîne valide : log `Chaîne d'audit valide : N entrées vérifiées.` et code de sortie `0`.
+- Altération détectée : log `Chaîne d'audit invalide : entrée altérée à la séquence S (id=...,
+  raison).`, code de sortie non nul ; la première entrée dont le `entry_hash` ne correspond plus
+  au contenu ou dont `previous_hash` rompt la chaîne est désignée.
+
+Consulter le journal via l'API (jeton d'un Administrateur) :
+
+```bash
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/v1/audit-log?page=0&size=20"
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/v1/audit-log?eventType=ACCESS_DENIED&from=2026-01-01T00:00:00Z"
+```
+
+Un volume PostgreSQL antérieur au ticket 07 ne contient pas le rôle `unify_app` : réinitialiser
+`docker compose down -v` (développement uniquement) ou créer le rôle manuellement avec `LOGIN` et
+le mot de passe `APP_DB_PASSWORD`. Validation manuelle complète :
+`docs/operations/ticket-07-validation-manuelle.md`.
+
 ## Dépannage
 
 | Symptôme                                              | Pistes                                                                                   |
@@ -289,6 +339,8 @@ sont désactivés. Les configurations sont dans `infra/observability/`.
 | Erreur `invalidPasswordBlacklistedMessage` ou min 12 | Comportement attendu : politique de mot de passe du realm (`length(12)`, blacklist locale, Argon2id). |
 | 401 sur l'API malgré un jeton                           | Vérifier `KEYCLOAK_ISSUER_URI` (doit égaler `iss` du jeton, URL publique `KEYCLOAK_PUBLIC_URL`) et `KEYCLOAK_JWK_SET_URI` (clés publiques accessibles depuis le conteneur backend). |
 | `backend` ne démarre pas                              | Vérifier `docker compose logs backend` : base accessible (`postgres` healthy), migrations Flyway valides. |
+| `password authentication failed for user "unify_app"` | Volume PostgreSQL antérieur au ticket 07 sans rôle `unify_app` : en développement `docker compose down -v` puis `docker compose up -d --build`, ou créer le rôle avec le mot de passe `APP_DB_PASSWORD`. |
+| `Chaîne d'audit invalide`                             | Une entrée a été altérée hors application (DBA/superutilisateur) : identifier la séquence signalée, la conserver comme preuve et restaurer depuis une sauvegarde (non disponible au MVP) — ne pas modifier le journal à la main. |
 | Aucune trace ou aucun log dans Grafana                | Vérifier `docker compose ps` et `docker compose logs otel-collector` ; `tempo` et `loki` n'ont pas de healthcheck Docker (images distroless) mais répondent sur `/ready` après quelques secondes. |
 | Grafana ne démarre pas                                | Vérifier que `GRAFANA_ADMIN_PASSWORD` est défini dans `.env` (`cp .env.example .env`) et consulter `docker compose logs grafana`. |
 | Logs sans identifiant de trace                        | Les logs émis hors d'un span (démarrage, initialisation) n'ont pas de `trace_id` ; appeler un endpoint API ou vérifier `DEPLOYMENT_ENVIRONMENT`/l'endpoint OTLP. |

@@ -15,11 +15,13 @@ public final class IdentityPermissions {
       new Permission("identity", "account", PermissionAction.UPDATE);
   public static final Permission ACCOUNT_DELETE =
       new Permission("identity", "account", PermissionAction.DELETE);
+  public static final Permission AUDIT_READ =
+      new Permission("identity", "audit", PermissionAction.READ);
 
   private IdentityPermissions() {}
 
   /** Toutes les permissions déclarées par le module {@code identity}. */
   public static Set<Permission> all() {
-    return Set.of(ACCOUNT_READ, ACCOUNT_CREATE, ACCOUNT_UPDATE, ACCOUNT_DELETE);
+    return Set.of(ACCOUNT_READ, ACCOUNT_CREATE, ACCOUNT_UPDATE, ACCOUNT_DELETE, AUDIT_READ);
   }
 }

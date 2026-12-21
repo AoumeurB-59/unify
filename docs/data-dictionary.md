@@ -1,8 +1,8 @@
 # Dictionnaire de données
 
-> État au ticket 06 (amorçage du premier Administrateur ; schéma inchangé depuis le ticket 05). Les
-> autres tables métier (journal d'audit, outbox, jobs…) sont ajoutées par les tickets suivants,
-> chacune dans sa propre migration Flyway, et seront documentées ici.
+> État au ticket 07 (journal d'audit append-only à chaîne de hachage). Les autres tables métier
+> (outbox, jobs…) sont ajoutées par les tickets suivants, chacune dans sa propre migration Flyway,
+> et seront documentées ici.
 
 ## SGBD et schéma
 
@@ -31,6 +31,8 @@
 | `V2`    | `V2__create_person.sql`               | Table `persons` : identité civile et coordonnées d'une Personne, sans aucune qualité stockée. |
 | `V3`    | `V3__create_user_accounts.sql`        | Tables `user_accounts` (Comptes utilisateur liés à une Personne et au sujet Keycloak `sub`) et `user_account_profiles` (Profils cumulables). |
 | `V4`    | `V4__create_profile_permissions.sql`  | Table `profile_permissions` (matrice Profil → permissions), seedée avec les permissions du Profil Administrateur. |
+| `V5`    | `V5__create_audit_log.sql`            | Table `audit_log` append-only à chaîne de hachage et rôle applicatif `unify_app` non superutilisateur (SELECT/INSERT uniquement sur `audit_log`). |
+| `V6`    | `V6__seed_audit_read_permission.sql`  | Ajout de `identity/audit/READ` au Profil Administrateur. |
 
 ### Table technique `flyway_schema_history`
 
@@ -69,8 +71,14 @@ de liaison stable.
   baseline) pour les entités métier, afin de ne pas exposer d'identifiants séquentiels.
 - **Énumérations** : `varchar` + contrainte `CHECK` (ou table de référence) plutôt que types enum
   PostgreSQL, pour faciliter les évolutions.
+- **Rôles PostgreSQL** : le rôle de migration/propriétaire (`POSTGRES_USER`, superutilisateur en
+  développement) applique les migrations Flyway ; l'application se connecte avec le rôle
+  **`unify_app`** (non superutilisateur, créé avec `LOGIN` par `infra/postgres/init/02-app-role.sh`
+  et mot de passe `APP_DB_PASSWORD`). Le rôle applicatif dispose du DML complet sur les tables
+  métier, mais seulement de `SELECT` et `INSERT` sur `audit_log` (ni `UPDATE`, ni `DELETE`, ni
+  `TRUNCATE`) — ADR 0030.
 - **Journal d'audit** : table append-only — le rôle applicatif ne dispose ni de `UPDATE` ni de `DELETE`
-  (ADR 0030, ticket dédié).
+  (ADR 0030, migration `V5`).
 - **Données de démonstration** : uniquement fictives, chargées en développement/test (jamais de
   données réelles dans le dépôt).
 
@@ -135,14 +143,41 @@ et qu'aucune permission fantôme n'existe.
 | `feature` | `varchar(100)` | `not null`, `ck_profile_permissions_feature_not_blank`, `pk_profile_permissions` | Fonctionnalité du module (`account`, `person`) |
 | `action`  | `varchar(20)`  | `not null`, `ck_profile_permissions_action` (`READ`, `CREATE`, `UPDATE`, `DELETE`, `VALIDATE`, `EXPORT`), `pk_profile_permissions` | Action permise |
 
-Seed du lot 1 : le seul Profil `ADMINISTRATEUR` détient `identity/account/{READ,CREATE,UPDATE,DELETE}`
-et `person/person/{READ,CREATE}` ; aucun autre Profil ne détient de permission.
+Seed du lot 1 : le seul Profil `ADMINISTRATEUR` détient
+`identity/account/{READ,CREATE,UPDATE,DELETE}`, `identity/audit/READ` et
+`person/person/{READ,CREATE}` ; aucun autre Profil ne détient de permission.
+
+## Table `audit_log`
+
+Journal d'audit append-only à chaîne de hachage (ADR 0027, ADR 0030, ticket 07). Chaque entrée
+représente une action sensible (amorçage du premier Administrateur, refus d'accès significatif…),
+sans clé étrangère vers `persons` afin de rester lisible après purge RGPD : la Personne est
+référencée par un **identifiant pseudonymisé** (HMAC-SHA256 de son `id` avec la clé secrète
+`UNIFY_AUDIT_PSEUDONYM_KEY`). L'entrée contient le hachage SHA-256 de l'entrée précédente et le
+sien, ce qui rend toute modification détectable par la commande de vérification. Le rôle
+applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
+
+| Colonne            | Type           | Contraintes                                              | Rôle |
+| ------------------ | -------------- | -------------------------------------------------------- | ---- |
+| `id`               | `uuid`         | `pk_audit_log`, défaut `gen_random_uuid()`               | Identifiant stable de l'entrée |
+| `sequence`         | `bigint`       | `not null`, `uq_audit_log_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
+| `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
+| `actor`            | `varchar(320)` | `not null`, `ck_audit_log_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system` ou `anonymous` |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_log_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`) | Type d'événement d'audit |
+| `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
+| `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_log_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
+| `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante…) |
+| `previous_hash`    | `char(64)`     | nullable, `ck_audit_log_previous_hash_format`            | Hachage de l'entrée précédente (`NULL` pour la première) |
+| `entry_hash`       | `char(64)`     | `not null`, `ck_audit_log_entry_hash_format`             | Hachage SHA-256 canonique de l'entrée (champs + `previous_hash`) |
+
+Index : `ix_audit_log_occurred_at` (filtre par période), `ix_audit_log_event_type` (filtre par type),
+`ix_audit_log_person_pseudonym` (filtre par Personne).
 
 ## Données par domaine (à venir)
 
 | Domaine                        | Tables prévues                                         | Ticket |
 | ------------------------------ | ------------------------------------------------------ | ------ |
-| Audit et traçabilité           | Journal d'audit append-only, historique des connexions | 07, 12 |
+| Audit et traçabilité           | Historique des connexions (journal d'audit livré au 07) | 12    |
 | Traitements asynchrones        | Outbox, files de jobs, règles planifiées               | 13     |
 
 Le détail de chaque table (colonnes, contraintes, index) sera ajouté dans ce document au fil des

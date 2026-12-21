@@ -56,7 +56,8 @@ public record ApiError(
                 "TOO_LONG",
                 "INVALID_EMAIL",
                 "INVALID_BIRTH_DATE",
-                "OUT_OF_RANGE"
+                "OUT_OF_RANGE",
+                "INVALID_PERIOD"
               },
               requiredMode = Schema.RequiredMode.REQUIRED)
           String code) {}

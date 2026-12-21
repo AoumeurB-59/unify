@@ -1,8 +1,11 @@
 package fr.unify.identity.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import fr.unify.identity.domain.AuditActors;
+import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.IdentityPermissions;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
@@ -23,9 +26,10 @@ class IdentityAuthorizationServiceTest {
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
   private final FakePermissionMatrixRepository matrix = new FakePermissionMatrixRepository();
   private Optional<String> subject = Optional.of(SUBJECT);
+  private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final CurrentSubjectPort currentSubject = () -> subject;
   private final IdentityAuthorizationService service =
-      new IdentityAuthorizationService(currentSubject, accounts, matrix);
+      new IdentityAuthorizationService(currentSubject, accounts, matrix, auditLog);
 
   @Test
   void allowsWhenOneOfTheProfilesGrantsThePermission() {
@@ -34,6 +38,7 @@ class IdentityAuthorizationServiceTest {
 
     assertThatCode(() -> service.require(IdentityPermissions.ACCOUNT_READ))
         .doesNotThrowAnyException();
+    assertThat(auditLog.events()).isEmpty();
   }
 
   @Test
@@ -54,6 +59,16 @@ class IdentityAuthorizationServiceTest {
 
     assertThatThrownBy(() -> service.require(IdentityPermissions.ACCOUNT_READ))
         .isInstanceOf(AccessDeniedException.class);
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.actor()).isEqualTo(SUBJECT);
+          assertThat(event.eventType()).isEqualTo(AuditEventType.ACCESS_DENIED);
+          assertThat(event.personId()).isEqualTo(PERSON_ID);
+          assertThat(event.details())
+              .containsEntry("reason", "MISSING_PERMISSION")
+              .containsEntry("permission", "identity/account/READ");
+        });
   }
 
   @Test
@@ -71,6 +86,13 @@ class IdentityAuthorizationServiceTest {
 
     assertThatThrownBy(() -> service.require(IdentityPermissions.ACCOUNT_READ))
         .isInstanceOf(AccessDeniedException.class);
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.actor()).isEqualTo(AuditActors.ANONYMOUS);
+          assertThat(event.personId()).isNull();
+          assertThat(event.details()).containsEntry("reason", "UNAUTHENTICATED");
+        });
   }
 
   @Test
@@ -79,6 +101,13 @@ class IdentityAuthorizationServiceTest {
 
     assertThatThrownBy(() -> service.require(IdentityPermissions.ACCOUNT_READ))
         .isInstanceOf(AccessDeniedException.class);
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.actor()).isEqualTo("subject-inconnu");
+          assertThat(event.personId()).isNull();
+          assertThat(event.details()).containsEntry("reason", "NO_ACCOUNT");
+        });
   }
 
   @Test
@@ -97,6 +126,13 @@ class IdentityAuthorizationServiceTest {
 
     assertThatThrownBy(() -> service.require(IdentityPermissions.ACCOUNT_READ))
         .isInstanceOf(AccessDeniedException.class);
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.actor()).isEqualTo(SUBJECT);
+          assertThat(event.personId()).isEqualTo(PERSON_ID);
+          assertThat(event.details()).containsEntry("reason", "ACCOUNT_DISABLED");
+        });
   }
 
   @Test

@@ -1,0 +1,225 @@
+package fr.unify.identity.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import fr.unify.identity.application.AuditLogQuery;
+import fr.unify.identity.application.AuditPageResult;
+import fr.unify.identity.domain.AuditEntry;
+import fr.unify.identity.domain.AuditEventType;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+@Testcontainers
+class JdbcAuditLogRepositoryAdapterTest {
+
+  private static final Instant T0 = Instant.parse("2026-12-21T10:00:00Z");
+  private static final Instant T1 = Instant.parse("2026-12-21T11:00:00Z");
+  private static final Instant T2 = Instant.parse("2026-12-21T12:00:00Z");
+
+  @Container
+  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+
+  private static JdbcTemplate jdbcTemplate;
+  private static JdbcAuditLogRepositoryAdapter adapter;
+
+  @BeforeAll
+  static void setUpDatabase() {
+    jdbcTemplate =
+        new JdbcTemplate(
+            new DriverManagerDataSource(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
+    jdbcTemplate.execute(
+        """
+        create table audit_log (
+            id uuid not null default gen_random_uuid(),
+            sequence bigint generated always as identity,
+            occurred_at timestamptz not null,
+            actor varchar(320) not null,
+            event_type varchar(64) not null,
+            person_pseudonym varchar(64),
+            correlation_id varchar(64) not null,
+            details jsonb not null default '{}'::jsonb,
+            previous_hash char(64),
+            entry_hash char(64) not null,
+            constraint pk_audit_log primary key (id),
+            constraint uq_audit_log_sequence unique (sequence)
+        )
+        """);
+    adapter = new JdbcAuditLogRepositoryAdapter(jdbcTemplate);
+  }
+
+  @BeforeEach
+  void clearJournal() {
+    jdbcTemplate.execute("truncate table audit_log restart identity");
+  }
+
+  @Test
+  void returnsEmptyResultsWhenJournalIsEmpty() {
+    assertThat(adapter.findLast()).isEmpty();
+    assertThat(adapter.findAllOrderedBySequence()).isEmpty();
+    assertThat(adapter.search(new AuditLogQuery(0, 20, null, null, null, null)).totalElements())
+        .isZero();
+  }
+
+  @Test
+  void appendsChainedEntriesAndReadsThemBackWithDetails() {
+    AuditEntry first =
+        AuditEntry.create(
+            UUID.randomUUID(),
+            T0.plusNanos(123_456_000),
+            "system",
+            AuditEventType.FIRST_ADMINISTRATOR_BOOTSTRAPPED,
+            null,
+            "trace-1",
+            Map.of(),
+            null);
+    AuditEntry second =
+        AuditEntry.create(
+            UUID.randomUUID(),
+            T1.plusNanos(789_000_000),
+            "subject",
+            AuditEventType.ACCESS_DENIED,
+            "psn-1",
+            "trace-2",
+            Map.of("reason", "MISSING_PERMISSION", "permission", "person/person/READ"),
+            first.hash());
+
+    AuditEntry storedFirst = adapter.append(first);
+    AuditEntry storedSecond = adapter.append(second);
+
+    assertThat(storedFirst.sequence()).isEqualTo(1L);
+    assertThat(storedSecond.sequence()).isEqualTo(2L);
+    assertThat(adapter.findLast())
+        .get()
+        .satisfies(last -> {
+          assertThat(last.id()).isEqualTo(second.id());
+          assertThat(last.sequence()).isEqualTo(2L);
+          assertThat(last.occurredAt()).isEqualTo(second.occurredAt());
+          assertThat(last.actor()).isEqualTo("subject");
+          assertThat(last.eventType()).isEqualTo(AuditEventType.ACCESS_DENIED);
+          assertThat(last.personPseudonym()).isEqualTo("psn-1");
+          assertThat(last.correlationId()).isEqualTo("trace-2");
+          assertThat(last.details())
+              .containsEntry("reason", "MISSING_PERMISSION")
+              .containsEntry("permission", "person/person/READ");
+          assertThat(last.previousHash()).isEqualTo(storedFirst.hash());
+          assertThat(last.hash()).isEqualTo(second.hash());
+          assertThat(last.recalculateHash()).isEqualTo(last.hash());
+        });
+    List<AuditEntry> all = adapter.findAllOrderedBySequence();
+    assertThat(all).extracting(AuditEntry::sequence).containsExactly(1L, 2L);
+    assertThat(all.get(0).details()).isEmpty();
+    assertThat(all.get(0).personPseudonym()).isNull();
+    assertThat(all.get(0).previousHash()).isNull();
+  }
+
+  @Test
+  void searchesWithPeriodTypePersonAndPaginationFilters() {
+    AuditEntry e1 =
+        appendEntry(T0, AuditEventType.ACCESS_DENIED, "psn-a", Map.of("reason", "FIRST"), null);
+    AuditEntry e2 =
+        appendEntry(T1, AuditEventType.FIRST_ADMINISTRATOR_BOOTSTRAPPED, null, Map.of(), e1.hash());
+    AuditEntry e3 =
+        appendEntry(
+            T2, AuditEventType.ACCESS_DENIED, "psn-b", Map.of("reason", "THIRD"), e2.hash());
+
+    AuditPageResult firstPage = adapter.search(new AuditLogQuery(0, 2, null, null, null, null));
+    assertThat(firstPage.items()).extracting(AuditEntry::sequence).containsExactly(3L, 2L);
+    assertThat(firstPage.totalElements()).isEqualTo(3);
+    assertThat(firstPage.totalPages()).isEqualTo(2);
+    assertThat(firstPage.page()).isZero();
+    assertThat(firstPage.size()).isEqualTo(2);
+
+    AuditPageResult secondPage = adapter.search(new AuditLogQuery(1, 2, null, null, null, null));
+    assertThat(secondPage.items()).extracting(AuditEntry::sequence).containsExactly(1L);
+    assertThat(secondPage.totalPages()).isEqualTo(2);
+
+    assertThat(adapter.search(new AuditLogQuery(0, 20, T1, null, null, null)).items())
+        .extracting(AuditEntry::sequence)
+        .containsExactly(3L, 2L);
+    assertThat(adapter.search(new AuditLogQuery(0, 20, null, T2, null, null)).items())
+        .extracting(AuditEntry::sequence)
+        .containsExactly(2L, 1L);
+    assertThat(adapter.search(new AuditLogQuery(0, 20, T1, T2, null, null)).items())
+        .extracting(AuditEntry::sequence)
+        .containsExactly(2L);
+    assertThat(
+            adapter
+                .search(new AuditLogQuery(0, 20, null, null, AuditEventType.ACCESS_DENIED, null))
+                .items())
+        .extracting(AuditEntry::sequence)
+        .containsExactly(3L, 1L);
+    assertThat(adapter.search(new AuditLogQuery(0, 20, null, null, null, "psn-b")).items())
+        .extracting(AuditEntry::sequence)
+        .containsExactly(3L);
+    assertThat(
+            adapter
+                .search(new AuditLogQuery(0, 20, null, null, AuditEventType.ACCESS_DENIED, "psn-a"))
+                .items())
+        .extracting(AuditEntry::sequence)
+        .containsExactly(1L);
+    assertThat(
+            adapter
+                .search(new AuditLogQuery(0, 20, T1, null, AuditEventType.ACCESS_DENIED, null))
+                .items())
+        .extracting(AuditEntry::sequence)
+        .containsExactly(3L);
+    AuditPageResult empty = adapter.search(new AuditLogQuery(0, 20, null, null, null, "inconnu"));
+    assertThat(empty.items()).isEmpty();
+    assertThat(empty.totalElements()).isZero();
+    assertThat(empty.totalPages()).isZero();
+    assertThat(e3.sequence()).isEqualTo(3L);
+  }
+
+  @Test
+  void readsNullJsonbDetailsAsEmptyMap() {
+    jdbcTemplate.update(
+        """
+        insert into audit_log
+          (occurred_at, actor, event_type, correlation_id, details, entry_hash)
+        values (?, 'system', 'ACCESS_DENIED', 'corr', 'null'::jsonb, ?)
+        """,
+        java.time.OffsetDateTime.ofInstant(T0, java.time.ZoneOffset.UTC),
+        "0".repeat(64));
+
+    List<AuditEntry> entries = adapter.findAllOrderedBySequence();
+
+    assertThat(entries).singleElement().satisfies(entry -> assertThat(entry.details()).isEmpty());
+  }
+
+  @Test
+  void acquiresAppendLock() {
+    adapter.lockForAppend();
+
+    assertThat(adapter.findAllOrderedBySequence()).isEmpty();
+  }
+
+  private static AuditEntry appendEntry(
+      Instant occurredAt,
+      AuditEventType eventType,
+      String pseudonym,
+      Map<String, String> details,
+      String previousHash) {
+    AuditEntry created =
+        AuditEntry.create(
+            UUID.randomUUID(),
+            occurredAt,
+            "subject",
+            eventType,
+            pseudonym,
+            "corr-" + occurredAt,
+            details,
+            previousHash);
+    return adapter.append(created);
+  }
+}

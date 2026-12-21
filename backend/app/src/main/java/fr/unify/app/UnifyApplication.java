@@ -5,6 +5,10 @@ import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -32,47 +36,89 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 @EnableJpaRepositories("fr.unify")
 public class UnifyApplication {
 
+  private static final List<String> COMMAND_MODE_PROPERTIES =
+      List.of("unify.bootstrap.enabled", "unify.audit.verify.enabled");
+
   public static void main(String[] args) {
-    SpringApplication application =
-        createApplication(
-            args,
-            System.getenv("UNIFY_BOOTSTRAP_ENABLED"),
-            System.getProperty("unify.bootstrap.enabled"));
+    Map<String, String> environment = new HashMap<>();
+    environment.put("unify.bootstrap.enabled", System.getenv("UNIFY_BOOTSTRAP_ENABLED"));
+    environment.put("unify.audit.verify.enabled", System.getenv("UNIFY_AUDIT_VERIFY_ENABLED"));
+    SpringApplication application = createApplication(args, environment, System.getProperties());
     ConfigurableApplicationContext context = application.run(args);
-    if (isBootstrapEnabled(context.getEnvironment())) {
+    if (isCommandMode(context.getEnvironment())) {
       context.close();
     }
   }
 
   static SpringApplication createApplication(
-      String[] args, String environmentValue, String systemProperty) {
+      String[] args, Map<String, String> environment, Properties systemProperties) {
     SpringApplication application = new SpringApplication(UnifyApplication.class);
-    if (isBootstrapMode(args, environmentValue, systemProperty)) {
+    if (isCommandMode(args, environment, systemProperties)) {
       application.setWebApplicationType(WebApplicationType.NONE);
     }
     return application;
   }
 
   /**
-   * Détecte le mode commande d'amorçage (ADR 0032) afin de ne pas démarrer de serveur HTTP : la
-   * commande s'exécute puis le processus se termine.
+   * Détecte un mode commande (amorçage du premier Administrateur ou vérification de la chaîne
+   * d'audit) afin de ne pas démarrer de serveur HTTP : la commande s'exécute puis le processus se
+   * termine.
    */
-  static boolean isBootstrapMode(String[] args, String environmentValue, String systemProperty) {
+  static boolean isCommandMode(
+      String[] args, Map<String, String> environment, Properties systemProperties) {
+    for (String property : COMMAND_MODE_PROPERTIES) {
+      if (isPropertyEnabled(args, environment, systemProperties, property)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static boolean isCommandMode(Environment environment) {
+    for (String property : COMMAND_MODE_PROPERTIES) {
+      String value = environment.getProperty(property);
+      if (value != null && parseBoolean(value)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isPropertyEnabled(
+      String[] args,
+      Map<String, String> environment,
+      Properties systemProperties,
+      String property) {
     if (args != null) {
+      String prefix = "--" + property;
       for (String arg : args) {
-        if (arg != null && arg.startsWith("--unify.bootstrap.enabled=")) {
-          return Boolean.parseBoolean(arg.substring("--unify.bootstrap.enabled=".length()).trim());
+        if (arg == null) {
+          continue;
+        }
+        if (arg.equals(prefix)) {
+          return true;
+        }
+        if (arg.startsWith(prefix + "=")) {
+          return parseBoolean(arg.substring(prefix.length() + 1));
         }
       }
     }
-    if (systemProperty != null) {
-      return Boolean.parseBoolean(systemProperty.trim());
+    if (systemProperties != null) {
+      String value = systemProperties.getProperty(property);
+      if (value != null) {
+        return parseBoolean(value);
+      }
     }
-    return environmentValue != null && Boolean.parseBoolean(environmentValue.trim());
+    if (environment != null) {
+      String value = environment.get(property);
+      if (value != null) {
+        return parseBoolean(value);
+      }
+    }
+    return false;
   }
 
-  static boolean isBootstrapEnabled(Environment environment) {
-    String value = environment.getProperty("unify.bootstrap.enabled");
-    return value != null && Boolean.parseBoolean(value.trim());
+  private static boolean parseBoolean(String value) {
+    return Boolean.parseBoolean(value.trim());
   }
 }

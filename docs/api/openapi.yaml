@@ -27,6 +27,8 @@ tags:
     description: Profil de l'utilisateur authentifié (identité, e-mail, Profils).
   - name: Personnes
     description: Création, consultation et recherche des Personnes.
+  - name: Journal d'audit
+    description: Consultation du journal d'audit append-only.
 paths:
   /api/v1/health:
     get:
@@ -277,6 +279,114 @@ paths:
                 code: PERSON_NOT_FOUND
                 message: Personne introuvable.
                 details: []
+  /api/v1/audit-log:
+    get:
+      tags:
+        - Journal d'audit
+      operationId: listAuditEntries
+      summary: Consulter le journal d'audit
+      description: |
+        Retourne les écritures du journal d'audit append-only (ADR 0030), triées de la plus
+        récente à la plus ancienne (séquence décroissante). Chaque entrée porte l'acteur, la date,
+        le type d'événement, la Personne référencée par identifiant pseudonymisé (HMAC-SHA256),
+        la corrélation et le hachage chaîné à l'entrée précédente. Exige la permission
+        `identity/audit/READ` (détenue par le seul Profil Administrateur au lot 1).
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Début de période inclus (instant ISO 8601).
+          schema:
+            type: string
+            format: date-time
+          example: '2026-12-21T00:00:00Z'
+        - name: to
+          in: query
+          required: false
+          description: Fin de période exclue (instant ISO 8601).
+          schema:
+            type: string
+            format: date-time
+          example: '2026-12-22T00:00:00Z'
+        - name: eventType
+          in: query
+          required: false
+          description: Type d'événement d'audit.
+          schema:
+            $ref: '#/components/schemas/AuditEventType'
+        - name: personId
+          in: query
+          required: false
+          description: Identifiant UUID de la Personne référencée (résolu en identifiant pseudonymisé).
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          description: Numéro de page, à partir de 0.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Taille de page, de 1 à 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Page d'écritures d'audit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryPageResponse'
+              example:
+                items:
+                  - id: 00000000-0000-0000-0000-000000000001
+                    sequence: 1
+                    occurredAt: '2026-12-21T10:15:30.123456Z'
+                    actor: system
+                    eventType: FIRST_ADMINISTRATOR_BOOTSTRAPPED
+                    personPseudonym: 15b683fb496a5d2b5f34824686c1e656446d716a2029b66a707e9ffefad52a37
+                    correlationId: 4bf92f3577b34da6a3ce929d0e0e4736
+                    details: {}
+                    previousHash: null
+                    hash: 422fdaed1e3056a773f04eb9d6dd396077af40c8dfb8bd06630a7023d2bf5502
+                page: 0
+                size: 20
+                totalElements: 1
+                totalPages: 1
+        '400':
+          description: |
+            Paramètres invalides (`VALIDATION_ERROR` avec `details[].code` `OUT_OF_RANGE` ou
+            `INVALID_PERIOD`) ou requête mal formée (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: period
+                    code: INVALID_PERIOD
+        '403':
+          description: |
+            Permission `identity/audit/READ` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
 components:
   securitySchemes:
     bearerAuth:
@@ -436,6 +546,91 @@ components:
         totalPages:
           type: integer
           minimum: 0
+    AuditEventType:
+      type: string
+      description: Type d'événement sensible consigné dans le journal d'audit.
+      enum:
+        - FIRST_ADMINISTRATOR_BOOTSTRAPPED
+        - ACCESS_DENIED
+    AuditEntryResponse:
+      type: object
+      description: Écriture du journal d'audit append-only.
+      required:
+        - id
+        - sequence
+        - occurredAt
+        - actor
+        - eventType
+        - personPseudonym
+        - correlationId
+        - details
+        - previousHash
+        - hash
+      properties:
+        id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Numéro de séquence strictement croissant dans la chaîne.
+        occurredAt:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: Sujet Keycloak, `system` ou `anonymous`.
+        eventType:
+          $ref: '#/components/schemas/AuditEventType'
+        personPseudonym:
+          type:
+            - string
+            - 'null'
+          description: Identifiant pseudonymisé HMAC-SHA256 de la Personne référencée.
+        correlationId:
+          type: string
+          description: Identifiant de corrélation (trace OpenTelemetry ou identifiant généré).
+        details:
+          type: object
+          additionalProperties:
+            type: string
+        previousHash:
+          type:
+            - string
+            - 'null'
+          description: Hachage de l'entrée précédente (absent pour la première entrée).
+        hash:
+          type: string
+          description: Hachage SHA-256 de cette entrée, chaîné au précédent.
+    AuditEntryPageResponse:
+      type: object
+      description: Page d'écritures du journal d'audit.
+      required:
+        - items
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEntryResponse'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
     ApiError:
       type: object
       description: |
@@ -485,3 +680,4 @@ components:
             - INVALID_EMAIL
             - INVALID_BIRTH_DATE
             - OUT_OF_RANGE
+            - INVALID_PERIOD

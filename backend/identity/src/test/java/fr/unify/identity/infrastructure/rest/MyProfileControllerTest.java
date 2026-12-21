@@ -136,7 +136,8 @@ class MyProfileControllerTest {
         new GetMyProfileUseCase(
             () -> subject,
             accounts,
-            personId -> PERSON_ID.equals(personId) ? Optional.of(PERSON) : Optional.empty());
+            personId -> PERSON_ID.equals(personId) ? Optional.of(PERSON) : Optional.empty(),
+            event -> null);
     return RestTestClient.bindToController(new MyProfileController(useCase))
         .configureServer(builder ->
             builder.setControllerAdvice(new IdentityExceptionHandler(), new ApiExceptionHandler()))

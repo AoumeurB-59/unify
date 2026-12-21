@@ -28,8 +28,9 @@ class GetMyProfileUseCaseTest {
   private final CurrentSubjectPort currentSubject = () -> subject;
   private final PersonDirectoryPort personDirectory =
       personId -> Optional.ofNullable(persons.get(personId));
+  private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final GetMyProfileUseCase useCase =
-      new GetMyProfileUseCase(currentSubject, accounts, personDirectory);
+      new GetMyProfileUseCase(currentSubject, accounts, personDirectory, auditLog);
 
   @Test
   void returnsIdentityEmailAndProfilesOfAuthenticatedAccount() {
@@ -57,6 +58,12 @@ class GetMyProfileUseCaseTest {
     subject = Optional.empty();
 
     assertThatThrownBy(useCase::get).isInstanceOf(AccessDeniedException.class);
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.actor()).isEqualTo("anonymous");
+          assertThat(event.details()).containsEntry("reason", "UNAUTHENTICATED");
+        });
   }
 
   @Test
@@ -64,6 +71,7 @@ class GetMyProfileUseCaseTest {
     subject = Optional.of("subject-sans-compte");
 
     assertThatThrownBy(useCase::get).isInstanceOf(AccountNotFoundException.class);
+    assertThat(auditLog.events()).isEmpty();
   }
 
   @Test
@@ -79,6 +87,13 @@ class GetMyProfileUseCaseTest {
             Set.of(Profile.ELEVE_ADHERENT)));
 
     assertThatThrownBy(useCase::get).isInstanceOf(AccessDeniedException.class);
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.actor()).isEqualTo(SUBJECT);
+          assertThat(event.personId()).isEqualTo(PERSON_ID);
+          assertThat(event.details()).containsEntry("reason", "ACCOUNT_DISABLED");
+        });
   }
 
   @Test

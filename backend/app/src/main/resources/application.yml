@@ -30,6 +30,10 @@ unify:
     first-name: ${UNIFY_BOOTSTRAP_FIRST_NAME:}
     birth-date: ${UNIFY_BOOTSTRAP_BIRTH_DATE:}
     phone: ${UNIFY_BOOTSTRAP_PHONE:}
+  audit:
+    pseudonym-key: ${UNIFY_AUDIT_PSEUDONYM_KEY:change-me-local-dev}
+    verify:
+      enabled: ${UNIFY_AUDIT_VERIFY_ENABLED:false}
   identity:
     keycloak:
       admin-url: ${KEYCLOAK_ADMIN_URL:http://localhost:8180}

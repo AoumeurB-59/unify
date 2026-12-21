@@ -2,6 +2,8 @@ package fr.unify.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Map;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
@@ -10,55 +12,101 @@ import org.springframework.mock.env.MockEnvironment;
 class UnifyApplicationTest {
 
   @Test
-  void detectsBootstrapModeFromCommandLineFlagWithSpringPrecedence() {
+  void detectsCommandModeFromBootstrapFlagWithSpringPrecedence() {
     assertThat(
-            UnifyApplication.isBootstrapMode(
-                new String[] {"--unify.bootstrap.enabled=true"}, null, null))
+            UnifyApplication.isCommandMode(
+                new String[] {"--unify.bootstrap.enabled=true"}, Map.of(), new Properties()))
         .isTrue();
     assertThat(
-            UnifyApplication.isBootstrapMode(
-                new String[] {"--unify.bootstrap.enabled=false"}, "true", "true"))
+            UnifyApplication.isCommandMode(
+                new String[] {"--unify.bootstrap.enabled=false"},
+                Map.of("unify.bootstrap.enabled", "true"),
+                properties("unify.bootstrap.enabled", "true")))
         .isFalse();
     assertThat(
-            UnifyApplication.isBootstrapMode(
-                new String[] {"--unify.bootstrap.enabled"}, "true", null))
+            UnifyApplication.isCommandMode(
+                new String[] {"--unify.bootstrap.enabled"},
+                Map.of("unify.bootstrap.enabled", "false"),
+                new Properties()))
         .isTrue();
     assertThat(
-            UnifyApplication.isBootstrapMode(
-                new String[] {"--unify.bootstrap.enabled"}, null, null))
+            UnifyApplication.isCommandMode(
+                new String[] {"--unify.bootstrap.enabled"}, Map.of(), new Properties()))
+        .isTrue();
+  }
+
+  @Test
+  void detectsCommandModeFromAuditVerificationFlag() {
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new String[] {"--unify.audit.verify.enabled=true"}, Map.of(), new Properties()))
+        .isTrue();
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new String[] {}, Map.of("unify.audit.verify.enabled", "true"), new Properties()))
+        .isTrue();
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new String[] {"--unify.audit.verify.enabled=false"},
+                Map.of("unify.audit.verify.enabled", "true"),
+                new Properties()))
         .isFalse();
   }
 
   @Test
-  void detectsBootstrapModeFromSystemPropertyOverEnvironment() {
-    assertThat(UnifyApplication.isBootstrapMode(new String[] {}, "true", null)).isTrue();
-    assertThat(UnifyApplication.isBootstrapMode(new String[] {}, null, " true ")).isTrue();
-    assertThat(UnifyApplication.isBootstrapMode(new String[] {}, "true", "false")).isFalse();
-    assertThat(UnifyApplication.isBootstrapMode(new String[] {}, "false", "false")).isFalse();
-    assertThat(UnifyApplication.isBootstrapMode(null, null, null)).isFalse();
+  void detectsCommandModeFromSystemPropertyOverEnvironment() {
+    Properties properties = properties("unify.bootstrap.enabled", "true");
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new String[] {}, Map.of("unify.bootstrap.enabled", "false"), properties))
+        .isTrue();
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new String[] {},
+                Map.of("unify.bootstrap.enabled", "true"),
+                properties("unify.bootstrap.enabled", "false")))
+        .isFalse();
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new String[] {}, Map.of("unify.bootstrap.enabled", " true "), new Properties()))
+        .isTrue();
+    assertThat(
+            UnifyApplication.isCommandMode(null, Map.of("unify.bootstrap.enabled", "false"), null))
+        .isFalse();
   }
 
   @Test
-  void createsNonWebApplicationInBootstrapModeAndServletApplicationOtherwise() {
-    SpringApplication bootstrap =
+  void createsNonWebApplicationInCommandModeAndServletApplicationOtherwise() {
+    SpringApplication command =
         UnifyApplication.createApplication(
-            new String[] {"--unify.bootstrap.enabled=true"}, null, null);
-    SpringApplication regular = UnifyApplication.createApplication(new String[] {}, null, null);
+            new String[] {"--unify.audit.verify.enabled=true"}, Map.of(), new Properties());
+    SpringApplication regular =
+        UnifyApplication.createApplication(new String[] {}, Map.of(), new Properties());
 
-    assertThat(bootstrap.getWebApplicationType()).isEqualTo(WebApplicationType.NONE);
+    assertThat(command.getWebApplicationType()).isEqualTo(WebApplicationType.NONE);
     assertThat(regular.getWebApplicationType()).isEqualTo(WebApplicationType.SERVLET);
   }
 
   @Test
-  void readsBootstrapEnabledFromResolvedEnvironment() {
+  void readsCommandModeFromResolvedEnvironment() {
     assertThat(
-            UnifyApplication.isBootstrapEnabled(
+            UnifyApplication.isCommandMode(
                 new MockEnvironment().withProperty("unify.bootstrap.enabled", "true")))
         .isTrue();
     assertThat(
-            UnifyApplication.isBootstrapEnabled(
-                new MockEnvironment().withProperty("unify.bootstrap.enabled", "false")))
+            UnifyApplication.isCommandMode(
+                new MockEnvironment().withProperty("unify.audit.verify.enabled", "true")))
+        .isTrue();
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new MockEnvironment().withProperty("unify.audit.verify.enabled", "false")))
         .isFalse();
-    assertThat(UnifyApplication.isBootstrapEnabled(new MockEnvironment())).isFalse();
+    assertThat(UnifyApplication.isCommandMode(new MockEnvironment())).isFalse();
+  }
+
+  private static Properties properties(String key, String value) {
+    Properties properties = new Properties();
+    properties.setProperty(key, value);
+    return properties;
   }
 }

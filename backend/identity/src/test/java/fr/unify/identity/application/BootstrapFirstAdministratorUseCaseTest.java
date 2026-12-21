@@ -3,6 +3,8 @@ package fr.unify.identity.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import fr.unify.identity.domain.AuditActors;
+import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.InvitationStatus;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
@@ -25,8 +27,9 @@ class BootstrapFirstAdministratorUseCaseTest {
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
   private final FakePersonProvisioningPort persons = new FakePersonProvisioningPort();
   private final FakeIdentityProvider identityProvider = new FakeIdentityProvider();
+  private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final BootstrapFirstAdministratorUseCase useCase =
-      new BootstrapFirstAdministratorUseCase(accounts, persons, identityProvider);
+      new BootstrapFirstAdministratorUseCase(accounts, persons, identityProvider, auditLog);
 
   @Test
   void createsFirstAdministratorInKeycloakAndApplicationWithLinkedSubject() {
@@ -50,6 +53,13 @@ class BootstrapFirstAdministratorUseCaseTest {
     assertThat(saved.personId()).isEqualTo(PERSON_ID);
     assertThat(saved.profiles()).containsExactly(Profile.ADMINISTRATEUR, Profile.ELEVE_ADHERENT);
     assertThat(saved.invitationStatus()).isEqualTo(InvitationStatus.PENDING);
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.actor()).isEqualTo(AuditActors.SYSTEM);
+          assertThat(event.eventType()).isEqualTo(AuditEventType.FIRST_ADMINISTRATOR_BOOTSTRAPPED);
+          assertThat(event.personId()).isEqualTo(PERSON_ID);
+        });
   }
 
   @Test
@@ -71,6 +81,7 @@ class BootstrapFirstAdministratorUseCaseTest {
     assertThat(identityProvider.createdUsers()).isEmpty();
     assertThat(identityProvider.activationSubjects()).isEmpty();
     assertThat(accounts.saveCount()).isZero();
+    assertThat(auditLog.events()).isEmpty();
   }
 
   @Test
