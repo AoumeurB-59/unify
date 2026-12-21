@@ -77,5 +77,3 @@ springdoc:
   api-docs:
     path: /v3/api-docs
     version: OPENAPI_3_1
-  swagger-ui:
-    path: /swagger-ui.html

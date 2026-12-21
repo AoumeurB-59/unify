@@ -27,9 +27,7 @@ public class SecurityConfiguration {
           "/actuator/health",
           "/actuator/health/**",
           "/v3/api-docs",
-          "/v3/api-docs/**",
-          "/swagger-ui.html",
-          "/swagger-ui/**");
+          "/v3/api-docs/**");
 
   @Bean
   SecurityFilterChain apiSecurityFilterChain(HttpSecurity http) throws Exception {

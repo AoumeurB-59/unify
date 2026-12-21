@@ -87,7 +87,6 @@ mv .env.bak .env
 | **Web (fallback SPA)** | http://localhost:5173/une/route/inconnue | La même page s'affiche (pas de 404 nginx) |
 | **Backend santé** | http://localhost:8080/api/v1/health | `{"status":"UP"}` |
 | **Backend readiness** | http://localhost:8080/actuator/health/readiness | `{"status":"UP"}` |
-| **Swagger UI** | http://localhost:8080/swagger-ui.html | Interface OpenAPI avec l'opération `GET /api/v1/health` |
 | **OpenAPI JSON** | http://localhost:8080/v3/api-docs | `"openapi":"3.1.0"`, `"title":"API Unify"`, `"operationId":"getHealth"` |
 | **Worker** | http://localhost:8081/actuator/health/readiness | `{"status":"UP"}` |
 | **Mailpit** | http://localhost:8025 | Interface Mailpit vide (aucun e-mail envoyé à ce stade, c'est normal) |

@@ -6,8 +6,9 @@ info:
     Contrat versionné de l'API REST du backend Unify (préfixe `/api/v1`).
 
     Ce fichier est la référence versionnée du contrat, revue avec le code. La spécification
-    générée à l'exécution par springdoc est exposée sur `/v3/api-docs` et l'interface Swagger UI
-    sur `/swagger-ui.html` ; elle doit rester cohérente avec ce document.
+    générée à l'exécution par springdoc est exposée sur `/v3/api-docs` ; elle doit rester
+    cohérente avec ce document. L'interface Swagger UI n'est pas embarquée (son webjar 5.36.0
+    contient DOMPurify 3.4.17 vulnérable — CVE-2026-144292).
 
     Les évolutions incompatibles donneront lieu à un nouveau préfixe de version (`/api/v2`).
 

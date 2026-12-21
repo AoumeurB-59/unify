@@ -61,9 +61,11 @@
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
     </dependency>
+    <!-- Variante API seule : l'artefact -ui embarque le webjar swagger-ui 5.36.0, qui contient
+         DOMPurify 3.4.17 vulnérable (CVE-2026-144292, corrigée en 3.5.0 non encore publiée). -->
     <dependency>
       <groupId>org.springdoc</groupId>
-      <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+      <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
       <version>${springdoc.version}</version>
     </dependency>
 

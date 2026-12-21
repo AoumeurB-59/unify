@@ -47,7 +47,7 @@ l'API Admin (tickets suivants).
 | --------------- | ----------------------------------------------------------------------- |
 | Web             | http://localhost:5173                                                   |
 | Backend (santé) | http://localhost:8080/api/v1/health                                     |
-| OpenAPI runtime | http://localhost:8080/v3/api-docs · Swagger UI http://localhost:8080/swagger-ui.html |
+| OpenAPI runtime | http://localhost:8080/v3/api-docs (contrat versionné : `docs/api/openapi.yaml` ; Swagger UI non embarquée, webjar `swagger-ui` 5.36.0 vulnérable CVE-2026-144292) |
 | Worker (santé)  | http://localhost:8081/actuator/health/readiness                         |
 | Keycloak        | http://localhost:8180 (console admin ; realm `unify` : http://localhost:8180/realms/unify) |
 | Compte Keycloak | http://localhost:8180/realms/unify/account/ (profil, langue, MFA, codes de secours) |

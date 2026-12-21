@@ -47,6 +47,12 @@ class SecurityConfigurationTest {
   }
 
   @Test
+  void doesNotExposeSwaggerUiAsPublicEndpoint() {
+    restTestClient.get().uri("/swagger-ui.html").exchange().expectStatus().isUnauthorized();
+    restTestClient.get().uri("/swagger-ui/index.html").exchange().expectStatus().isUnauthorized();
+  }
+
+  @Test
   void acceptsBearerTokenOnProtectedEndpoint() {
     restTestClient
         .get()
