@@ -90,6 +90,11 @@ Variables lues par les applications et injectées par Compose (non exposées dan
   retour (`GF_ANALYTICS_FEEDBACK_LINKS_ENABLED=false`) et flux d'actualités
   (`GF_NEWS_NEWS_FEED_ENABLED=false`).
 
+Variables optionnelles de la commande d'amorçage lues par le backend (valeurs par défaut dans
+`application.yml`) : `UNIFY_BOOTSTRAP_ENABLED` (`false`), `UNIFY_BOOTSTRAP_EMAIL`,
+`UNIFY_BOOTSTRAP_LAST_NAME`, `UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE` (ISO
+`AAAA-MM-JJ`) et `UNIFY_BOOTSTRAP_PHONE` (vide par défaut).
+
 Variables OTLP optionnelles lues par les applications (valeurs par défaut dans `application.yml`) :
 `OTEL_EXPORTER_OTLP_ENDPOINT` (défaut `http://localhost:4318`), `OTEL_TRACES_SAMPLING_PROBABILITY`
 (défaut `1.0` en développement via `management.tracing.sampling.probability`) et
@@ -187,6 +192,44 @@ ligne) est versionné dans l'infrastructure, sans appel externe (ADR 0028). Pour
 périodiquement, remplacer son contenu depuis une liste hors ligne et redémarrer Keycloak ou
 attendre le rechargement automatique du fournisseur (intervalle de vérification 60 s par défaut) ;
 en cas d'ajout d'un nouveau fichier, adapter `passwordBlacklist(<nom-fichier>)` dans le realm.
+
+## Amorçage du premier Administrateur
+
+Aucun compte n'est seedé en dur. Sur une base vide, la commande d'initialisation (ADR 0032)
+s'exécute dans un conteneur `backend` ponctuel (aucun serveur HTTP démarré, le processus se termine
+après avoir journalisé l'état) :
+
+```bash
+docker compose run --rm backend \
+  --unify.bootstrap.enabled=true \
+  --unify.bootstrap.email=admin.premier@example.test \
+  --unify.bootstrap.last-name=Admin \
+  --unify.bootstrap.first-name=Premier \
+  --unify.bootstrap.birth-date=1980-01-01 \
+  --unify.bootstrap.phone="+33 6 00 00 00 00"
+```
+
+Les paramètres sont également disponibles par variables d'environnement, à passer avec `-e` ou
+dans l'environnement de l'appelant : `UNIFY_BOOTSTRAP_ENABLED`, `UNIFY_BOOTSTRAP_EMAIL`,
+`UNIFY_BOOTSTRAP_LAST_NAME`, `UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE`,
+`UNIFY_BOOTSTRAP_PHONE`. Les identifiants de service de l'API Admin Keycloak viennent de
+`KEYCLOAK_ADMIN_CLIENT_ID` et `KEYCLOAK_ADMIN_CLIENT_SECRET` (le secret de `.env`, jamais dans le
+code).
+
+Comportement attendu :
+
+- premier passage : création de la Personne, de l'utilisateur Keycloak sans mot de passe (actions
+  requises `UPDATE_PASSWORD`, `VERIFY_EMAIL`, `CONFIGURE_TOTP`), envoi de l'e-mail d'action à usage
+  unique via Mailpit, puis création du Compte utilisateur lié par `sub` avec les Profils
+  `ADMINISTRATEUR` et `ELEVE_ADHERENT` ; trace `Premier Administrateur créé : ...` ;
+- relance alors qu'un Compte Administrateur existe : aucune création, trace
+  `Un Administrateur existe déjà : aucun doublon créé (...)` ;
+- si le lien n'atteint pas le destinataire alors qu'aucun Compte n'a été enregistré, relancer la
+  commande réutilise la Personne et l'utilisateur Keycloak existants et renvoie le lien ;
+- consulter le lien dans Mailpit (http://localhost:8025), définir le mot de passe, activer le MFA
+  TOTP à la première connexion, puis se connecter à la SPA.
+
+Procédure détaillée et vérifications : `docs/operations/ticket-06-validation-manuelle.md`.
 
 ## Observabilité
 

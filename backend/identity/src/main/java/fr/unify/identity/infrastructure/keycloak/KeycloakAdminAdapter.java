@@ -1,15 +1,20 @@
 package fr.unify.identity.infrastructure.keycloak;
 
 import fr.unify.identity.application.IdentityProviderPort;
+import fr.unify.identity.application.IdentityUser;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
@@ -19,6 +24,8 @@ import org.springframework.web.util.UriUtils;
 public class KeycloakAdminAdapter implements IdentityProviderPort {
 
   private static final String CONFIGURE_TOTP = "CONFIGURE_TOTP";
+  private static final String UPDATE_PASSWORD = "UPDATE_PASSWORD";
+  private static final String VERIFY_EMAIL = "VERIFY_EMAIL";
   private static final String OTP_CREDENTIAL_TYPE = "otp";
   private static final ParameterizedTypeReference<Map<String, Object>> JSON_OBJECT =
       new ParameterizedTypeReference<>() {};
@@ -76,6 +83,66 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
         .toBodilessEntity();
   }
 
+  @Override
+  public Optional<String> findUserByEmail(String email) {
+    Objects.requireNonNull(email, "email");
+    List<Map<String, Object>> users =
+        restClient
+            .get()
+            .uri(usersEndpoint() + "?email={email}&exact=true", email)
+            .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
+            .retrieve()
+            .body(JSON_LIST);
+    if (users == null) {
+      return Optional.empty();
+    }
+    return users.stream()
+        .map(user -> user.get("id"))
+        .filter(String.class::isInstance)
+        .map(String.class::cast)
+        .filter(id -> !id.isBlank())
+        .findFirst();
+  }
+
+  @Override
+  public String createUser(IdentityUser user) {
+    Objects.requireNonNull(user, "user");
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("username", user.email());
+    payload.put("email", user.email());
+    payload.put("firstName", user.firstName());
+    payload.put("lastName", user.lastName());
+    payload.put("enabled", true);
+    payload.put("emailVerified", false);
+    payload.put("requiredActions", List.of(UPDATE_PASSWORD, VERIFY_EMAIL));
+    ResponseEntity<Void> response =
+        restClient
+            .post()
+            .uri(usersEndpoint())
+            .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(payload)
+            .retrieve()
+            .toBodilessEntity();
+    return subjectFromLocation(response.getHeaders().getFirst(HttpHeaders.LOCATION))
+        .or(() -> findUserByEmail(user.email()))
+        .orElseThrow(() ->
+            new IllegalStateException(
+                "Utilisateur Keycloak créé introuvable après création : " + user.email()));
+  }
+
+  @Override
+  public void sendActivationEmail(String subject) {
+    restClient
+        .put()
+        .uri(userEndpoint(subject) + "/execute-actions-email")
+        .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(List.of(UPDATE_PASSWORD, VERIFY_EMAIL))
+        .retrieve()
+        .toBodilessEntity();
+  }
+
   private boolean hasOtpCredential(String credentialsUrl, String authorization) {
     List<Map<String, Object>> credentials =
         restClient
@@ -115,12 +182,12 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
         + "/protocol/openid-connect/token";
   }
 
+  private String usersEndpoint() {
+    return normalizedBaseUrl() + "/admin/realms/" + encode(properties.realm()) + "/users";
+  }
+
   private String userEndpoint(String subject) {
-    return normalizedBaseUrl()
-        + "/admin/realms/"
-        + encode(properties.realm())
-        + "/users/"
-        + encode(subject);
+    return usersEndpoint() + "/" + encode(subject);
   }
 
   private String normalizedBaseUrl() {
@@ -130,6 +197,27 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
 
   private static String encode(String segment) {
     return UriUtils.encodePathSegment(segment, StandardCharsets.UTF_8);
+  }
+
+  private static Optional<String> subjectFromLocation(String location) {
+    if (location == null || location.isBlank()) {
+      return Optional.empty();
+    }
+    try {
+      String path = URI.create(location).getPath();
+      if (path == null || path.isBlank()) {
+        return Optional.empty();
+      }
+      String trimmed = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+      int separator = trimmed.lastIndexOf('/');
+      String segment = separator >= 0 ? trimmed.substring(separator + 1) : trimmed;
+      if (segment.isBlank()) {
+        return Optional.empty();
+      }
+      return Optional.of(UriUtils.decode(segment, StandardCharsets.UTF_8));
+    } catch (IllegalArgumentException exception) {
+      return Optional.empty();
+    }
   }
 
   private static List<String> requiredActionsOf(Map<String, Object> user) {

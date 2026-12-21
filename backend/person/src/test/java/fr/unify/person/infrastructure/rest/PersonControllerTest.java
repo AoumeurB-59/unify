@@ -269,6 +269,11 @@ class PersonControllerTest {
     }
 
     @Override
+    public Optional<Person> findByEmail(String email) {
+      return persons.values().stream().filter(person -> person.email().equals(email)).findFirst();
+    }
+
+    @Override
     public PageResult<Person> findAll(int page, int size, String search) {
       return this.page;
     }

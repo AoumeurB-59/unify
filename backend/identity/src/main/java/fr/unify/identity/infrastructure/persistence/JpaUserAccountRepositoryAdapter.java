@@ -1,6 +1,7 @@
 package fr.unify.identity.infrastructure.persistence;
 
 import fr.unify.identity.application.UserAccountRepository;
+import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,5 +31,10 @@ public class JpaUserAccountRepositoryAdapter implements UserAccountRepository {
   @Override
   public boolean existsByPersonId(UUID personId) {
     return repository.existsByPersonId(personId);
+  }
+
+  @Override
+  public Optional<UserAccount> findFirstByProfile(Profile profile) {
+    return repository.findFirstByProfilesContaining(profile).map(UserAccountEntity::toDomain);
   }
 }

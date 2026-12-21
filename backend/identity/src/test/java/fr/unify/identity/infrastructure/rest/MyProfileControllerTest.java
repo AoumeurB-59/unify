@@ -126,6 +126,12 @@ class MyProfileControllerTest {
           public boolean existsByPersonId(UUID personId) {
             return false;
           }
+
+          @Override
+          public Optional<UserAccount> findFirstByProfile(
+              fr.unify.identity.domain.Profile profile) {
+            return Optional.empty();
+          }
         };
     GetMyProfileUseCase useCase =
         new GetMyProfileUseCase(

@@ -2,6 +2,7 @@ package fr.unify.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import fr.unify.identity.application.IdentityUser;
 import fr.unify.identity.infrastructure.keycloak.KeycloakAdminAdapter;
 import fr.unify.identity.infrastructure.keycloak.KeycloakAdminProperties;
 import java.io.IOException;
@@ -18,6 +19,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.BindMode;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -38,10 +40,19 @@ class KeycloakRealmIntegrationTest {
   private static final String STRONG_PASSWORD = "Phrase-de-passe-Unify-2026!";
 
   @Container
+  static final GenericContainer<?> MAILPIT =
+      new GenericContainer<>("axllent/mailpit:v1.35.1")
+          .withExposedPorts(1025, 8025)
+          .withNetwork(Network.SHARED)
+          .withNetworkAliases("mailpit")
+          .waitingFor(Wait.forHttp("/readyz").forPort(8025));
+
+  @Container
   static final GenericContainer<?> KEYCLOAK =
       new GenericContainer<>("quay.io/keycloak/keycloak:26.8.3")
           .withCommand("start-dev", "--import-realm")
           .withExposedPorts(8080, 9000)
+          .withNetwork(Network.SHARED)
           .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
           .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", ADMIN_PASSWORD)
           .withEnv("KC_HEALTH_ENABLED", "true")
@@ -221,6 +232,78 @@ class KeycloakRealmIntegrationTest {
     Response refresh = refresh(refreshToken);
     assertThat(refresh.status()).isEqualTo(400);
     assertThat(refresh.body()).contains("invalid_grant");
+  }
+
+  @Test
+  void createsUserSendsOneTimeActivationEmailAndRequiresMfaThroughServiceAccountAdminApi()
+      throws Exception {
+    KeycloakAdminAdapter adminClient =
+        new KeycloakAdminAdapter(
+            new KeycloakAdminProperties(
+                "http://" + KEYCLOAK.getHost() + ":" + KEYCLOAK.getMappedPort(8080),
+                REALM,
+                "unify-backend",
+                BACKEND_SECRET));
+    String email = uniqueEmail("amorcage");
+
+    assertThat(adminClient.findUserByEmail(email)).isEmpty();
+    String subject = adminClient.createUser(new IdentityUser(email, "Premier", "Admin"));
+
+    assertThat(subject).isNotBlank();
+    assertThat(adminClient.findUserByEmail(email)).contains(subject);
+    JsonNode created = getJson("/admin/realms/" + REALM + "/users/" + subject, adminToken());
+    assertThat(created.path("email").asString()).isEqualTo(email);
+    assertThat(created.path("firstName").asString()).isEqualTo("Premier");
+    assertThat(created.path("lastName").asString()).isEqualTo("Admin");
+    assertThat(created.path("enabled").asBoolean()).isTrue();
+    assertThat(created.path("emailVerified").asBoolean()).isFalse();
+    assertThat(created.path("requiredActions").toString())
+        .contains("UPDATE_PASSWORD", "VERIFY_EMAIL");
+    assertThat(created.path("credentials").isEmpty()).isTrue();
+
+    adminClient.requireMfa(subject);
+    JsonNode userWithMfa = getJson("/admin/realms/" + REALM + "/users/" + subject, adminToken());
+    assertThat(userWithMfa.path("requiredActions").toString()).contains("CONFIGURE_TOTP");
+
+    adminClient.sendActivationEmail(subject);
+    JsonNode message = awaitMailpitMessageFor(email);
+    assertThat(message.path("Subject").asString())
+        .isEqualTo("Unify — Action requise sur votre compte");
+    Response detail = mailpitGet("/api/v1/message/" + message.path("ID").asString());
+    assertThat(detail.status()).isEqualTo(200);
+    assertThat(detail.body()).contains("login-actions/action-token");
+  }
+
+  private JsonNode awaitMailpitMessageFor(String email) throws Exception {
+    long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+    while (System.nanoTime() < deadline) {
+      Response response = mailpitGet("/api/v1/messages");
+      if (response.status() == 200) {
+        JsonNode messages = json.readTree(response.body()).path("messages");
+        for (JsonNode message : messages) {
+          for (JsonNode recipient : message.path("To")) {
+            if (email.equals(recipient.path("Address").asString())) {
+              return message;
+            }
+          }
+        }
+      }
+      Thread.sleep(250);
+    }
+    throw new AssertionError("Aucun e-mail d'activation reçu dans Mailpit pour " + email);
+  }
+
+  private Response mailpitGet(String path) throws Exception {
+    HttpRequest request =
+        HttpRequest.newBuilder(URI.create(mailpitUrl(path)))
+            .GET()
+            .timeout(Duration.ofSeconds(10))
+            .build();
+    return execute(request);
+  }
+
+  private String mailpitUrl(String path) {
+    return "http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025) + path;
   }
 
   private String loginPage(String locale) throws Exception {

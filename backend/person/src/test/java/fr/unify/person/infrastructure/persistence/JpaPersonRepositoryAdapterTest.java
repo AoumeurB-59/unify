@@ -100,6 +100,20 @@ class JpaPersonRepositoryAdapterTest {
   }
 
   @Test
+  void findsByEmail() {
+    Person person =
+        Person.create("Dupont", "Marie", LocalDate.of(1990, 5, 12), "marie@example.test", null);
+    when(springRepository.findByEmail("marie@example.test"))
+        .thenReturn(Optional.of(PersonEntity.from(person)));
+
+    assertThat(adapter.findByEmail("marie@example.test"))
+        .get()
+        .extracting(Person::id)
+        .isEqualTo(person.id());
+    assertThat(adapter.findByEmail("inconnu@example.test")).isEmpty();
+  }
+
+  @Test
   void listsWithoutSearchAsMappedPage() {
     Person person =
         Person.create("Dupont", "Marie", LocalDate.of(1990, 5, 12), "marie@example.test", null);

@@ -6,8 +6,10 @@ import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 @OpenAPIDefinition(
@@ -30,6 +32,36 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 public class UnifyApplication {
 
   public static void main(String[] args) {
-    SpringApplication.run(UnifyApplication.class, args);
+    boolean bootstrapMode =
+        isBootstrapMode(
+            args,
+            System.getenv("UNIFY_BOOTSTRAP_ENABLED"),
+            System.getProperty("unify.bootstrap.enabled"));
+    SpringApplication application = new SpringApplication(UnifyApplication.class);
+    if (bootstrapMode) {
+      application.setWebApplicationType(WebApplicationType.NONE);
+    }
+    ConfigurableApplicationContext context = application.run(args);
+    if (bootstrapMode) {
+      context.close();
+    }
+  }
+
+  /**
+   * Détecte le mode commande d'amorçage (ADR 0032) afin de ne pas démarrer de serveur HTTP : la
+   * commande s'exécute puis le processus se termine.
+   */
+  static boolean isBootstrapMode(String[] args, String environmentValue, String systemProperty) {
+    if (args != null) {
+      for (String arg : args) {
+        if ("--unify.bootstrap.enabled".equals(arg)) {
+          return true;
+        }
+        if (arg != null && arg.startsWith("--unify.bootstrap.enabled=")) {
+          return Boolean.parseBoolean(arg.substring("--unify.bootstrap.enabled=".length()).trim());
+        }
+      }
+    }
+    return Boolean.parseBoolean(environmentValue) || Boolean.parseBoolean(systemProperty);
   }
 }

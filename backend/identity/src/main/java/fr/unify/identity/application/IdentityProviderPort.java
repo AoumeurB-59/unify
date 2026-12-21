@@ -1,8 +1,11 @@
 package fr.unify.identity.application;
 
+import java.util.Optional;
+
 /**
- * Port sortant vers le fournisseur d'identité (Keycloak, API Admin — ADR 0034). Permet de révoquer
- * les sessions actives d'un utilisateur et d'imposer l'enrôlement MFA TOTP selon ses Profils.
+ * Port sortant vers le fournisseur d'identité (Keycloak, API Admin — ADR 0034). Permet de créer un
+ * utilisateur sans mot de passe codé en dur, d'envoyer un lien d'action à usage unique, de révoquer
+ * les sessions actives et d'imposer l'enrôlement MFA TOTP selon ses Profils.
  */
 public interface IdentityProviderPort {
 
@@ -11,4 +14,21 @@ public interface IdentityProviderPort {
 
   /** Exige l'enrôlement MFA TOTP du sujet Keycloak donné à sa prochaine connexion. */
   void requireMfa(String subject);
+
+  /**
+   * Retourne le sujet Keycloak de l'utilisateur portant exactement cet e-mail, s'il existe déjà.
+   */
+  Optional<String> findUserByEmail(String email);
+
+  /**
+   * Crée un utilisateur Keycloak sans mot de passe, avec les actions requises de définition du mot
+   * de passe et de vérification de l'e-mail, et retourne son sujet {@code sub}.
+   */
+  String createUser(IdentityUser user);
+
+  /**
+   * Déclenche l'envoi par Keycloak de l'e-mail d'action à usage unique permettant de définir le mot
+   * de passe et de vérifier l'e-mail du sujet donné.
+   */
+  void sendActivationEmail(String subject);
 }

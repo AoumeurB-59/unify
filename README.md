@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`) et cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`) et commande d'amorçage idempotente du premier Administrateur sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 
 ## Stack
 
@@ -178,6 +178,40 @@ les Personnes.
 
 Validation manuelle : `docs/operations/ticket-05-validation-manuelle.md`.
 
+### Amorçage du premier Administrateur (ADR 0032)
+
+Aucun compte ni mot de passe n'est codé en dur en production. La commande d'initialisation,
+idempotente, crée la **Personne** de l'administrateur, crée l'utilisateur dans Keycloak via l'API
+Admin **sans mot de passe** avec les actions requises de définition du mot de passe et de
+vérification de l'e-mail, impose le MFA TOTP, déclenche l'e-mail d'action à usage unique puis crée
+le **Compte utilisateur** lié par `sub` avec les Profils `ADMINISTRATEUR` et `ÉLÈVE / ADHÉRENT`.
+Relancée alors qu'un Compte Administrateur existe, elle ne crée aucun doublon et signale l'état
+existant.
+
+Avec la pile démarrée (`docker compose up -d postgres keycloak mailpit`), lancer depuis Git Bash :
+
+```bash
+docker compose run --rm backend \
+  --unify.bootstrap.enabled=true \
+  --unify.bootstrap.email=admin.premier@example.test \
+  --unify.bootstrap.last-name=Admin \
+  --unify.bootstrap.first-name=Premier \
+  --unify.bootstrap.birth-date=1980-01-01 \
+  --unify.bootstrap.phone="+33 6 00 00 00 00"
+```
+
+Les mêmes paramètres sont disponibles par variables d'environnement (`UNIFY_BOOTSTRAP_ENABLED`,
+`UNIFY_BOOTSTRAP_EMAIL`, `UNIFY_BOOTSTRAP_LAST_NAME`, `UNIFY_BOOTSTRAP_FIRST_NAME`,
+`UNIFY_BOOTSTRAP_BIRTH_DATE`, `UNIFY_BOOTSTRAP_PHONE`). En mode commande, aucun serveur HTTP n'est
+démarré : le processus se termine après avoir journalisé l'état créé ou déjà initialisé. Les
+identifiants du client de service Keycloak (`KEYCLOAK_ADMIN_CLIENT_ID`,
+`KEYCLOAK_ADMIN_CLIENT_SECRET`, ce dernier issu de `KEYCLOAK_BACKEND_CLIENT_SECRET` dans `.env`)
+proviennent uniquement de l'environnement. L'administrateur ouvre ensuite le lien reçu dans
+Mailpit, définit son mot de passe, active le MFA TOTP à la première connexion puis accède aux
+endpoints réservés à son Profil.
+
+Validation manuelle : `docs/operations/ticket-06-validation-manuelle.md`.
+
 ## Développement local (hors conteneurs)
 
 ### Backend
@@ -306,6 +340,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 03 — authentification Keycloak](docs/operations/ticket-03-validation-manuelle.md)
 - [Validation manuelle du ticket 04 — Personne minimale](docs/operations/ticket-04-validation-manuelle.md)
 - [Validation manuelle du ticket 05 — Comptes, Profils et permissions](docs/operations/ticket-05-validation-manuelle.md)
+- [Validation manuelle du ticket 06 — Amorçage du premier Administrateur](docs/operations/ticket-06-validation-manuelle.md)
 - [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
 
 ## Sauvegardes

@@ -62,4 +62,18 @@ class JpaUserAccountRepositoryAdapterTest {
 
     assertThat(adapter.existsByPersonId(PERSON_ID)).isTrue();
   }
+
+  @Test
+  void findsFirstAccountHavingProfile() {
+    UserAccount account =
+        UserAccount.create(PERSON_ID, "subject-admin", Set.of(Profile.ADMINISTRATEUR));
+    when(springRepository.findFirstByProfilesContaining(Profile.ADMINISTRATEUR))
+        .thenReturn(Optional.of(UserAccountEntity.from(account)));
+
+    assertThat(adapter.findFirstByProfile(Profile.ADMINISTRATEUR))
+        .get()
+        .extracting(UserAccount::subject)
+        .isEqualTo("subject-admin");
+    assertThat(adapter.findFirstByProfile(Profile.INTERVENANT)).isEmpty();
+  }
 }

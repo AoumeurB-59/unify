@@ -1,8 +1,8 @@
 # Dictionnaire de données
 
-> État au ticket 05 (Comptes utilisateur, Profils et matrice de permissions). Les autres tables
-> métier (journal d'audit, outbox, jobs…) sont ajoutées par les tickets suivants, chacune dans sa
-> propre migration Flyway, et seront documentées ici.
+> État au ticket 06 (amorçage du premier Administrateur ; schéma inchangé depuis le ticket 05). Les
+> autres tables métier (journal d'audit, outbox, jobs…) sont ajoutées par les tickets suivants,
+> chacune dans sa propre migration Flyway, et seront documentées ici.
 
 ## SGBD et schéma
 

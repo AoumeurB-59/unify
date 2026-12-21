@@ -6,16 +6,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import fr.unify.identity.application.IdentityProviderPort;
+import fr.unify.identity.application.IdentityUser;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class KeycloakAdminAdapterTest {
 
@@ -24,6 +28,7 @@ class KeycloakAdminAdapterTest {
 
   private StubKeycloakAdminServer keycloak;
   private IdentityProviderPort identityProvider;
+  private final JsonMapper json = JsonMapper.builder().build();
 
   @BeforeEach
   void setUp() {
@@ -154,6 +159,87 @@ class KeycloakAdminAdapterTest {
         });
   }
 
+  @Test
+  void findsUserByExactEmail() {
+    keycloak.addDirectoryUser(SUBJECT, "admin.premier@example.test");
+
+    assertThat(identityProvider.findUserByEmail("admin.premier@example.test")).contains(SUBJECT);
+    assertThat(identityProvider.findUserByEmail("inconnu@example.test")).isEmpty();
+
+    Request lookup =
+        keycloak.requests().stream()
+            .filter(request -> request.method().equals("GET"))
+            .filter(request -> request.path().equals("/admin/realms/unify/users"))
+            .findFirst()
+            .orElseThrow();
+    String decodedQuery = URLDecoder.decode(lookup.query(), StandardCharsets.UTF_8);
+    assertThat(decodedQuery).contains("email=admin.premier@example.test").contains("exact=true");
+    assertThat(lookup.authorization()).isEqualTo("Bearer admin-token");
+  }
+
+  @Test
+  void createsUserWithRequiredActionsAndNoPasswordThroughAdminApi() {
+    String subject =
+        identityProvider.createUser(
+            new IdentityUser("admin.premier@example.test", "Premier", "Admin"));
+
+    assertThat(subject).isEqualTo(SUBJECT);
+    Request post =
+        keycloak.requests().stream()
+            .filter(request -> request.method().equals("POST"))
+            .filter(request -> request.path().equals("/admin/realms/unify/users"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(post.authorization()).isEqualTo("Bearer admin-token");
+    JsonNode body = json.readTree(post.body());
+    assertThat(body.path("username").asString()).isEqualTo("admin.premier@example.test");
+    assertThat(body.path("email").asString()).isEqualTo("admin.premier@example.test");
+    assertThat(body.path("firstName").asString()).isEqualTo("Premier");
+    assertThat(body.path("lastName").asString()).isEqualTo("Admin");
+    assertThat(body.path("enabled").asBoolean()).isTrue();
+    assertThat(body.path("emailVerified").asBoolean()).isFalse();
+    assertThat(body.path("requiredActions").toString()).contains("UPDATE_PASSWORD", "VERIFY_EMAIL");
+    assertThat(post.body()).doesNotContain("password", "credentials");
+  }
+
+  @Test
+  void fallsBackToEmailLookupWhenCreateLocationHeaderIsMissing() {
+    keycloak.omitLocationHeader(true);
+    keycloak.addDirectoryUser(SUBJECT, "admin.premier@example.test");
+
+    assertThat(
+            identityProvider.createUser(
+                new IdentityUser("admin.premier@example.test", "Premier", "Admin")))
+        .isEqualTo(SUBJECT);
+  }
+
+  @Test
+  void failsClearlyWhenCreatedUserCannotBeResolved() {
+    keycloak.omitLocationHeader(true);
+
+    assertThatThrownBy(() ->
+            identityProvider.createUser(
+                new IdentityUser("admin.premier@example.test", "Premier", "Admin")))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Keycloak");
+  }
+
+  @Test
+  void sendsOneTimeActivationEmailRequestingPasswordUpdateAndEmailVerification() {
+    identityProvider.sendActivationEmail(SUBJECT);
+
+    Request put =
+        keycloak.requests().stream()
+            .filter(request -> request.method().equals("PUT"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(put.path())
+        .isEqualTo("/admin/realms/unify/users/" + SUBJECT + "/execute-actions-email");
+    assertThat(put.authorization()).isEqualTo("Bearer admin-token");
+    JsonNode actions = json.readTree(put.body());
+    assertThat(actions.toString()).contains("UPDATE_PASSWORD", "VERIFY_EMAIL");
+  }
+
   private static Map<String, String> parseForm(String body) {
     return java.util.Arrays.stream(body.split("&"))
         .map(pair -> pair.split("=", 2))
@@ -164,18 +250,20 @@ class KeycloakAdminAdapterTest {
                     parts.length > 1 ? URLDecoder.decode(parts[1], StandardCharsets.UTF_8) : ""));
   }
 
-  record Request(String method, String path, String authorization, String body) {}
+  record Request(String method, String path, String query, String authorization, String body) {}
 
   private static final class StubKeycloakAdminServer implements AutoCloseable {
 
     private final HttpServer server;
     private final String baseUrl;
     private final List<Request> requests = new CopyOnWriteArrayList<>();
+    private final Map<String, String> directoryUsersByEmail = new LinkedHashMap<>();
     private volatile List<String> requiredActions = List.of();
     private volatile List<String> credentialTypes = List.of();
     private volatile String tokenResponse =
         "{\"access_token\":\"admin-token\",\"expires_in\":300,\"token_type\":\"Bearer\"}";
     private volatile String userResponse;
+    private volatile boolean omitLocationHeader;
 
     StubKeycloakAdminServer() {
       try {
@@ -213,12 +301,21 @@ class KeycloakAdminAdapterTest {
       userResponse = response;
     }
 
+    void addDirectoryUser(String id, String email) {
+      directoryUsersByEmail.put(email, id);
+    }
+
+    void omitLocationHeader(boolean omit) {
+      omitLocationHeader = omit;
+    }
+
     private void handle(HttpExchange exchange) throws IOException {
       String method = exchange.getRequestMethod();
       String path = exchange.getRequestURI().getPath();
+      String query = exchange.getRequestURI().getRawQuery();
       String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
       String authorization = exchange.getRequestHeaders().getFirst("Authorization");
-      requests.add(new Request(method, path, authorization, body));
+      requests.add(new Request(method, path, query, authorization, body));
 
       if (path.equals("/realms/unify/protocol/openid-connect/token") && method.equals("POST")) {
         respond(exchange, 200, tokenResponse);
@@ -228,6 +325,20 @@ class KeycloakAdminAdapterTest {
                 .map(type -> "{\"type\":\"" + type + "\"}")
                 .collect(java.util.stream.Collectors.joining(",", "[", "]"));
         respond(exchange, 200, credentials);
+      } else if (method.equals("GET") && path.equals("/admin/realms/unify/users")) {
+        String email = queryParameter(query, "email");
+        String id = email == null ? null : directoryUsersByEmail.get(email);
+        String users = id == null ? "[]" : "[{\"id\":\"" + id + "\",\"email\":\"" + email + "\"}]";
+        respond(exchange, 200, users);
+      } else if (method.equals("POST") && path.equals("/admin/realms/unify/users")) {
+        if (omitLocationHeader) {
+          respond(exchange, 201, "");
+        } else {
+          exchange
+              .getResponseHeaders()
+              .add("Location", baseUrl + "/admin/realms/unify/users/" + SUBJECT);
+          respond(exchange, 201, "");
+        }
       } else if (method.equals("GET") && path.startsWith("/admin/realms/unify/users/")) {
         if (userResponse != null) {
           respond(exchange, 200, userResponse);
@@ -249,6 +360,20 @@ class KeycloakAdminAdapterTest {
       } else {
         respond(exchange, 404, "");
       }
+    }
+
+    private static String queryParameter(String query, String name) {
+      if (query == null) {
+        return null;
+      }
+      for (String pair : query.split("&")) {
+        String[] parts = pair.split("=", 2);
+        String key = URLDecoder.decode(parts[0], StandardCharsets.UTF_8);
+        if (key.equals(name)) {
+          return parts.length > 1 ? URLDecoder.decode(parts[1], StandardCharsets.UTF_8) : "";
+        }
+      }
+      return null;
     }
 
     private static String toJsonArray(List<String> values) {
