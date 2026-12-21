@@ -6,10 +6,13 @@ import fr.unify.identity.application.AuditLogQuery;
 import fr.unify.identity.application.AuditPageResult;
 import fr.unify.identity.domain.AuditEntry;
 import fr.unify.identity.domain.AuditEventType;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,33 +37,33 @@ class JdbcAuditLogRepositoryAdapterTest {
 
   @BeforeAll
   static void setUpDatabase() {
+    Flyway.configure()
+        .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+        .locations("filesystem:" + migrationsDirectory())
+        .load()
+        .migrate();
     jdbcTemplate =
         new JdbcTemplate(
             new DriverManagerDataSource(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
-    jdbcTemplate.execute(
-        """
-        create table audit_log (
-            id uuid not null default gen_random_uuid(),
-            sequence bigint generated always as identity,
-            occurred_at timestamptz not null,
-            actor varchar(320) not null,
-            event_type varchar(64) not null,
-            person_pseudonym varchar(64),
-            correlation_id varchar(64) not null,
-            details jsonb not null default '{}'::jsonb,
-            previous_hash char(64),
-            entry_hash char(64) not null,
-            constraint pk_audit_log primary key (id),
-            constraint uq_audit_log_sequence unique (sequence)
-        )
-        """);
     adapter = new JdbcAuditLogRepositoryAdapter(jdbcTemplate);
+  }
+
+  private static Path migrationsDirectory() {
+    Path current = Path.of("").toAbsolutePath();
+    while (current != null) {
+      Path candidate = current.resolve("backend/app/src/main/resources/db/migration");
+      if (Files.isDirectory(candidate)) {
+        return candidate;
+      }
+      current = current.getParent();
+    }
+    throw new IllegalStateException("Répertoire des migrations Flyway introuvable");
   }
 
   @BeforeEach
   void clearJournal() {
-    jdbcTemplate.execute("truncate table audit_log restart identity");
+    jdbcTemplate.execute("truncate table audit_logs restart identity");
   }
 
   @Test
@@ -185,7 +188,7 @@ class JdbcAuditLogRepositoryAdapterTest {
   void readsNullJsonbDetailsAsEmptyMap() {
     jdbcTemplate.update(
         """
-        insert into audit_log
+        insert into audit_logs
           (occurred_at, actor, event_type, correlation_id, details, entry_hash)
         values (?, 'system', 'ACCESS_DENIED', 'corr', 'null'::jsonb, ?)
         """,
@@ -198,10 +201,13 @@ class JdbcAuditLogRepositoryAdapterTest {
   }
 
   @Test
-  void acquiresAppendLock() {
+  void acquiresAppendLockAndAllowsSubsequentAppend() {
     adapter.lockForAppend();
 
-    assertThat(adapter.findAllOrderedBySequence()).isEmpty();
+    AuditEntry stored = appendEntry(T0, AuditEventType.ACCESS_DENIED, null, Map.of(), null);
+
+    assertThat(stored.sequence()).isEqualTo(1L);
+    assertThat(adapter.findLast()).isPresent();
   }
 
   private static AuditEntry appendEntry(

@@ -1,7 +1,6 @@
 package fr.unify.identity.application;
 
 import fr.unify.identity.domain.UserAccount;
-import fr.unify.shared.application.AccessDeniedException;
 import java.util.Objects;
 
 /** Cas d'usage « mon profil » : retourne l'identité, l'e-mail et les Profils de l'utilisateur. */
@@ -24,17 +23,10 @@ public final class GetMyProfileUseCase {
   }
 
   public MyProfile get() {
-    String subject = currentSubject.currentSubject().orElse(null);
-    if (subject == null) {
-      auditLog.record(AccessDeniedEvents.unauthenticated());
-      throw new AccessDeniedException("Aucun utilisateur authentifié");
-    }
+    String subject = AccountAccess.requireSubject(currentSubject, auditLog);
     UserAccount account =
         accounts.findBySubject(subject).orElseThrow(() -> new AccountNotFoundException(subject));
-    if (!account.isActive()) {
-      auditLog.record(AccessDeniedEvents.accountDisabled(subject, account.personId()));
-      throw new AccessDeniedException("Compte désactivé");
-    }
+    AccountAccess.requireActive(subject, account, auditLog);
     PersonSummary person =
         personDirectory
             .findById(account.personId())

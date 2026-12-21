@@ -51,6 +51,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -109,6 +111,7 @@ class AuditLogIntegrationTest {
   @Autowired private AuditLogRecorder auditLogRecorder;
   @Autowired private VerifyAuditChainUseCase verifyAuditChainUseCase;
   @Autowired private BootstrapFirstAdministratorUseCase bootstrapFirstAdministratorUseCase;
+  @Autowired private PlatformTransactionManager transactionManager;
 
   private final JsonMapper json = JsonMapper.builder().build();
   private RestTestClient client;
@@ -128,7 +131,7 @@ class AuditLogIntegrationTest {
         jdbcTemplate.queryForList(
             """
             select column_name from information_schema.columns
-            where table_schema = 'public' and table_name = 'audit_log'
+            where table_schema = 'public' and table_name = 'audit_logs'
             order by ordinal_position
             """,
             String.class);
@@ -157,10 +160,10 @@ class AuditLogIntegrationTest {
     assertThat(hasPrivilege("TRUNCATE")).isFalse();
 
     assertThatThrownBy(
-            () -> jdbcTemplate.update("update audit_log set actor = 'intrus' where sequence = -1"))
+            () -> jdbcTemplate.update("update audit_logs set actor = 'intrus' where sequence = -1"))
         .isInstanceOf(DataAccessException.class)
         .hasMessageContaining("permission denied");
-    assertThatThrownBy(() -> jdbcTemplate.update("delete from audit_log where sequence = -1"))
+    assertThatThrownBy(() -> jdbcTemplate.update("delete from audit_logs where sequence = -1"))
         .isInstanceOf(DataAccessException.class)
         .hasMessageContaining("permission denied");
   }
@@ -526,6 +529,22 @@ class AuditLogIntegrationTest {
   }
 
   @Test
+  void accessDeniedAuditEntrySurvivesCallerTransactionRollback() {
+    long before = maxSequence();
+
+    new TransactionTemplate(transactionManager)
+        .executeWithoutResult(status -> {
+          auditLogRecorder.recordAccessDenied(
+              new AuditEvent(
+                  "subject", AuditEventType.ACCESS_DENIED, null, Map.of("reason", "ROLLED_BACK")));
+          status.setRollbackOnly();
+        });
+
+    AuditEntry recorded = singleEntryAfter(before);
+    assertThat(recorded.details()).containsEntry("reason", "ROLLED_BACK");
+  }
+
+  @Test
   void concurrentRecordingsKeepHashChainLinearAndValid() throws Exception {
     ExecutorService executor = Executors.newFixedThreadPool(4);
     try {
@@ -556,18 +575,19 @@ class AuditLogIntegrationTest {
   private boolean hasPrivilege(String privilege) {
     Boolean result =
         jdbcTemplate.queryForObject(
-            "select has_table_privilege(current_user, 'audit_log', ?)", Boolean.class, privilege);
+            "select has_table_privilege(current_user, 'audit_logs', ?)", Boolean.class, privilege);
     return Boolean.TRUE.equals(result);
   }
 
   private long maxSequence() {
     Long value =
-        jdbcTemplate.queryForObject("select coalesce(max(sequence), 0) from audit_log", Long.class);
+        jdbcTemplate.queryForObject(
+            "select coalesce(max(sequence), 0) from audit_logs", Long.class);
     return value == null ? 0L : value;
   }
 
   private long countAuditEntries() {
-    Long value = jdbcTemplate.queryForObject("select count(*) from audit_log", Long.class);
+    Long value = jdbcTemplate.queryForObject("select count(*) from audit_logs", Long.class);
     return value == null ? 0L : value;
   }
 

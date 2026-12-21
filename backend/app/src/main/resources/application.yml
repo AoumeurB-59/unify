@@ -31,7 +31,7 @@ unify:
     birth-date: ${UNIFY_BOOTSTRAP_BIRTH_DATE:}
     phone: ${UNIFY_BOOTSTRAP_PHONE:}
   audit:
-    pseudonym-key: ${UNIFY_AUDIT_PSEUDONYM_KEY:change-me-local-dev}
+    pseudonym-key: ${UNIFY_AUDIT_PSEUDONYM_KEY:}
     verify:
       enabled: ${UNIFY_AUDIT_VERIFY_ENABLED:false}
   identity:

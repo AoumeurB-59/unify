@@ -2,10 +2,13 @@ package fr.unify.identity.infrastructure.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import fr.unify.identity.application.AuditEvent;
+import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.GetMyProfileUseCase;
 import fr.unify.identity.application.PersonSummary;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AccountStatus;
+import fr.unify.identity.domain.AuditEntry;
 import fr.unify.identity.domain.InvitationStatus;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
@@ -29,6 +32,19 @@ class MyProfileControllerTest {
   private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 12);
   private static final PersonSummary PERSON =
       new PersonSummary(PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test");
+
+  private static final AuditLogRecorder NO_OP_RECORDER =
+      new AuditLogRecorder() {
+        @Override
+        public AuditEntry record(AuditEvent event) {
+          return null;
+        }
+
+        @Override
+        public AuditEntry recordAccessDenied(AuditEvent event) {
+          return null;
+        }
+      };
 
   private final JsonMapper json = JsonMapper.builder().build();
 
@@ -137,7 +153,7 @@ class MyProfileControllerTest {
             () -> subject,
             accounts,
             personId -> PERSON_ID.equals(personId) ? Optional.of(PERSON) : Optional.empty(),
-            event -> null);
+            NO_OP_RECORDER);
     return RestTestClient.bindToController(new MyProfileController(useCase))
         .configureServer(builder ->
             builder.setControllerAdvice(new IdentityExceptionHandler(), new ApiExceptionHandler()))

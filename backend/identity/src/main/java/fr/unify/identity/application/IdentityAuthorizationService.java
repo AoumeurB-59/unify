@@ -36,24 +36,17 @@ public final class IdentityAuthorizationService implements AuthorizationPort {
   @Override
   public void require(Permission permission) {
     Objects.requireNonNull(permission, "permission");
-    String subject = currentSubject.currentSubject().orElse(null);
-    if (subject == null) {
-      auditLog.record(AccessDeniedEvents.unauthenticated());
-      throw new AccessDeniedException("Aucun utilisateur authentifié");
-    }
+    String subject = AccountAccess.requireSubject(currentSubject, auditLog);
     UserAccount account = accounts.findBySubject(subject).orElse(null);
     if (account == null) {
-      auditLog.record(AccessDeniedEvents.noAccount(subject));
+      auditLog.recordAccessDenied(AccessDeniedEvents.noAccount(subject));
       throw new AccessDeniedException("Aucun compte actif pour le sujet authentifié");
     }
-    if (!account.isActive()) {
-      auditLog.record(AccessDeniedEvents.accountDisabled(subject, account.personId()));
-      throw new AccessDeniedException("Compte désactivé");
-    }
+    AccountAccess.requireActive(subject, account, auditLog);
     Map<Profile, Set<Permission>> matrix = permissions.findPermissionsByProfile(account.profiles());
     Set<Permission> effective = account.effectivePermissions(matrix);
     if (!effective.contains(permission)) {
-      auditLog.record(
+      auditLog.recordAccessDenied(
           AccessDeniedEvents.missingPermission(subject, account.personId(), permission));
       throw new AccessDeniedException(
           "Permission requise : "

@@ -98,11 +98,11 @@ class AuditLogTamperingIntegrationTest {
 
     assertThatThrownBy(() ->
             jdbcTemplate.update(
-                "update audit_log set actor = 'intrus' where sequence = ?", second.sequence()))
+                "update audit_logs set actor = 'intrus' where sequence = ?", second.sequence()))
         .isInstanceOf(DataAccessException.class)
         .hasMessageContaining("permission denied");
     assertThatThrownBy(() ->
-            jdbcTemplate.update("delete from audit_log where sequence = ?", second.sequence()))
+            jdbcTemplate.update("delete from audit_logs where sequence = ?", second.sequence()))
         .isInstanceOf(DataAccessException.class)
         .hasMessageContaining("permission denied");
     assertThat(verifyAuditChainUseCase.verify().valid()).isTrue();
@@ -132,7 +132,7 @@ class AuditLogTamperingIntegrationTest {
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         PreparedStatement statement =
             connection.prepareStatement(
-                "update audit_log set actor = 'intrus' where sequence = ?")) {
+                "update audit_logs set actor = 'intrus' where sequence = ?")) {
       statement.setLong(1, sequence);
       statement.executeUpdate();
     } catch (SQLException exception) {

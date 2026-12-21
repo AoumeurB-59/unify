@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -34,6 +35,16 @@ public class RecordAuditEntryUseCase implements AuditLogRecorder {
   @Transactional
   @Override
   public AuditEntry record(AuditEvent event) {
+    return recordEntry(event);
+  }
+
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  @Override
+  public AuditEntry recordAccessDenied(AuditEvent event) {
+    return recordEntry(event);
+  }
+
+  private AuditEntry recordEntry(AuditEvent event) {
     Objects.requireNonNull(event, "event");
     repository.lockForAppend();
     String previousHash = repository.findLast().map(AuditEntry::hash).orElse(null);

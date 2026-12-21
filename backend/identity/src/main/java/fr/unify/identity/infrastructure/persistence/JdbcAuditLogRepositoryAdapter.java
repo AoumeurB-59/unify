@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Adaptateur JDBC du journal d'audit append-only. Le rôle applicatif ne dispose que de SELECT et
- * INSERT sur {@code audit_log} (migration V5) ; l'ajout sérialise les concurrents par un verrou
+ * INSERT sur {@code audit_logs} (migration V5) ; l'ajout sérialise les concurrents par un verrou
  * consultatif transactionnel PostgreSQL pour ne jamais bifurquer la chaîne de hachage.
  */
 @Repository
@@ -63,7 +63,7 @@ public class JdbcAuditLogRepositoryAdapter implements AuditLogRepository {
   public Optional<AuditEntry> findLast() {
     List<AuditEntry> entries =
         jdbcTemplate.query(
-            "select " + COLUMNS + " from audit_log order by sequence desc limit 1", ROW_MAPPER);
+            "select " + COLUMNS + " from audit_logs order by sequence desc limit 1", ROW_MAPPER);
     return entries.stream().findFirst();
   }
 
@@ -71,7 +71,7 @@ public class JdbcAuditLogRepositoryAdapter implements AuditLogRepository {
   public AuditEntry append(AuditEntry entry) {
     String sql =
         """
-        insert into audit_log
+        insert into audit_logs
           (id, occurred_at, actor, event_type, person_pseudonym, correlation_id, details,
            previous_hash, entry_hash)
         values (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
@@ -115,7 +115,7 @@ public class JdbcAuditLogRepositoryAdapter implements AuditLogRepository {
     }
     Long total =
         jdbcTemplate.queryForObject(
-            "select count(*) from audit_log" + where, Long.class, parameters.toArray());
+            "select count(*) from audit_logs" + where, Long.class, parameters.toArray());
     long totalElements = total == null ? 0L : total;
 
     List<Object> pageParameters = new ArrayList<>(parameters);
@@ -125,7 +125,7 @@ public class JdbcAuditLogRepositoryAdapter implements AuditLogRepository {
         jdbcTemplate.query(
             "select "
                 + COLUMNS
-                + " from audit_log"
+                + " from audit_logs"
                 + where
                 + " order by sequence desc limit ? offset ?",
             ROW_MAPPER,
@@ -138,7 +138,7 @@ public class JdbcAuditLogRepositoryAdapter implements AuditLogRepository {
   @Override
   public List<AuditEntry> findAllOrderedBySequence() {
     return jdbcTemplate.query(
-        "select " + COLUMNS + " from audit_log order by sequence asc", ROW_MAPPER);
+        "select " + COLUMNS + " from audit_logs order by sequence asc", ROW_MAPPER);
   }
 
   private static AuditEntry mapRow(ResultSet resultSet, int rowNumber) throws SQLException {

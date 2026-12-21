@@ -16,6 +16,15 @@ final class FakeAuditLogRecorder implements AuditLogRecorder {
 
   @Override
   public AuditEntry record(AuditEvent event) {
+    return capture(event);
+  }
+
+  @Override
+  public AuditEntry recordAccessDenied(AuditEvent event) {
+    return capture(event);
+  }
+
+  private AuditEntry capture(AuditEvent event) {
     events.add(event);
     return AuditEntry.create(
         UUID.randomUUID(),

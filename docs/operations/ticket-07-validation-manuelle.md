@@ -72,7 +72,7 @@ docker compose run --rm backend \
 ```bash
 docker compose exec -T postgres psql -U unify -d unify -c \
   "SELECT grantee, privilege_type FROM information_schema.role_table_grants \
-   WHERE table_name = 'audit_log' ORDER BY grantee, privilege_type"
+   WHERE table_name = 'audit_logs' ORDER BY grantee, privilege_type"
 ```
 
 Attendu : pour `unify_app`, uniquement `INSERT` et `SELECT` (aucun `UPDATE`, `DELETE` ou
@@ -83,11 +83,11 @@ Tenter une modification et une suppression avec le rôle applicatif (doivent éc
 
 ```bash
 docker compose exec -T postgres psql -U unify_app -d unify -c \
-  "UPDATE audit_log SET actor = 'intrus' WHERE sequence = 1"
-# attendu : ERROR: permission denied for table audit_log
+  "UPDATE audit_logs SET actor = 'intrus' WHERE sequence = 1"
+# attendu : ERROR: permission denied for table audit_logs
 docker compose exec -T postgres psql -U unify_app -d unify -c \
-  "DELETE FROM audit_log WHERE sequence = 1"
-# attendu : ERROR: permission denied for table audit_log
+  "DELETE FROM audit_logs WHERE sequence = 1"
+# attendu : ERROR: permission denied for table audit_logs
 ```
 
 Vérifier l'entrée d'amorçage :
@@ -95,7 +95,7 @@ Vérifier l'entrée d'amorçage :
 ```bash
 docker compose exec -T postgres psql -U unify -d unify -c \
   "SELECT sequence, actor, event_type, person_pseudonym, correlation_id, previous_hash, entry_hash \
-   FROM audit_log ORDER BY sequence"
+   FROM audit_logs ORDER BY sequence"
 ```
 
 Attendu : une entrée `actor = system`, `event_type = FIRST_ADMINISTRATOR_BOOTSTRAPPED`,
@@ -122,7 +122,7 @@ Vérifier qu'une entrée `ACCESS_DENIED` avec le motif (`details.reason`) a ét�
 
 ```bash
 docker compose exec -T postgres psql -U unify -d unify -c \
-  "SELECT sequence, actor, event_type, person_pseudonym, details FROM audit_log ORDER BY sequence"
+  "SELECT sequence, actor, event_type, person_pseudonym, details FROM audit_logs ORDER BY sequence"
 ```
 
 ## 5. Consulter le journal via l'API (Administrateur)
@@ -164,7 +164,7 @@ vérification (opération de test uniquement sur une base de développement) :
 
 ```bash
 docker compose exec -T postgres psql -U unify -d unify -c \
-  "UPDATE audit_log SET actor = 'intrus' WHERE sequence = 2"
+  "UPDATE audit_logs SET actor = 'intrus' WHERE sequence = 2"
 docker compose run --rm backend --unify.audit.verify.enabled=true
 # attendu : code de sortie non nul et log
 # « Chaîne d'audit invalide : entrée altérée à la séquence 2 (id=..., entry_hash ne correspond pas au contenu de l'entrée). »

@@ -16,7 +16,7 @@ BEGIN
 END
 $$;
 
-CREATE TABLE audit_log (
+CREATE TABLE audit_logs (
     id uuid NOT NULL DEFAULT gen_random_uuid(),
     sequence bigint GENERATED ALWAYS AS IDENTITY,
     occurred_at timestamptz NOT NULL,
@@ -27,23 +27,23 @@ CREATE TABLE audit_log (
     details jsonb NOT NULL DEFAULT '{}'::jsonb,
     previous_hash char(64),
     entry_hash char(64) NOT NULL,
-    CONSTRAINT pk_audit_log PRIMARY KEY (id),
-    CONSTRAINT uq_audit_log_sequence UNIQUE (sequence),
-    CONSTRAINT ck_audit_log_actor_not_blank CHECK (btrim(actor) <> ''),
-    CONSTRAINT ck_audit_log_event_type CHECK (event_type IN (
+    CONSTRAINT pk_audit_logs PRIMARY KEY (id),
+    CONSTRAINT uq_audit_logs_sequence UNIQUE (sequence),
+    CONSTRAINT ck_audit_logs_actor_not_blank CHECK (btrim(actor) <> ''),
+    CONSTRAINT ck_audit_logs_event_type CHECK (event_type IN (
         'FIRST_ADMINISTRATOR_BOOTSTRAPPED',
         'ACCESS_DENIED'
     )),
-    CONSTRAINT ck_audit_log_correlation_not_blank CHECK (btrim(correlation_id) <> ''),
-    CONSTRAINT ck_audit_log_entry_hash_format CHECK (entry_hash ~ '^[0-9a-f]{64}$'),
-    CONSTRAINT ck_audit_log_previous_hash_format CHECK (
+    CONSTRAINT ck_audit_logs_correlation_not_blank CHECK (btrim(correlation_id) <> ''),
+    CONSTRAINT ck_audit_logs_entry_hash_format CHECK (entry_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_audit_logs_previous_hash_format CHECK (
         previous_hash IS NULL OR previous_hash ~ '^[0-9a-f]{64}$'
     )
 );
 
-CREATE INDEX ix_audit_log_occurred_at ON audit_log (occurred_at);
-CREATE INDEX ix_audit_log_event_type ON audit_log (event_type);
-CREATE INDEX ix_audit_log_person_pseudonym ON audit_log (person_pseudonym);
+CREATE INDEX ix_audit_logs_occurred_at ON audit_logs (occurred_at);
+CREATE INDEX ix_audit_logs_event_type ON audit_logs (event_type);
+CREATE INDEX ix_audit_logs_person_pseudonym ON audit_logs (person_pseudonym);
 
 -- Droits du rôle applicatif : lecture et ajout sur le journal d'audit uniquement, DML complet sur
 -- les autres tables existantes, et mêmes droits par défaut pour les tables des migrations futures.
@@ -57,5 +57,5 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO unify_app;
 
-REVOKE ALL PRIVILEGES ON TABLE audit_log FROM PUBLIC;
-GRANT SELECT, INSERT ON TABLE audit_log TO unify_app;
+REVOKE ALL PRIVILEGES ON TABLE audit_logs FROM PUBLIC;
+GRANT SELECT, INSERT ON TABLE audit_logs TO unify_app;

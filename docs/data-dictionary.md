@@ -31,7 +31,7 @@
 | `V2`    | `V2__create_person.sql`               | Table `persons` : identité civile et coordonnées d'une Personne, sans aucune qualité stockée. |
 | `V3`    | `V3__create_user_accounts.sql`        | Tables `user_accounts` (Comptes utilisateur liés à une Personne et au sujet Keycloak `sub`) et `user_account_profiles` (Profils cumulables). |
 | `V4`    | `V4__create_profile_permissions.sql`  | Table `profile_permissions` (matrice Profil → permissions), seedée avec les permissions du Profil Administrateur. |
-| `V5`    | `V5__create_audit_log.sql`            | Table `audit_log` append-only à chaîne de hachage et rôle applicatif `unify_app` non superutilisateur (SELECT/INSERT uniquement sur `audit_log`). |
+| `V5`    | `V5__create_audit_log.sql`            | Table `audit_logs` append-only à chaîne de hachage et rôle applicatif `unify_app` non superutilisateur (SELECT/INSERT uniquement sur `audit_logs`). |
 | `V6`    | `V6__seed_audit_read_permission.sql`  | Ajout de `identity/audit/READ` au Profil Administrateur. |
 
 ### Table technique `flyway_schema_history`
@@ -75,7 +75,7 @@ de liaison stable.
   développement) applique les migrations Flyway ; l'application se connecte avec le rôle
   **`unify_app`** (non superutilisateur, créé avec `LOGIN` par `infra/postgres/init/02-app-role.sh`
   et mot de passe `APP_DB_PASSWORD`). Le rôle applicatif dispose du DML complet sur les tables
-  métier, mais seulement de `SELECT` et `INSERT` sur `audit_log` (ni `UPDATE`, ni `DELETE`, ni
+  métier, mais seulement de `SELECT` et `INSERT` sur `audit_logs` (ni `UPDATE`, ni `DELETE`, ni
   `TRUNCATE`) — ADR 0030.
 - **Journal d'audit** : table append-only — le rôle applicatif ne dispose ni de `UPDATE` ni de `DELETE`
   (ADR 0030, migration `V5`).
@@ -147,7 +147,7 @@ Seed du lot 1 : le seul Profil `ADMINISTRATEUR` détient
 `identity/account/{READ,CREATE,UPDATE,DELETE}`, `identity/audit/READ` et
 `person/person/{READ,CREATE}` ; aucun autre Profil ne détient de permission.
 
-## Table `audit_log`
+## Table `audit_logs`
 
 Journal d'audit append-only à chaîne de hachage (ADR 0027, ADR 0030, ticket 07). Chaque entrée
 représente une action sensible (amorçage du premier Administrateur, refus d'accès significatif…),
@@ -159,19 +159,23 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 
 | Colonne            | Type           | Contraintes                                              | Rôle |
 | ------------------ | -------------- | -------------------------------------------------------- | ---- |
-| `id`               | `uuid`         | `pk_audit_log`, défaut `gen_random_uuid()`               | Identifiant stable de l'entrée |
-| `sequence`         | `bigint`       | `not null`, `uq_audit_log_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
+| `id`               | `uuid`         | `pk_audit_logs`, défaut `gen_random_uuid()`               | Identifiant stable de l'entrée |
+| `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
-| `actor`            | `varchar(320)` | `not null`, `ck_audit_log_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system` ou `anonymous` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_log_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`) | Type d'événement d'audit |
+| `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system` ou `anonymous` |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`) | Type d'événement d'audit |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
-| `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_log_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
+| `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
 | `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante…) |
-| `previous_hash`    | `char(64)`     | nullable, `ck_audit_log_previous_hash_format`            | Hachage de l'entrée précédente (`NULL` pour la première) |
-| `entry_hash`       | `char(64)`     | `not null`, `ck_audit_log_entry_hash_format`             | Hachage SHA-256 canonique de l'entrée (champs + `previous_hash`) |
+| `previous_hash`    | `char(64)`     | nullable, `ck_audit_logs_previous_hash_format`            | Hachage de l'entrée précédente (`NULL` pour la première) |
+| `entry_hash`       | `char(64)`     | `not null`, `ck_audit_logs_entry_hash_format`             | Hachage SHA-256 canonique de l'entrée (champs + `previous_hash`) |
 
-Index : `ix_audit_log_occurred_at` (filtre par période), `ix_audit_log_event_type` (filtre par type),
-`ix_audit_log_person_pseudonym` (filtre par Personne).
+Index : `ix_audit_logs_occurred_at` (filtre par période), `ix_audit_logs_event_type` (filtre par type),
+`ix_audit_logs_person_pseudonym` (filtre par Personne).
+
+Limite connue de la chaîne de hachage sans ancre externe : toute modification du contenu ou
+suppression d'une entrée intermédiaire est détectée, mais la suppression des dernières entrées
+(troncature de la queue) n'est pas détectable par la seule vérification locale.
 
 ## Données par domaine (à venir)
 

@@ -43,8 +43,8 @@ cp .env.example .env
 | `POSTGRES_USER`            | Utilisateur PostgreSQL (base applicative et Keycloak) | non (défaut `unify`) | `unify` |
 | `POSTGRES_PASSWORD`        | Mot de passe PostgreSQL                               | **oui** | `change-me-local-dev`   |
 | `POSTGRES_DB`              | Nom de la base applicative                            | non (défaut `unify`) | `unify` |
-| `APP_DB_PASSWORD`          | Mot de passe du rôle applicatif non superutilisateur `unify_app` (ADR 0030) | non (défaut `change-me-local-dev`) | `change-me-local-dev` |
-| `UNIFY_AUDIT_PSEUDONYM_KEY`| Clé HMAC-SHA256 de pseudonymisation des Personnes dans le journal d'audit (à changer en production ; la modifier change les pseudonymes donc le filtrage par Personne des entrées antérieures) | non (défaut `change-me-local-dev`) | `change-me-local-dev` |
+| `APP_DB_PASSWORD`          | Mot de passe du rôle applicatif non superutilisateur `unify_app` (ADR 0030) | **oui** | `change-me-local-dev` |
+| `UNIFY_AUDIT_PSEUDONYM_KEY`| Clé HMAC-SHA256 de pseudonymisation des Personnes dans le journal d'audit (obligatoire, à changer en production ; la modifier change les pseudonymes donc le filtrage par Personne des entrées antérieures) | **oui** | `change-me-local-dev` |
 | `KEYCLOAK_ADMIN_USERNAME`  | Administrateur initial de la console Keycloak         | non (défaut `admin`) | `admin` |
 | `KEYCLOAK_ADMIN_PASSWORD`  | Mot de passe de l'administrateur Keycloak initial     | **oui** | `change-me-local-dev`   |
 | `KEYCLOAK_BACKEND_CLIENT_SECRET` | Secret du client de service `unify-backend` (API Admin) | **oui** | `change-me-local-dev` |
@@ -104,9 +104,9 @@ Variables optionnelles de la commande d'amorçage lues par le backend (valeurs p
 `application.yml`) : `UNIFY_BOOTSTRAP_ENABLED` (`false`), `UNIFY_BOOTSTRAP_EMAIL`,
 `UNIFY_BOOTSTRAP_LAST_NAME`, `UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE` (ISO
 `AAAA-MM-JJ`) et `UNIFY_BOOTSTRAP_PHONE` (vide par défaut). Variables du journal d'audit :
-`UNIFY_AUDIT_PSEUDONYM_KEY` (clé HMAC de pseudonymisation, `change-me-local-dev` par défaut en
-développement) et `UNIFY_AUDIT_VERIFY_ENABLED` (`false` par défaut ; `true` active la commande de
-vérification de la chaîne de hachage).
+`UNIFY_AUDIT_PSEUDONYM_KEY` (clé HMAC de pseudonymisation, **obligatoire** : le backend refuse de
+démarrer si elle est vide ; renseignée dans `.env`) et `UNIFY_AUDIT_VERIFY_ENABLED` (`false` par
+défaut ; `true` active la commande de vérification de la chaîne de hachage).
 
 Variables OTLP optionnelles lues par les applications (valeurs par défaut dans `application.yml`) :
 `OTEL_EXPORTER_OTLP_ENDPOINT` (défaut `http://localhost:4318`), `OTEL_TRACES_SAMPLING_PROBABILITY`
@@ -292,13 +292,13 @@ sont désactivés. Les configurations sont dans `infra/observability/`.
 
 ## Journal d'audit et vérification de la chaîne
 
-Le journal d'audit (`audit_log`, ADR 0030) est append-only pour le rôle applicatif `unify_app`
+Le journal d'audit (`audit_logs`, ADR 0030) est append-only pour le rôle applicatif `unify_app`
 (`SELECT` et `INSERT` uniquement). Vérifier les droits :
 
 ```bash
 docker compose exec -T postgres psql -U unify -d unify -c \
   "SELECT grantee, privilege_type FROM information_schema.role_table_grants \
-   WHERE table_name = 'audit_log' ORDER BY grantee, privilege_type"
+   WHERE table_name = 'audit_logs' ORDER BY grantee, privilege_type"
 # attendu : unify_app | INSERT et unify_app | SELECT uniquement (pour unify_app)
 ```
 

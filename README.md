@@ -3,6 +3,7 @@
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
 > État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur et journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> Un `UNIFY_AUDIT_PSEUDONYM_KEY` et un `APP_DB_PASSWORD` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
 
@@ -217,7 +218,7 @@ Validation manuelle : `docs/operations/ticket-06-validation-manuelle.md`.
 
 ### Journal d'audit append-only à chaîne de hachage (ADR 0027, ADR 0030)
 
-Le journal d'audit (`audit_log`, migration `V5__create_audit_log.sql`) trace les actions sensibles
+Le journal d'audit (`audit_logs`, migration `V5__create_audit_log.sql`) trace les actions sensibles
 de façon inaltérable : amorçage du premier Administrateur (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`) et
 refus d'accès significatifs (`ACCESS_DENIED` : sujet sans compte, compte désactivé ou permission
 manquante). Chaque entrée porte l'acteur, la date, le type d'événement, la Personne référencée par
@@ -229,7 +230,7 @@ jamais.
 
 L'application se connecte avec le rôle **`unify_app`** (non superutilisateur, créé par
 `infra/postgres/init/02-app-role.sh` avec `APP_DB_PASSWORD`) tandis que Flyway applique les
-migrations avec le rôle propriétaire (`POSTGRES_USER`). Sur `audit_log`, `unify_app` ne dispose que
+migrations avec le rôle propriétaire (`POSTGRES_USER`). Sur `audit_logs`, `unify_app` ne dispose que
 de `SELECT` et `INSERT` : toute tentative d'`UPDATE`, de `DELETE` ou de `TRUNCATE` échoue au niveau
 des droits PostgreSQL.
 
