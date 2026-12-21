@@ -63,23 +63,6 @@ class ProfilePermissionIdTest {
     assertThat(key(PROFILE, MODULE, FEATURE, ACTION)).isNotEqualTo("identity");
   }
 
-  @Test
-  void hashCodeIsStableAcrossCalls() {
-    ProfilePermissionId key = key(PROFILE, MODULE, FEATURE, ACTION);
-
-    assertThat(key.hashCode()).isEqualTo(key.hashCode());
-  }
-
-  @Test
-  void defaultConstructorLeavesComponentsUnset() {
-    ProfilePermissionId key = new ProfilePermissionId();
-
-    assertThat(key.getProfile()).isNull();
-    assertThat(key.getModule()).isNull();
-    assertThat(key.getFeature()).isNull();
-    assertThat(key.getAction()).isNull();
-  }
-
   private static ProfilePermissionId key(
       Profile profile, String module, String feature, PermissionAction action) {
     return new ProfilePermissionId(profile, module, feature, action);

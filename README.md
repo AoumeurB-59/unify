@@ -234,7 +234,8 @@ Validation manuelle : `docs/operations/ticket-06-validation-manuelle.md`.
 La couverture JaCoCo doit toujours refléter uniquement le dernier run : le POM parent configure
 le lancement de l'agent avec `append=false`, qui remplace `target/jacoco.exec` à chaque exécution
 au lieu d'y cumuler les données des runs précédents. Un `clean` reste la commande de référence
-pour reproduire fidèlement la CI, et les rapports sont générés dans `target/site/jacoco/`.
+pour reproduire fidèlement la CI, et les rapports sont générés dans le dossier
+`target/site/jacoco/` de chaque module.
 
 Au démarrage, l'API attend une base PostgreSQL accessible via `SPRING_DATASOURCE_URL`,
 `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` (défauts : `localhost:5432`,
