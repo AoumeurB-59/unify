@@ -18,9 +18,10 @@ class PermissionCatalogConfiguration {
 
   @Bean
   PermissionCatalogPort permissionCatalogPort() {
-    Set<Permission> all = new HashSet<>();
-    all.addAll(IdentityPermissions.all());
-    all.addAll(PersonPermissions.all());
-    return () -> Set.copyOf(all);
+    Set<Permission> catalog = new HashSet<>();
+    catalog.addAll(IdentityPermissions.all());
+    catalog.addAll(PersonPermissions.all());
+    Set<Permission> snapshot = Set.copyOf(catalog);
+    return () -> snapshot;
   }
 }

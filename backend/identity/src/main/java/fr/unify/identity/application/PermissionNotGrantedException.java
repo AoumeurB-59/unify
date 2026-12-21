@@ -7,14 +7,6 @@ import fr.unify.shared.domain.Permission;
 public final class PermissionNotGrantedException extends RuntimeException {
 
   public PermissionNotGrantedException(Profile profile, Permission permission) {
-    super(
-        "La permission "
-            + permission.module()
-            + "/"
-            + permission.feature()
-            + "/"
-            + permission.action()
-            + " n'est pas accordée au Profil "
-            + profile);
+    super("La permission " + permission.label() + " n'est pas accordée au Profil " + profile);
   }
 }

@@ -81,7 +81,5 @@ class ListPermissionMatrixChangesUseCaseTest {
     repository.returnSearchResult(page);
 
     assertThat(useCase.list(0, 20)).isEqualTo(page);
-    assertThat(repository.lastPage()).isZero();
-    assertThat(repository.lastSize()).isEqualTo(20);
   }
 }

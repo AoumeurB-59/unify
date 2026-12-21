@@ -33,12 +33,10 @@ final class AccessDeniedEvents {
   }
 
   static AuditEvent missingPermission(String subject, UUID personId, Permission permission) {
-    String permissionLabel =
-        permission.module() + "/" + permission.feature() + "/" + permission.action();
     return new AuditEvent(
         subject,
         AuditEventType.ACCESS_DENIED,
         personId,
-        Map.of(REASON, MISSING_PERMISSION, PERMISSION, permissionLabel));
+        Map.of(REASON, MISSING_PERMISSION, PERMISSION, permission.label()));
   }
 }

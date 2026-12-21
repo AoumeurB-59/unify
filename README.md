@@ -260,9 +260,10 @@ L'**Administrateur** consulte la matrice Profil → permissions (`profile_permis
 par les modules (une permission inconnue est refusée en `400 VALIDATION_ERROR` /
 `UNKNOWN_PERMISSION`) et une permission nécessaire au fonctionnement du module identité
 (`identity/*`, marquée `removable=false`) ne peut pas être retirée (`409 PROTECTED_PERMISSION`).
-Chaque modification est historisée dans `permission_matrix_changes` (état avant/après, auteur, date)
-et tracée dans le journal d'audit (`PERMISSION_MATRIX_UPDATED`) dans la même transaction ; elle
-prend effet sur le contrôle d'accès des appels suivants, sans cache.
+Chaque modification est historisée dans `permission_matrix_changes` (état avant/après, auteur, date,
+table en ajout seul pour le rôle applicatif `unify_app`) et tracée dans le journal d'audit
+(`PERMISSION_MATRIX_UPDATED`) dans la même transaction ; elle prend effet sur le contrôle d'accès
+des appels suivants, sans cache.
 
 | Endpoint                                                                             | Rôle                                                                                          |
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |

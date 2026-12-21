@@ -11,11 +11,7 @@ public final class ProtectedPermissionException extends RuntimeException {
   public ProtectedPermissionException(Profile profile, Permission permission) {
     super(
         "La permission "
-            + permission.module()
-            + "/"
-            + permission.feature()
-            + "/"
-            + permission.action()
+            + permission.label()
             + " est nécessaire au fonctionnement du module identité et ne peut pas être retirée"
             + " du Profil "
             + profile);

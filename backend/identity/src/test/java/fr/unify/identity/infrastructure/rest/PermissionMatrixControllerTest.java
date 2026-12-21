@@ -155,21 +155,38 @@ class PermissionMatrixControllerTest {
     assertThat(body.path("profiles").size()).isEqualTo(5);
     JsonNode admin = body.path("profiles").get(0);
     assertThat(admin.path("profile").asString()).isEqualTo("ADMINISTRATEUR");
-    assertThat(admin.path("permissions").toString())
-        .isEqualTo(
-            "[{\"module\":\"identity\",\"feature\":\"account\",\"action\":\"READ\",\"removable\":false},"
-                + "{\"module\":\"identity\",\"feature\":\"permission-matrix\",\"action\":\"READ\",\"removable\":false},"
-                + "{\"module\":\"identity\",\"feature\":\"permission-matrix\",\"action\":\"UPDATE\",\"removable\":false},"
-                + "{\"module\":\"person\",\"feature\":\"person\",\"action\":\"READ\",\"removable\":true}]");
-    assertThat(admin.path("effectivePermissions").toString())
-        .isEqualTo(admin.path("permissions").toString());
+    assertThat(admin.path("permissions").size()).isEqualTo(4);
+    assertThat(
+            findPermission(admin.path("permissions"), "identity", "account", "READ")
+                .path("removable")
+                .asBoolean())
+        .isFalse();
+    assertThat(
+            findPermission(admin.path("permissions"), "identity", "permission-matrix", "UPDATE")
+                .path("removable")
+                .asBoolean())
+        .isFalse();
+    assertThat(
+            findPermission(admin.path("permissions"), "person", "person", "READ")
+                .path("removable")
+                .asBoolean())
+        .isTrue();
+    assertThat(admin.path("effectivePermissions").size()).isEqualTo(4);
+    assertThat(
+            findPermission(admin.path("effectivePermissions"), "identity", "account", "READ")
+                .path("removable")
+                .asBoolean())
+        .isFalse();
     assertThat(body.path("profiles").get(3).path("profile").asString()).isEqualTo("ELEVE_ADHERENT");
     assertThat(body.path("profiles").get(3).path("permissions").size()).isZero();
     JsonNode catalog = body.path("catalog");
-    assertThat(catalog.toString())
-        .contains("\"feature\":\"permission-matrix\",\"action\":\"UPDATE\",\"removable\":false");
-    assertThat(catalog.toString())
-        .contains("\"feature\":\"person\",\"action\":\"CREATE\",\"removable\":true");
+    assertThat(
+            findPermission(catalog, "identity", "permission-matrix", "UPDATE")
+                .path("removable")
+                .asBoolean())
+        .isFalse();
+    assertThat(findPermission(catalog, "person", "person", "CREATE").path("removable").asBoolean())
+        .isTrue();
 
     EntityExchangeResult<String> effective =
         client
@@ -182,9 +199,12 @@ class PermissionMatrixControllerTest {
             .returnResult();
     JsonNode effectiveBody = body(effective);
     assertThat(effectiveBody.path("profile").asString()).isEqualTo("INTERVENANT");
-    assertThat(effectiveBody.path("effectivePermissions").toString())
-        .isEqualTo(
-            "[{\"module\":\"person\",\"feature\":\"person\",\"action\":\"READ\",\"removable\":true}]");
+    assertThat(effectiveBody.path("effectivePermissions").size()).isEqualTo(1);
+    assertThat(
+            findPermission(effectiveBody.path("effectivePermissions"), "person", "person", "READ")
+                .path("removable")
+                .asBoolean())
+        .isTrue();
   }
 
   @Test
@@ -206,10 +226,17 @@ class PermissionMatrixControllerTest {
 
     JsonNode grantedBody = body(granted);
     assertThat(grantedBody.path("profile").asString()).isEqualTo("INTERVENANT");
-    assertThat(grantedBody.path("permissions").toString())
-        .isEqualTo(
-            "[{\"module\":\"person\",\"feature\":\"person\",\"action\":\"CREATE\",\"removable\":true},"
-                + "{\"module\":\"person\",\"feature\":\"person\",\"action\":\"READ\",\"removable\":true}]");
+    assertThat(grantedBody.path("permissions").size()).isEqualTo(2);
+    assertThat(
+            findPermission(grantedBody.path("permissions"), "person", "person", "CREATE")
+                .path("removable")
+                .asBoolean())
+        .isTrue();
+    assertThat(
+            findPermission(grantedBody.path("permissions"), "person", "person", "READ")
+                .path("removable")
+                .asBoolean())
+        .isTrue();
     assertThat(grantedBody.path("effectivePermissions").size()).isEqualTo(2);
     assertThat(auditEvents)
         .singleElement()
@@ -261,9 +288,12 @@ class PermissionMatrixControllerTest {
             .expectBody(String.class)
             .returnResult();
     JsonNode revokedBody = body(revoked);
-    assertThat(revokedBody.path("permissions").toString())
-        .isEqualTo(
-            "[{\"module\":\"person\",\"feature\":\"person\",\"action\":\"CREATE\",\"removable\":true}]");
+    assertThat(revokedBody.path("permissions").size()).isEqualTo(1);
+    assertThat(
+            findPermission(revokedBody.path("permissions"), "person", "person", "CREATE")
+                .path("removable")
+                .asBoolean())
+        .isTrue();
     assertThat(auditEvents).hasSize(2);
     assertThat(auditEvents.get(1).details()).containsEntry("change", "REVOKED");
 
@@ -409,6 +439,19 @@ class PermissionMatrixControllerTest {
     return json.readTree(response.getResponseBody());
   }
 
+  private static JsonNode findPermission(
+      JsonNode permissions, String module, String feature, String action) {
+    for (JsonNode permission : permissions) {
+      if (permission.path("module").asString().equals(module)
+          && permission.path("feature").asString().equals(feature)
+          && permission.path("action").asString().equals(action)) {
+        return permission;
+      }
+    }
+    throw new AssertionError(
+        "Permission introuvable dans la réponse : " + module + "/" + feature + "/" + action);
+  }
+
   private static final class InMemoryMatrix implements PermissionMatrixRepository {
 
     private final Map<Profile, Set<Permission>> grants = new EnumMap<>(Profile.class);
@@ -474,13 +517,6 @@ class PermissionMatrixControllerTest {
       int totalPages = size == 0 ? 0 : (int) ((total + size - 1) / size);
       return new PermissionMatrixChangePage(
           descending.subList(from, to), page, size, total, totalPages);
-    }
-
-    @Override
-    public List<PermissionMatrixChange> findAllOrderedBySequence() {
-      return history.stream()
-          .sorted(Comparator.comparingLong(PermissionMatrixChange::sequence))
-          .toList();
     }
   }
 }

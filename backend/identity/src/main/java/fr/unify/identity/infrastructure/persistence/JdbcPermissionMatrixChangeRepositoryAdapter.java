@@ -79,12 +79,6 @@ public class JdbcPermissionMatrixChangeRepositoryAdapter
     return new PermissionMatrixChangePage(items, page, size, totalElements, totalPages);
   }
 
-  @Override
-  public List<PermissionMatrixChange> findAllOrderedBySequence() {
-    return jdbcTemplate.query(
-        "select " + COLUMNS + " from permission_matrix_changes order by sequence asc", ROW_MAPPER);
-  }
-
   private static PermissionMatrixChange mapRow(ResultSet resultSet, int rowNumber)
       throws SQLException {
     Permission permission =

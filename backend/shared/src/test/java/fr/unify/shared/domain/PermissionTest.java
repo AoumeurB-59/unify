@@ -19,6 +19,12 @@ class PermissionTest {
   }
 
   @Test
+  void exposesCanonicalLabel() {
+    assertThat(new Permission("person", "person", PermissionAction.READ).label())
+        .isEqualTo("person/person/READ");
+  }
+
+  @Test
   void rejectsBlankModuleOrFeatureAndMissingAction() {
     assertThatThrownBy(() -> new Permission(" ", "person", PermissionAction.READ))
         .isInstanceOf(IllegalArgumentException.class);

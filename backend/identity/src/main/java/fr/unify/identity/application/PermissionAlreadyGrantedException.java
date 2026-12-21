@@ -7,14 +7,6 @@ import fr.unify.shared.domain.Permission;
 public final class PermissionAlreadyGrantedException extends RuntimeException {
 
   public PermissionAlreadyGrantedException(Profile profile, Permission permission) {
-    super(
-        "La permission "
-            + permission.module()
-            + "/"
-            + permission.feature()
-            + "/"
-            + permission.action()
-            + " est déjà accordée au Profil "
-            + profile);
+    super("La permission " + permission.label() + " est déjà accordée au Profil " + profile);
   }
 }

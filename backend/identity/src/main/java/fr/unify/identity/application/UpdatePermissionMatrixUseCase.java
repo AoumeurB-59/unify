@@ -70,7 +70,7 @@ public class UpdatePermissionMatrixUseCase {
     if (current.contains(permission)) {
       throw new PermissionAlreadyGrantedException(profile, permission);
     }
-    return applyChange(profile, permission, current, false, true);
+    return applyChange(profile, permission, current, true);
   }
 
   @Transactional
@@ -86,7 +86,7 @@ public class UpdatePermissionMatrixUseCase {
     if (!current.contains(permission)) {
       throw new PermissionNotGrantedException(profile, permission);
     }
-    return applyChange(profile, permission, current, true, false);
+    return applyChange(profile, permission, current, false);
   }
 
   private Permission requireCatalogPermission(
@@ -102,13 +102,11 @@ public class UpdatePermissionMatrixUseCase {
   }
 
   private ProfilePermissionsView applyChange(
-      Profile profile,
-      Permission permission,
-      Set<Permission> current,
-      boolean grantedBefore,
-      boolean grantedAfter) {
+      Profile profile, Permission permission, Set<Permission> current, boolean granting) {
+    boolean grantedBefore = !granting;
+    boolean grantedAfter = granting;
     Actor actor = resolveActor();
-    if (grantedAfter) {
+    if (granting) {
       matrix.add(profile, permission);
     } else {
       matrix.remove(profile, permission);
@@ -132,12 +130,12 @@ public class UpdatePermissionMatrixUseCase {
             actor.personId(),
             Map.of(
                 "profile", profile.name(),
-                "permission", permissionLabel(permission),
-                "change", grantedAfter ? "GRANTED" : "REVOKED",
+                "permission", permission.label(),
+                "change", granting ? "GRANTED" : "REVOKED",
                 "before", Boolean.toString(grantedBefore),
                 "after", Boolean.toString(grantedAfter))));
     Set<Permission> updated = new HashSet<>(current);
-    if (grantedAfter) {
+    if (granting) {
       updated.add(permission);
     } else {
       updated.remove(permission);
@@ -159,10 +157,6 @@ public class UpdatePermissionMatrixUseCase {
                 new IllegalStateException(
                     "Compte utilisateur introuvable pour le sujet " + subject));
     return new Actor(subject, account.personId(), pseudonymizer.pseudonymize(account.personId()));
-  }
-
-  private static String permissionLabel(Permission permission) {
-    return permission.module() + "/" + permission.feature() + "/" + permission.action();
   }
 
   private record Actor(String subject, UUID personId, String personPseudonym) {}

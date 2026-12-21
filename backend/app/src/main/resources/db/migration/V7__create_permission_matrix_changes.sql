@@ -40,7 +40,11 @@ CREATE TABLE permission_matrix_changes (
 CREATE INDEX ix_permission_matrix_changes_occurred_at ON permission_matrix_changes (occurred_at);
 CREATE INDEX ix_permission_matrix_changes_profile ON permission_matrix_changes (profile);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE permission_matrix_changes TO unify_app;
+-- Historique en ajout seul, comme le journal d'audit : le rôle applicatif ne dispose que de
+-- SELECT et INSERT (ni UPDATE, ni DELETE, ni TRUNCATE).
+REVOKE ALL PRIVILEGES ON TABLE permission_matrix_changes FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON TABLE permission_matrix_changes FROM unify_app;
+GRANT SELECT, INSERT ON TABLE permission_matrix_changes TO unify_app;
 
 -- Autorise le nouvel événement d'audit de modification de la matrice des permissions.
 ALTER TABLE audit_logs DROP CONSTRAINT ck_audit_logs_event_type;

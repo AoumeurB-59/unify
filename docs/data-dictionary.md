@@ -77,10 +77,11 @@ de liaison stable.
   développement) applique les migrations Flyway ; l'application se connecte avec le rôle
   **`unify_app`** (non superutilisateur, créé avec `LOGIN` par `infra/postgres/init/02-app-role.sh`
   et mot de passe `APP_DB_PASSWORD`). Le rôle applicatif dispose du DML complet sur les tables
-  métier, mais seulement de `SELECT` et `INSERT` sur `audit_logs` (ni `UPDATE`, ni `DELETE`, ni
-  `TRUNCATE`) — ADR 0030.
+  métier, mais seulement de `SELECT` et `INSERT` sur `audit_logs` et `permission_matrix_changes`
+  (ni `UPDATE`, ni `DELETE`, ni `TRUNCATE`) — ADR 0030.
 - **Journal d'audit** : table append-only — le rôle applicatif ne dispose ni de `UPDATE` ni de `DELETE`
-  (ADR 0030, migration `V5`).
+  (ADR 0030, migration `V5`). L'historique des modifications de la matrice est également en ajout
+  seul pour le rôle applicatif (migration `V7`).
 - **Données de démonstration** : uniquement fictives, chargées en développement/test (jamais de
   données réelles dans le dépôt).
 
@@ -187,6 +188,8 @@ Historique des modifications de la matrice **Profil → permissions** (ADR 0021,
 attribution ou retrait d'une permission à un Profil y est consigné avec l'état avant/après, l'auteur
 (sujet Keycloak et identifiant pseudonymisé de la Personne, jamais l'UUID brut) et la date. La
 modification est tracée dans la même transaction dans `audit_logs` (`PERMISSION_MATRIX_UPDATED`).
+Le rôle applicatif `unify_app` ne dispose que de `SELECT` et `INSERT` sur cette table (historique en
+ajout seul).
 
 | Colonne            | Type           | Contraintes                                              | Rôle |
 | ------------------ | -------------- | -------------------------------------------------------- | ---- |

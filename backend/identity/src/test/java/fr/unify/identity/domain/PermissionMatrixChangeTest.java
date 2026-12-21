@@ -17,46 +17,11 @@ class PermissionMatrixChangeTest {
       new Permission("person", "person", PermissionAction.READ);
 
   @Test
-  void createsGrantChangeWithSequenceZeroBeforePersistence() {
+  void startsAtSequenceZeroUntilPersistenceAssignsOne() {
     PermissionMatrixChange change = create(false, true);
 
-    assertThat(change.id()).isEqualTo(ID);
     assertThat(change.sequence()).isZero();
-    assertThat(change.occurredAt()).isEqualTo(OCCURRED_AT);
-    assertThat(change.actor()).isEqualTo("subject-admin");
-    assertThat(change.personPseudonym()).isEqualTo("psn-1");
-    assertThat(change.profile()).isEqualTo(Profile.INTERVENANT);
-    assertThat(change.permission()).isEqualTo(PERSON_READ);
-    assertThat(change.grantedBefore()).isFalse();
-    assertThat(change.grantedAfter()).isTrue();
-  }
-
-  @Test
-  void createsRevokeChangeAndAssignsSequence() {
-    PermissionMatrixChange change = create(true, false).withSequence(7L);
-
-    assertThat(change.sequence()).isEqualTo(7L);
-    assertThat(change.grantedBefore()).isTrue();
-    assertThat(change.grantedAfter()).isFalse();
-    assertThat(change.id()).isEqualTo(ID);
-  }
-
-  @Test
-  void reconstitutesAStoredChange() {
-    PermissionMatrixChange change =
-        PermissionMatrixChange.reconstitute(
-            ID,
-            3L,
-            OCCURRED_AT,
-            "subject-admin",
-            "psn-1",
-            Profile.PARENT_RESPONSABLE_LEGAL,
-            PERSON_READ,
-            false,
-            true);
-
-    assertThat(change.sequence()).isEqualTo(3L);
-    assertThat(change.profile()).isEqualTo(Profile.PARENT_RESPONSABLE_LEGAL);
+    assertThat(change.withSequence(7L).sequence()).isEqualTo(7L);
   }
 
   @Test

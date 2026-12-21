@@ -1,6 +1,7 @@
 package fr.unify.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import fr.unify.identity.application.AuditLogRepository;
 import fr.unify.identity.application.UserAccountRepository;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -102,7 +104,7 @@ class PermissionMatrixIntegrationTest {
   @BeforeEach
   void setUp() {
     client = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
-    jdbcTemplate.update("delete from permission_matrix_changes");
+    executeAsOwner("delete from permission_matrix_changes");
     jdbcTemplate.update("delete from user_account_profiles");
     jdbcTemplate.update("delete from user_accounts");
     jdbcTemplate.update("delete from persons");
@@ -129,6 +131,20 @@ class PermissionMatrixIntegrationTest {
             """);
 
     assertThat(appliedMigrations).isEqualTo(2);
+    assertThat(hasTablePrivilege("permission_matrix_changes", "SELECT")).isTrue();
+    assertThat(hasTablePrivilege("permission_matrix_changes", "INSERT")).isTrue();
+    assertThat(hasTablePrivilege("permission_matrix_changes", "UPDATE")).isFalse();
+    assertThat(hasTablePrivilege("permission_matrix_changes", "DELETE")).isFalse();
+    assertThat(hasTablePrivilege("permission_matrix_changes", "TRUNCATE")).isFalse();
+    assertThatThrownBy(() ->
+            jdbcTemplate.update(
+                "update permission_matrix_changes set actor = 'intrus' where sequence = -1"))
+        .isInstanceOf(DataAccessException.class)
+        .hasMessageContaining("permission denied");
+    assertThatThrownBy(
+            () -> jdbcTemplate.update("delete from permission_matrix_changes where sequence = -1"))
+        .isInstanceOf(DataAccessException.class)
+        .hasMessageContaining("permission denied");
     assertThat(columns)
         .containsExactly(
             "id",
@@ -230,7 +246,7 @@ class PermissionMatrixIntegrationTest {
         .expectStatus()
         .isForbidden();
 
-    long beforeGrant = maxSequence();
+    long beforeGrant = maxAuditSequence();
     EntityExchangeResult<String> granted =
         client
             .post()
@@ -315,7 +331,7 @@ class PermissionMatrixIntegrationTest {
     assertThat(firstChange.path("grantedAfter").asBoolean()).isTrue();
     assertThat(firstChange.path("occurredAt").asString()).isNotBlank();
 
-    long beforeRevoke = maxSequence();
+    long beforeRevoke = maxAuditSequence();
     JsonNode revoked =
         body(
             client
@@ -366,7 +382,7 @@ class PermissionMatrixIntegrationTest {
   void refusesUnknownProtectedAndConflictingChangesWithoutHistoryOrAudit() {
     createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.matrix@example.test");
     String adminToken = IDENTITY.tokenFor(ADMIN_SUBJECT);
-    long before = maxSequence();
+    long before = maxAuditSequence();
 
     EntityExchangeResult<String> unknown =
         client
@@ -480,7 +496,7 @@ class PermissionMatrixIntegrationTest {
   void deniesUnauthenticatedAndNonAdministratorOnMatrixEndpoints() {
     createAccount(Profile.INTERVENANT, INTERVENANT_SUBJECT, "intervenant.matrix@example.test");
     String intervenantToken = IDENTITY.tokenFor(INTERVENANT_SUBJECT);
-    long before = maxSequence();
+    long before = maxAuditSequence();
 
     client.get().uri("/api/v1/permission-matrix").exchange().expectStatus().isUnauthorized();
     client
@@ -676,7 +692,7 @@ class PermissionMatrixIntegrationTest {
     }
   }
 
-  private long maxSequence() {
+  private long maxAuditSequence() {
     Long value =
         jdbcTemplate.queryForObject(
             "select coalesce(max(sequence), 0) from audit_logs", Long.class);
@@ -706,6 +722,24 @@ class PermissionMatrixIntegrationTest {
     } catch (SQLException exception) {
       throw new IllegalStateException(exception);
     }
+  }
+
+  private static void executeAsOwner(String sql) {
+    try (Connection connection =
+            DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        PreparedStatement statement = connection.prepareStatement(sql)) {
+      statement.executeUpdate();
+    } catch (SQLException exception) {
+      throw new IllegalStateException(exception);
+    }
+  }
+
+  private boolean hasTablePrivilege(String table, String privilege) {
+    Boolean result =
+        jdbcTemplate.queryForObject(
+            "select has_table_privilege(current_user, ?, ?)", Boolean.class, table, privilege);
+    return Boolean.TRUE.equals(result);
   }
 
   private static String expectedPseudonym(UUID personId) {

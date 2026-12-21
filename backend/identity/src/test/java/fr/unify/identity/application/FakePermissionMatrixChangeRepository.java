@@ -10,7 +10,6 @@ final class FakePermissionMatrixChangeRepository implements PermissionMatrixChan
   private final List<PermissionMatrixChange> changes = new ArrayList<>();
   private PermissionMatrixChangePage searchResult;
   private int lastPage = -1;
-  private int lastSize = -1;
 
   void add(PermissionMatrixChange change) {
     changes.add(change);
@@ -28,10 +27,6 @@ final class FakePermissionMatrixChangeRepository implements PermissionMatrixChan
     return lastPage;
   }
 
-  int lastSize() {
-    return lastSize;
-  }
-
   @Override
   public PermissionMatrixChange append(PermissionMatrixChange change) {
     PermissionMatrixChange stored = change.withSequence(changes.size() + 1L);
@@ -42,7 +37,6 @@ final class FakePermissionMatrixChangeRepository implements PermissionMatrixChan
   @Override
   public PermissionMatrixChangePage search(int page, int size) {
     lastPage = page;
-    lastSize = size;
     if (searchResult != null) {
       return searchResult;
     }
@@ -56,12 +50,5 @@ final class FakePermissionMatrixChangeRepository implements PermissionMatrixChan
     int totalPages = size == 0 ? 0 : (int) ((total + size - 1) / size);
     return new PermissionMatrixChangePage(
         descending.subList(from, to), page, size, total, totalPages);
-  }
-
-  @Override
-  public List<PermissionMatrixChange> findAllOrderedBySequence() {
-    return changes.stream()
-        .sorted(Comparator.comparingLong(PermissionMatrixChange::sequence))
-        .toList();
   }
 }

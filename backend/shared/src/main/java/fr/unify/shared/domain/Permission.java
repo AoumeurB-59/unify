@@ -21,4 +21,9 @@ public record Permission(String module, String feature, PermissionAction action)
           "La fonctionnalité d'une permission ne peut pas être vide");
     }
   }
+
+  /** Libellé technique canonique {@code module/feature/ACTION}. */
+  public String label() {
+    return module + "/" + feature + "/" + action;
+  }
 }

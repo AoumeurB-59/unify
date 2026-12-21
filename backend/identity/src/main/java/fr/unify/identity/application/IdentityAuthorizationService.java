@@ -48,13 +48,7 @@ public final class IdentityAuthorizationService implements AuthorizationPort {
     if (!effective.contains(permission)) {
       auditLog.recordAccessDenied(
           AccessDeniedEvents.missingPermission(subject, account.personId(), permission));
-      throw new AccessDeniedException(
-          "Permission requise : "
-              + permission.module()
-              + "/"
-              + permission.feature()
-              + "/"
-              + permission.action());
+      throw new AccessDeniedException("Permission requise : " + permission.label());
     }
   }
 }

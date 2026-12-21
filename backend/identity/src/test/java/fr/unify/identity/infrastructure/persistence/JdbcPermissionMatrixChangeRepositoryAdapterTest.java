@@ -77,7 +77,6 @@ class JdbcPermissionMatrixChangeRepositoryAdapterTest {
     assertThat(page.items()).isEmpty();
     assertThat(page.totalElements()).isZero();
     assertThat(page.totalPages()).isZero();
-    assertThat(adapter.findAllOrderedBySequence()).isEmpty();
   }
 
   @Test
@@ -108,9 +107,9 @@ class JdbcPermissionMatrixChangeRepositoryAdapterTest {
 
     assertThat(storedFirst.sequence()).isEqualTo(1L);
     assertThat(storedSecond.sequence()).isEqualTo(2L);
-    List<PermissionMatrixChange> all = adapter.findAllOrderedBySequence();
-    assertThat(all).extracting(PermissionMatrixChange::sequence).containsExactly(1L, 2L);
-    assertThat(all.get(0))
+    List<PermissionMatrixChange> all = adapter.search(0, 20).items();
+    assertThat(all).extracting(PermissionMatrixChange::sequence).containsExactly(2L, 1L);
+    assertThat(all.get(1))
         .satisfies(change -> {
           assertThat(change.id()).isEqualTo(first.id());
           assertThat(change.occurredAt()).isEqualTo(first.occurredAt());
@@ -121,7 +120,7 @@ class JdbcPermissionMatrixChangeRepositoryAdapterTest {
           assertThat(change.grantedBefore()).isFalse();
           assertThat(change.grantedAfter()).isTrue();
         });
-    assertThat(all.get(1))
+    assertThat(all.get(0))
         .satisfies(change -> {
           assertThat(change.profile()).isEqualTo(Profile.ADMINISTRATEUR);
           assertThat(change.permission()).isEqualTo(PERSON_CREATE);
