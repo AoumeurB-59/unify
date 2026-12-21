@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server) et module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`) et cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 
 ## Stack
 
@@ -138,13 +138,44 @@ et cas d'usage, `infrastructure` JPA et REST) ; le schéma est créé par la mig
 | `GET /api/v1/persons`             | Liste paginée (`page`, `size` de 1 à 100) et recherche `search` sur nom, prénom ou e-mail |
 | `GET /api/v1/persons/{id}`        | Fiche détaillée d'une Personne (`404` si introuvable)                |
 
-Les endpoints exigent un jeton Keycloak valide (`401` sinon) ; le contrôle par permission est
-branché au ticket 05. Les erreurs exposent des codes stables (`VALIDATION_ERROR` avec
-`details[].code` : `REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`, `INVALID_BIRTH_DATE`,
-`OUT_OF_RANGE` ; `INVALID_REQUEST` ; `PERSON_NOT_FOUND` ; `PERSON_EMAIL_ALREADY_EXISTS`), les
+Les endpoints exigent un jeton Keycloak valide (`401` sinon) et la permission `person/person/READ`
+ou `person/person/CREATE` (`403 ACCESS_DENIED` sinon), détenue par le seul Profil Administrateur au
+lot 1. Les erreurs exposent des codes stables (`VALIDATION_ERROR` avec `details[].code` :
+`REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`, `INVALID_BIRTH_DATE`, `OUT_OF_RANGE` ;
+`INVALID_REQUEST` ; `ACCESS_DENIED` ; `PERSON_NOT_FOUND` ; `PERSON_EMAIL_ALREADY_EXISTS`), les
 messages étant localisés côté client. Contrat complet : `docs/api/openapi.yaml`.
 
-Validation manuelle : `docs/operations/ticket-04-validation-manuelle.md`.
+Validation manuelle (ticket 04, antérieure au contrôle par permission) :
+`docs/operations/ticket-04-validation-manuelle.md`.
+
+### Comptes utilisateur, Profils et autorisations (ADR 0021, ADR 0035)
+
+Le module `backend/identity` porte le **Compte utilisateur** rattaché à une **Personne** (au plus un
+compte par Personne, contrainte unique en base), lié au sujet Keycloak `sub`, avec état
+`ACTIVE`/`DISABLED`, date de création et invitation `PENDING`/`ACCEPTED`. Le domaine `UserAccount`
+garantit le cumul des cinq **Profils** et l'attribution automatique du Profil self-service
+« Élève / Adhérent » ; aucune qualité n'est stockée sur la Personne. Le schéma est créé par la
+migration `V3__create_user_accounts.sql`.
+
+Le **catalogue des permissions** (`module`, `fonctionnalité`, action parmi `READ`, `CREATE`,
+`UPDATE`, `DELETE`, `VALIDATE`, `EXPORT`) est déclaré dans le code de chaque module
+(`IdentityPermissions`, `PersonPermissions`) ; la **matrice Profil → permissions** est stockée dans
+`profile_permissions` (migration `V4__create_profile_permissions.sql`) et un test d'intégration
+vérifie que le seed correspond exactement au catalogue, sans permission fantôme. Les droits
+effectifs d'un compte sont l'union des permissions de ses Profils, chacune bornée à son module ;
+ils sont vérifiés côté serveur dans chaque cas d'usage (403 explicite `ACCESS_DENIED` sinon).
+ArchUnit interdit toute dépendance directe entre contextes métier et tout usage d'une permission
+déclarée hors du contexte appelant.
+
+| Endpoint                 | Rôle                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `GET /api/v1/me`         | Profil de l'utilisateur authentifié : identité, e-mail et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
+
+Au lot 1, seul le Profil Administrateur détient des permissions (gestion des comptes `identity/account/*`
+et des Personnes `person/person/{READ,CREATE}`) ; aucun autre Profil ne peut gérer les comptes ni
+les Personnes.
+
+Validation manuelle : `docs/operations/ticket-05-validation-manuelle.md`.
 
 ## Développement local (hors conteneurs)
 
@@ -273,6 +304,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 02 — observabilité](docs/operations/ticket-02-validation-manuelle.md)
 - [Validation manuelle du ticket 03 — authentification Keycloak](docs/operations/ticket-03-validation-manuelle.md)
 - [Validation manuelle du ticket 04 — Personne minimale](docs/operations/ticket-04-validation-manuelle.md)
+- [Validation manuelle du ticket 05 — Comptes, Profils et permissions](docs/operations/ticket-05-validation-manuelle.md)
 - [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
 
 ## Sauvegardes

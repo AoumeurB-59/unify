@@ -3,10 +3,18 @@ package fr.unify.architecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaField;
+import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+import fr.unify.shared.domain.Permission;
+import java.util.Optional;
 
 @AnalyzeClasses(packages = "fr.unify", importOptions = ImportOption.DoNotIncludeTests.class)
 class HexagonalArchitectureTest {
@@ -56,4 +64,46 @@ class HexagonalArchitectureTest {
           .should()
           .dependOnClassesThat()
           .resideInAnyPackage("fr.unify.identity..", "fr.unify.person..");
+
+  @ArchTest
+  static final ArchRule business_modules_only_use_permissions_declared_by_their_context =
+      classes()
+          .that()
+          .resideInAnyPackage("fr.unify.identity..", "fr.unify.person..")
+          .should(useOnlyPermissionsDeclaredByTheirContext());
+
+  private static ArchCondition<JavaClass> useOnlyPermissionsDeclaredByTheirContext() {
+    return new ArchCondition<>("n'utiliser que des permissions déclarées par leur contexte") {
+      @Override
+      public void check(JavaClass originClass, ConditionEvents events) {
+        String context = contextOf(originClass.getPackageName());
+        for (JavaFieldAccess access : originClass.getFieldAccessesFromSelf()) {
+          JavaClass targetOwner = access.getTargetOwner();
+          Optional<JavaField> targetField = targetOwner.tryGetField(access.getName());
+          if (targetField.isPresent()
+              && targetField.get().getRawType().isAssignableTo(Permission.class)
+              && !belongsToContext(targetOwner.getPackageName(), context)) {
+            events.add(
+                SimpleConditionEvent.violated(
+                    originClass,
+                    "%s utilise la permission %s.%s déclarée hors de son contexte (%s)"
+                        .formatted(
+                            originClass.getName(),
+                            targetOwner.getName(),
+                            access.getName(),
+                            context)));
+          }
+        }
+      }
+    };
+  }
+
+  private static String contextOf(String packageName) {
+    String[] parts = packageName.split("\\.");
+    return parts.length >= 3 ? parts[0] + "." + parts[1] + "." + parts[2] : packageName;
+  }
+
+  private static boolean belongsToContext(String packageName, String context) {
+    return packageName.equals(context) || packageName.startsWith(context + ".");
+  }
 }

@@ -38,8 +38,10 @@ Attendu : la migration `V2__create_person.sql` est appliquée au démarrage du b
 
 ## 3. Obtenir un jeton d'accès
 
-En attendant le contrôle par permission (ticket 05), tout jeton Keycloak valide est accepté. Pour
-une validation rapide, utiliser le client de service `unify-backend` du realm :
+Depuis le ticket 05, les endpoints Personne exigent la permission `person/person/*` détenue par le
+seul Profil Administrateur : un jeton valide renvoie `403 ACCESS_DENIED` sans Compte Administrateur
+rattaché à son sujet. Pour la validation manuelle complète (rattachement d'un compte et contrôle
+des permissions), suivre `docs/operations/ticket-05-validation-manuelle.md`.
 
 ```bash
 TOKEN=$(curl -fsS -X POST http://localhost:8180/realms/unify/protocol/openid-connect/token \

@@ -64,6 +64,12 @@ public class PersonController {
             "Champs invalides (`VALIDATION_ERROR`) ou requête mal formée (`INVALID_REQUEST`)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
+        responseCode = "403",
+        description =
+            "Permission `person/person/CREATE` requise (détenue par le Profil Administrateur au"
+                + " lot 1) (`ACCESS_DENIED`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
         responseCode = "409",
         description = "E-mail déjà utilisé par une autre Personne",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
@@ -89,6 +95,12 @@ public class PersonController {
     @ApiResponse(
         responseCode = "400",
         description = "Paramètres de pagination invalides",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description =
+            "Permission `person/person/READ` requise (détenue par le Profil Administrateur au lot"
+                + " 1) (`ACCESS_DENIED`)",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
   })
   @GetMapping
@@ -120,6 +132,12 @@ public class PersonController {
     @ApiResponse(
         responseCode = "400",
         description = "Identifiant mal formé (`INVALID_REQUEST`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description =
+            "Permission `person/person/READ` requise (détenue par le Profil Administrateur au lot"
+                + " 1) (`ACCESS_DENIED`)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "404",

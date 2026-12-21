@@ -1,0 +1,32 @@
+package fr.unify.identity.infrastructure.rest;
+
+import fr.unify.identity.application.MyProfile;
+import fr.unify.identity.domain.Profile;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.List;
+import java.util.UUID;
+
+/** Représentation REST du profil de l'utilisateur authentifié. */
+@Schema(description = "Profil de l'utilisateur authentifié : identité, e-mail et Profils cumulés.")
+public record MyProfileResponse(
+    @Schema(format = "uuid", requiredMode = Schema.RequiredMode.REQUIRED) UUID personId,
+    @Schema(description = "Nom de famille.", requiredMode = Schema.RequiredMode.REQUIRED)
+        String lastName,
+    @Schema(description = "Prénom.", requiredMode = Schema.RequiredMode.REQUIRED) String firstName,
+    @Schema(format = "email", requiredMode = Schema.RequiredMode.REQUIRED) String email,
+    @Schema(
+            description =
+                "Profils attribués au compte, triés ; inclut toujours le Profil self-service"
+                    + " Élève / Adhérent.",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+        List<Profile> profiles) {
+
+  static MyProfileResponse from(MyProfile profile) {
+    return new MyProfileResponse(
+        profile.personId(),
+        profile.lastName(),
+        profile.firstName(),
+        profile.email(),
+        List.copyOf(profile.profiles()));
+  }
+}

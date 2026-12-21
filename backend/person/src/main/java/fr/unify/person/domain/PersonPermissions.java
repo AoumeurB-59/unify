@@ -1,0 +1,20 @@
+package fr.unify.person.domain;
+
+import fr.unify.shared.domain.Permission;
+import fr.unify.shared.domain.PermissionAction;
+import java.util.Set;
+
+/** Catalogue des permissions déclarées par le module {@code person} (ADR 0021). */
+public final class PersonPermissions {
+
+  public static final Permission READ = new Permission("person", "person", PermissionAction.READ);
+  public static final Permission CREATE =
+      new Permission("person", "person", PermissionAction.CREATE);
+
+  private PersonPermissions() {}
+
+  /** Toutes les permissions déclarées par le module {@code person}. */
+  public static Set<Permission> all() {
+    return Set.of(READ, CREATE);
+  }
+}

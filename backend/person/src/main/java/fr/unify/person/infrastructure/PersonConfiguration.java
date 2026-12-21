@@ -4,6 +4,7 @@ import fr.unify.person.application.CreatePersonUseCase;
 import fr.unify.person.application.GetPersonUseCase;
 import fr.unify.person.application.ListPersonsUseCase;
 import fr.unify.person.application.PersonRepository;
+import fr.unify.shared.application.AuthorizationPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -11,17 +12,19 @@ import org.springframework.context.annotation.Configuration;
 public class PersonConfiguration {
 
   @Bean
-  CreatePersonUseCase createPersonUseCase(PersonRepository repository) {
-    return new CreatePersonUseCase(repository);
+  CreatePersonUseCase createPersonUseCase(
+      PersonRepository repository, AuthorizationPort authorization) {
+    return new CreatePersonUseCase(repository, authorization);
   }
 
   @Bean
-  GetPersonUseCase getPersonUseCase(PersonRepository repository) {
-    return new GetPersonUseCase(repository);
+  GetPersonUseCase getPersonUseCase(PersonRepository repository, AuthorizationPort authorization) {
+    return new GetPersonUseCase(repository, authorization);
   }
 
   @Bean
-  ListPersonsUseCase listPersonsUseCase(PersonRepository repository) {
-    return new ListPersonsUseCase(repository);
+  ListPersonsUseCase listPersonsUseCase(
+      PersonRepository repository, AuthorizationPort authorization) {
+    return new ListPersonsUseCase(repository, authorization);
   }
 }

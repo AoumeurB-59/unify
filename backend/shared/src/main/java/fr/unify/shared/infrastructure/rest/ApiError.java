@@ -17,6 +17,8 @@ public record ApiError(
             allowableValues = {
               "VALIDATION_ERROR",
               "INVALID_REQUEST",
+              "ACCESS_DENIED",
+              "ACCOUNT_NOT_FOUND",
               "PERSON_NOT_FOUND",
               "PERSON_EMAIL_ALREADY_EXISTS"
             },

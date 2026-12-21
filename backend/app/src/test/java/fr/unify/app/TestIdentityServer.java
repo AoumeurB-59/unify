@@ -72,8 +72,12 @@ final class TestIdentityServer implements AutoCloseable {
   }
 
   String validToken() {
+    return tokenFor("unify-user");
+  }
+
+  String tokenFor(String subject) {
     try {
-      return signedToken(signingKey, "unify-user", issuer(), Instant.now().plusSeconds(300));
+      return signedToken(signingKey, subject, issuer(), Instant.now().plusSeconds(300));
     } catch (JOSEException exception) {
       throw new IllegalStateException("Impossible de signer un jeton de test", exception);
     }

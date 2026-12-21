@@ -1,0 +1,86 @@
+package fr.unify.identity.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import fr.unify.identity.domain.AccountStatus;
+import fr.unify.identity.domain.InvitationStatus;
+import fr.unify.identity.domain.Profile;
+import fr.unify.identity.domain.UserAccount;
+import fr.unify.shared.application.AccessDeniedException;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class GetMyProfileUseCaseTest {
+
+  private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000030");
+  private static final String SUBJECT = "subject-eleve";
+
+  private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
+  private final Map<UUID, PersonSummary> persons = new java.util.HashMap<>();
+  private Optional<String> subject = Optional.of(SUBJECT);
+  private final CurrentSubjectPort currentSubject = () -> subject;
+  private final PersonDirectoryPort personDirectory =
+      personId -> Optional.ofNullable(persons.get(personId));
+  private final GetMyProfileUseCase useCase =
+      new GetMyProfileUseCase(currentSubject, accounts, personDirectory);
+
+  @Test
+  void returnsIdentityEmailAndProfilesOfAuthenticatedAccount() {
+    accounts.add(
+        UserAccount.create(
+            PERSON_ID, SUBJECT, Set.of(Profile.INTERVENANT, Profile.PARENT_RESPONSABLE_LEGAL)));
+    persons.put(
+        PERSON_ID, new PersonSummary(PERSON_ID, "Dupont", "Marie", "marie.dupont@example.test"));
+
+    MyProfile profile = useCase.get();
+
+    assertThat(profile.personId()).isEqualTo(PERSON_ID);
+    assertThat(profile.lastName()).isEqualTo("Dupont");
+    assertThat(profile.firstName()).isEqualTo("Marie");
+    assertThat(profile.email()).isEqualTo("marie.dupont@example.test");
+    assertThat(profile.profiles())
+        .containsExactly(
+            Profile.INTERVENANT, Profile.ELEVE_ADHERENT, Profile.PARENT_RESPONSABLE_LEGAL);
+  }
+
+  @Test
+  void throwsWhenNoSubjectIsAuthenticated() {
+    subject = Optional.empty();
+
+    assertThatThrownBy(useCase::get).isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void throwsWhenSubjectHasNoAccount() {
+    subject = Optional.of("subject-sans-compte");
+
+    assertThatThrownBy(useCase::get).isInstanceOf(AccountNotFoundException.class);
+  }
+
+  @Test
+  void deniesDisabledAccount() {
+    accounts.add(
+        UserAccount.reconstitute(
+            UUID.randomUUID(),
+            PERSON_ID,
+            SUBJECT,
+            AccountStatus.DISABLED,
+            InvitationStatus.ACCEPTED,
+            Instant.parse("2026-01-15T10:15:30Z"),
+            Set.of(Profile.ELEVE_ADHERENT)));
+
+    assertThatThrownBy(useCase::get).isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void failsWhenPersonIsMissingFromDirectory() {
+    accounts.add(UserAccount.create(PERSON_ID, SUBJECT, Set.of()));
+
+    assertThatThrownBy(useCase::get).isInstanceOf(IllegalStateException.class);
+  }
+}

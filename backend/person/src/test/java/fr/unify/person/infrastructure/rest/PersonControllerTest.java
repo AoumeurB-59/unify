@@ -8,6 +8,8 @@ import fr.unify.person.application.ListPersonsUseCase;
 import fr.unify.person.application.PageResult;
 import fr.unify.person.application.PersonRepository;
 import fr.unify.person.domain.Person;
+import fr.unify.shared.application.AccessDeniedException;
+import fr.unify.shared.application.AuthorizationPort;
 import fr.unify.shared.infrastructure.rest.ApiExceptionHandler;
 import java.util.HashMap;
 import java.util.List;
@@ -34,9 +36,9 @@ class PersonControllerTest {
   void setUp() {
     PersonController controller =
         new PersonController(
-            new CreatePersonUseCase(repository),
-            new GetPersonUseCase(repository),
-            new ListPersonsUseCase(repository));
+            new CreatePersonUseCase(repository, permission -> {}),
+            new GetPersonUseCase(repository, permission -> {}),
+            new ListPersonsUseCase(repository, permission -> {}));
     client =
         RestTestClient.bindToController(controller)
             .configureServer(builder ->
@@ -209,6 +211,36 @@ class PersonControllerTest {
             .returnResult();
 
     assertThat(body(response).path("code").asString()).isEqualTo("INVALID_REQUEST");
+  }
+
+  @Test
+  void mapsDeniedPermissionToForbiddenWithStableCode() {
+    AuthorizationPort denying =
+        permission -> {
+          throw new AccessDeniedException("Permission refusée");
+        };
+    RestTestClient deniedClient =
+        RestTestClient.bindToController(
+                new PersonController(
+                    new CreatePersonUseCase(repository, denying),
+                    new GetPersonUseCase(repository, denying),
+                    new ListPersonsUseCase(repository, denying)))
+            .configureServer(builder ->
+                builder.setControllerAdvice(
+                    new PersonExceptionHandler(), new ApiExceptionHandler()))
+            .build();
+
+    EntityExchangeResult<String> response =
+        deniedClient
+            .get()
+            .uri("/api/v1/persons")
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
   }
 
   private JsonNode body(EntityExchangeResult<String> response) {

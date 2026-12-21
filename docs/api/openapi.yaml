@@ -23,6 +23,8 @@ security:
 tags:
   - name: Socle
     description: Endpoints techniques du socle (santé, disponibilité).
+  - name: Profil
+    description: Profil de l'utilisateur authentifié (identité, e-mail, Profils).
   - name: Personnes
     description: Création, consultation et recherche des Personnes.
 paths:
@@ -44,6 +46,50 @@ paths:
                 $ref: '#/components/schemas/HealthResponse'
               example:
                 status: UP
+  /api/v1/me:
+    get:
+      tags:
+        - Profil
+      operationId: getMyProfile
+      summary: Consulter mon profil
+      description: |
+        Retourne l'identité, l'e-mail et les Profils cumulés de l'utilisateur authentifié.
+        Endpoint self-service : un jeton valide et un Compte utilisateur actif suffisent.
+      responses:
+        '200':
+          description: Profil de l'utilisateur authentifié
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyProfileResponse'
+              example:
+                personId: 00000000-0000-0000-0000-000000000001
+                lastName: Dupont
+                firstName: Marie
+                email: marie.dupont@example.test
+                profiles:
+                  - ADMINISTRATEUR
+                  - ELEVE_ADHERENT
+        '403':
+          description: Compte désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '404':
+          description: Aucun Compte utilisateur pour le sujet authentifié (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCOUNT_NOT_FOUND
+                message: Compte utilisateur introuvable.
+                details: []
   /api/v1/persons:
     post:
       tags:
@@ -53,7 +99,8 @@ paths:
       description: |
         Crée une **Personne** (identité civile et coordonnées, sans aucune qualité stockée —
         ADR 0001). L'e-mail est normalisé (espaces retirés, minuscules) et doit être unique,
-        sans distinction de casse.
+        sans distinction de casse. Exige la permission `person/person/CREATE` (détenue par le seul
+        Profil Administrateur au lot 1).
       requestBody:
         required: true
         content:
@@ -94,6 +141,18 @@ paths:
                 details:
                   - field: email
                     code: INVALID_EMAIL
+        '403':
+          description: |
+            Permission `person/person/CREATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
         '409':
           description: E-mail déjà utilisé par une autre Personne (`PERSON_EMAIL_ALREADY_EXISTS`).
           content:
@@ -112,7 +171,8 @@ paths:
       description: |
         Retourne une page de Personnes triées par nom, prénom puis identifiant. Le paramètre
         `search` filtre, sans distinction de casse, sur le nom, le prénom ou l'e-mail
-        (correspondance par sous-chaîne).
+        (correspondance par sous-chaîne). Exige la permission `person/person/READ` (détenue par le
+        seul Profil Administrateur au lot 1).
       parameters:
         - name: page
           in: query
@@ -152,12 +212,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `person/person/READ` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
   /api/v1/persons/{id}:
     get:
       tags:
         - Personnes
       operationId: getPerson
       summary: Consulter la fiche détaillée d'une Personne
+      description: |
+        Exige la permission `person/person/READ` (détenue par le seul Profil Administrateur au
+        lot 1).
       parameters:
         - name: id
           in: path
@@ -179,6 +254,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `person/person/READ` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
         '404':
           description: Personne introuvable (`PERSON_NOT_FOUND`).
           content:
@@ -252,6 +339,42 @@ components:
           description: Téléphone facultatif (chaîne vide ou absente équivaut à absent).
           examples:
             - '+33 6 12 34 56 78'
+    Profile:
+      type: string
+      description: Profil applicatif cumulable sur un Compte utilisateur.
+      enum:
+        - ADMINISTRATEUR
+        - PERSONNEL_ADMINISTRATIF
+        - INTERVENANT
+        - ELEVE_ADHERENT
+        - PARENT_RESPONSABLE_LEGAL
+    MyProfileResponse:
+      type: object
+      description: Profil de l'utilisateur authentifié (identité, e-mail et Profils cumulés).
+      required:
+        - personId
+        - lastName
+        - firstName
+        - email
+        - profiles
+      properties:
+        personId:
+          type: string
+          format: uuid
+        lastName:
+          type: string
+        firstName:
+          type: string
+        email:
+          type: string
+          format: email
+        profiles:
+          type: array
+          description: |
+            Profils attribués au compte, triés ; inclut toujours le Profil self-service
+            Élève / Adhérent.
+          items:
+            $ref: '#/components/schemas/Profile'
     PersonResponse:
       type: object
       description: Représentation d'une Personne.
@@ -324,6 +447,8 @@ components:
           enum:
             - VALIDATION_ERROR
             - INVALID_REQUEST
+            - ACCESS_DENIED
+            - ACCOUNT_NOT_FOUND
             - PERSON_NOT_FOUND
             - PERSON_EMAIL_ALREADY_EXISTS
         message:

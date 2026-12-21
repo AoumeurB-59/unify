@@ -1,0 +1,15 @@
+package fr.unify.identity.application;
+
+import fr.unify.identity.domain.UserAccount;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Port sortant de persistance des Comptes utilisateur. */
+public interface UserAccountRepository {
+
+  UserAccount save(UserAccount account);
+
+  Optional<UserAccount> findBySubject(String subject);
+
+  boolean existsByPersonId(UUID personId);
+}

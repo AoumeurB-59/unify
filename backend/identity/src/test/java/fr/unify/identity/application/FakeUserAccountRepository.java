@@ -1,0 +1,40 @@
+package fr.unify.identity.application;
+
+import fr.unify.identity.domain.UserAccount;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+final class FakeUserAccountRepository implements UserAccountRepository {
+
+  private final Map<UUID, UserAccount> accounts = new LinkedHashMap<>();
+  private int saveCount;
+
+  void add(UserAccount account) {
+    accounts.put(account.id(), account);
+  }
+
+  int saveCount() {
+    return saveCount;
+  }
+
+  @Override
+  public UserAccount save(UserAccount account) {
+    saveCount++;
+    accounts.put(account.id(), account);
+    return account;
+  }
+
+  @Override
+  public Optional<UserAccount> findBySubject(String subject) {
+    return accounts.values().stream()
+        .filter(account -> account.subject().equals(subject))
+        .findFirst();
+  }
+
+  @Override
+  public boolean existsByPersonId(UUID personId) {
+    return accounts.values().stream().anyMatch(account -> account.personId().equals(personId));
+  }
+}

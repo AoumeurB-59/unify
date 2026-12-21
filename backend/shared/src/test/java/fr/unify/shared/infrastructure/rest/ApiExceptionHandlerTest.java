@@ -2,6 +2,7 @@ package fr.unify.shared.infrastructure.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import fr.unify.shared.application.AccessDeniedException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -31,6 +32,15 @@ class ApiExceptionHandlerTest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(response.getBody().code()).isEqualTo("INVALID_REQUEST");
+  }
+
+  @Test
+  void translatesAccessDeniedToForbiddenWithStableCode() {
+    ResponseEntity<ApiError> response =
+        handler.handleAccessDenied(new AccessDeniedException("Permission requise"));
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(response.getBody()).isEqualTo(ApiError.of("ACCESS_DENIED", "Accès refusé."));
   }
 
   @Test

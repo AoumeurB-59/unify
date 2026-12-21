@@ -1,8 +1,8 @@
 # Dictionnaire de données
 
-> État au ticket 04 (Personne minimale). Les autres tables métier (Compte utilisateur, Profils,
-> matrice de permissions, journal d'audit, outbox, jobs…) sont ajoutées par les tickets suivants,
-> chacune dans sa propre migration Flyway, et seront documentées ici.
+> État au ticket 05 (Comptes utilisateur, Profils et matrice de permissions). Les autres tables
+> métier (journal d'audit, outbox, jobs…) sont ajoutées par les tickets suivants, chacune dans sa
+> propre migration Flyway, et seront documentées ici.
 
 ## SGBD et schéma
 
@@ -29,6 +29,8 @@
 | ------- | ------------------------------------- | ---------------------------------------------------- |
 | `V1`    | `V1__baseline.sql`                    | `CREATE EXTENSION IF NOT EXISTS pgcrypto;` (UUID via `gen_random_uuid()`). Aucune table métier à ce stade. |
 | `V2`    | `V2__create_person.sql`               | Table `persons` : identité civile et coordonnées d'une Personne, sans aucune qualité stockée. |
+| `V3`    | `V3__create_user_accounts.sql`        | Tables `user_accounts` (Comptes utilisateur liés à une Personne et au sujet Keycloak `sub`) et `user_account_profiles` (Profils cumulables). |
+| `V4`    | `V4__create_profile_permissions.sql`  | Table `profile_permissions` (matrice Profil → permissions), seedée avec les permissions du Profil Administrateur. |
 
 ### Table technique `flyway_schema_history`
 
@@ -52,8 +54,8 @@ Table gérée par Flyway (ne pas modifier manuellement) :
 Les identifiants, mots de passe hachés (Argon2id), secrets TOTP, codes de secours et sessions
 d'authentification vivent dans la **base PostgreSQL dédiée `keycloak`**, schéma géré par Keycloak
 (ADR 0034) : ils ne font pas partie du schéma applicatif et ne sont jamais dupliqués dans la base
-`unify`. À partir du ticket 05, le **Compte utilisateur** applicatif stockera uniquement le sujet
-Keycloak `sub` comme clé de liaison stable.
+`unify`. Le **Compte utilisateur** applicatif stocke uniquement le sujet Keycloak `sub` comme clé
+de liaison stable.
 
 ## Conventions de nommage
 
@@ -92,11 +94,54 @@ indépendamment d'un **Compte utilisateur** (ticket 05).
 Index : `ix_persons_last_name_first_name` sur `(last_name, first_name)` pour le tri par défaut des
 listes paginées.
 
+## Table `user_accounts`
+
+**Compte utilisateur** (ADR 0021, ADR 0022) : rattaché à une **Personne** (au plus un compte par
+Personne) et lié au sujet Keycloak `sub`. Aucune qualité n'est stockée sur la Personne ; le compte
+porte ses Profils et son état.
+
+| Colonne             | Type           | Contraintes                                              | Rôle |
+| ------------------- | -------------- | -------------------------------------------------------- | ---- |
+| `id`                | `uuid`         | `pk_user_accounts`, défaut `gen_random_uuid()`           | Identifiant stable du Compte utilisateur |
+| `person_id`         | `uuid`         | `not null`, `fk_user_accounts_person`, `uq_user_accounts_person_id` | Personne rattachée (au plus un compte par Personne) |
+| `subject`           | `varchar(255)` | `not null`, `uq_user_accounts_subject`, `ck_user_accounts_subject_not_blank` | Sujet Keycloak `sub` (clé de liaison stable, espaces de début/fin retirés) |
+| `status`            | `varchar(20)`  | `not null`, `ck_user_accounts_status` (`ACTIVE`, `DISABLED`) | État du compte : actif ou désactivé |
+| `invitation_status` | `varchar(20)`  | `not null`, `ck_user_accounts_invitation_status` (`PENDING`, `ACCEPTED`) | Invitation en attente ou acceptée |
+| `created_at`        | `timestamptz`  | `not null`, défaut `now()`                               | Date/heure de création (UTC) |
+
+## Table `user_account_profiles`
+
+**Profils** cumulables d'un Compte utilisateur (ADR 0021) : un compte porte un ou plusieurs Profils
+parmi les cinq valeurs `ADMINISTRATEUR`, `PERSONNEL_ADMINISTRATIF`, `INTERVENANT`,
+`ELEVE_ADHERENT` et `PARENT_RESPONSABLE_LEGAL`. Le Profil `ELEVE_ADHERENT` (self-service) est
+toujours attribué par le domaine.
+
+| Colonne           | Type          | Contraintes                                             | Rôle |
+| ----------------- | ------------- | ------------------------------------------------------- | ---- |
+| `user_account_id` | `uuid`        | `not null`, `fk_user_account_profiles_account` (`ON DELETE CASCADE`), `pk_user_account_profiles` | Compte utilisateur |
+| `profile`         | `varchar(50)` | `not null`, `ck_user_account_profiles_profile`, `pk_user_account_profiles` | Profil applicatif |
+
+## Table `profile_permissions`
+
+Matrice **Profil → permissions** (ADR 0021), stockée en base et seedée par la migration `V4`. Le
+catalogue des permissions est déclaré dans le code de chaque module (`IdentityPermissions`,
+`PersonPermissions`) ; un test d'intégration vérifie que le seed correspond exactement au catalogue
+et qu'aucune permission fantôme n'existe.
+
+| Colonne   | Type           | Contraintes                                                | Rôle |
+| --------- | -------------- | ---------------------------------------------------------- | ---- |
+| `profile` | `varchar(50)`  | `not null`, `ck_profile_permissions_profile`, `pk_profile_permissions` | Profil bénéficiaire |
+| `module`  | `varchar(100)` | `not null`, `ck_profile_permissions_module_not_blank`, `pk_profile_permissions` | Module déclarant la permission (`identity`, `person`) |
+| `feature` | `varchar(100)` | `not null`, `ck_profile_permissions_feature_not_blank`, `pk_profile_permissions` | Fonctionnalité du module (`account`, `person`) |
+| `action`  | `varchar(20)`  | `not null`, `ck_profile_permissions_action` (`READ`, `CREATE`, `UPDATE`, `DELETE`, `VALIDATE`, `EXPORT`), `pk_profile_permissions` | Action permise |
+
+Seed du lot 1 : le seul Profil `ADMINISTRATEUR` détient `identity/account/{READ,CREATE,UPDATE,DELETE}`
+et `person/person/{READ,CREATE}` ; aucun autre Profil ne détient de permission.
+
 ## Données par domaine (à venir)
 
 | Domaine                        | Tables prévues                                         | Ticket |
 | ------------------------------ | ------------------------------------------------------ | ------ |
-| Identité et autorisations      | Comptes utilisateur, Profils, matrice Profil→Permission | 05, 08 |
 | Audit et traçabilité           | Journal d'audit append-only, historique des connexions | 07, 12 |
 | Traitements asynchrones        | Outbox, files de jobs, règles planifiées               | 13     |
 

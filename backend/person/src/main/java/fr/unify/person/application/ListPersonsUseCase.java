@@ -2,7 +2,9 @@ package fr.unify.person.application;
 
 import fr.unify.person.domain.Person;
 import fr.unify.person.domain.PersonFieldError;
+import fr.unify.person.domain.PersonPermissions;
 import fr.unify.person.domain.PersonValidationException;
+import fr.unify.shared.application.AuthorizationPort;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -13,12 +15,15 @@ public final class ListPersonsUseCase {
   public static final int MAX_PAGE_SIZE = 100;
 
   private final PersonRepository repository;
+  private final AuthorizationPort authorization;
 
-  public ListPersonsUseCase(PersonRepository repository) {
+  public ListPersonsUseCase(PersonRepository repository, AuthorizationPort authorization) {
     this.repository = Objects.requireNonNull(repository, "repository");
+    this.authorization = Objects.requireNonNull(authorization, "authorization");
   }
 
   public PageResult<Person> list(int page, int size, String search) {
+    authorization.require(PersonPermissions.READ);
     List<PersonFieldError> errors = new ArrayList<>();
     if (page < 0) {
       errors.add(new PersonFieldError("page", PersonFieldError.OUT_OF_RANGE));

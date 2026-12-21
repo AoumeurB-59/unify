@@ -69,10 +69,44 @@ class PersonIntegrationTest {
   private final JsonMapper json = JsonMapper.builder().build();
   private RestTestClient client;
 
+  private static final UUID ADMIN_PERSON_ID =
+      UUID.fromString("00000000-0000-0000-0000-000000000101");
+  private static final UUID ADMIN_ACCOUNT_ID =
+      UUID.fromString("00000000-0000-0000-0000-000000000102");
+
   @BeforeEach
   void setUp() {
     client = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+    jdbcTemplate.update("delete from user_account_profiles");
+    jdbcTemplate.update("delete from user_accounts");
     jdbcTemplate.update("delete from persons");
+    seedAdministratorAccount();
+  }
+
+  private void seedAdministratorAccount() {
+    jdbcTemplate.update(
+        "insert into persons (id, last_name, first_name, birth_date, email) values (?, ?, ?, ?, ?)",
+        ADMIN_PERSON_ID,
+        "Système",
+        "Administrateur",
+        LocalDate.of(1980, 1, 1),
+        "administrateur@example.test");
+    jdbcTemplate.update(
+        "insert into user_accounts (id, person_id, subject, status, invitation_status)"
+            + " values (?, ?, ?, ?, ?)",
+        ADMIN_ACCOUNT_ID,
+        ADMIN_PERSON_ID,
+        "unify-user",
+        "ACTIVE",
+        "PENDING");
+    jdbcTemplate.update(
+        "insert into user_account_profiles (user_account_id, profile) values (?, ?)",
+        ADMIN_ACCOUNT_ID,
+        "ADMINISTRATEUR");
+    jdbcTemplate.update(
+        "insert into user_account_profiles (user_account_id, profile) values (?, ?)",
+        ADMIN_ACCOUNT_ID,
+        "ELEVE_ADHERENT");
   }
 
   @Test
@@ -171,7 +205,11 @@ class PersonIntegrationTest {
     assertThat(createdBody.path("birthDate").asString()).isEqualTo("1990-05-12");
     assertThat(createdBody.path("email").asString()).isEqualTo("marie.dupont@example.test");
     assertThat(createdBody.path("phone").asString()).isEqualTo("+33 6 12 34 56 78");
-    assertThat(jdbcTemplate.queryForObject("select count(*) from persons", Integer.class))
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from persons where email = ?",
+                Integer.class,
+                "marie.dupont@example.test"))
         .isEqualTo(1);
 
     EntityExchangeResult<String> detail =
@@ -210,7 +248,11 @@ class PersonIntegrationTest {
 
     assertThat(duplicate.getStatus()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(body(duplicate).path("code").asString()).isEqualTo("PERSON_EMAIL_ALREADY_EXISTS");
-    assertThat(jdbcTemplate.queryForObject("select count(*) from persons", Integer.class))
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from persons where email = ?",
+                Integer.class,
+                "marie.dupont@example.test"))
         .isEqualTo(1);
   }
 
@@ -277,11 +319,11 @@ class PersonIntegrationTest {
     assertThat(personNames(firstPage)).containsExactly("Bernard Bruno", "Dupont Chloé");
     assertThat(firstPage.path("page").asInt()).isEqualTo(0);
     assertThat(firstPage.path("size").asInt()).isEqualTo(2);
-    assertThat(firstPage.path("totalElements").asLong()).isEqualTo(3);
+    assertThat(firstPage.path("totalElements").asLong()).isEqualTo(4);
     assertThat(firstPage.path("totalPages").asInt()).isEqualTo(2);
 
     JsonNode secondPage = body(get("/api/v1/persons?page=1&size=2"));
-    assertThat(personNames(secondPage)).containsExactly("Martin Alice");
+    assertThat(personNames(secondPage)).containsExactly("Martin Alice", "Système Administrateur");
     assertThat(secondPage.path("page").asInt()).isEqualTo(1);
   }
 
@@ -334,6 +376,80 @@ class PersonIntegrationTest {
     assertThat(noMatch.path("totalElements").asLong()).isZero();
   }
 
+  @Test
+  void deniesPersonEndpointsToNonAdministratorProfilesWithExplicitForbidden() {
+    UUID personId = createPersonRow("Martin", "Paul", "paul.martin@example.test");
+    UUID accountId = UUID.randomUUID();
+    jdbcTemplate.update(
+        "insert into user_accounts (id, person_id, subject, status, invitation_status)"
+            + " values (?, ?, ?, ?, ?)",
+        accountId,
+        personId,
+        "unify-intervenant",
+        "ACTIVE",
+        "PENDING");
+    jdbcTemplate.update(
+        "insert into user_account_profiles (user_account_id, profile) values (?, ?)",
+        accountId,
+        "INTERVENANT");
+    jdbcTemplate.update(
+        "insert into user_account_profiles (user_account_id, profile) values (?, ?)",
+        accountId,
+        "ELEVE_ADHERENT");
+    String token = IDENTITY.tokenFor("unify-intervenant");
+
+    EntityExchangeResult<String> list = get("/api/v1/persons", token);
+    assertThat(list.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(body(list).path("code").asString()).isEqualTo("ACCESS_DENIED");
+
+    EntityExchangeResult<String> detail = get("/api/v1/persons/" + personId, token);
+    assertThat(detail.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(body(detail).path("code").asString()).isEqualTo("ACCESS_DENIED");
+
+    EntityExchangeResult<String> create =
+        postPerson(
+            """
+            {"lastName":"Autre","firstName":"Personne","birthDate":"1990-05-12",
+             "email":"autre.personne@example.test"}
+            """,
+            token);
+    assertThat(create.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(body(create).path("code").asString()).isEqualTo("ACCESS_DENIED");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from persons where email = ?",
+                Integer.class,
+                "autre.personne@example.test"))
+        .isZero();
+  }
+
+  @Test
+  void deniesPersonEndpointsWhenAuthenticatedSubjectHasNoAccount() {
+    EntityExchangeResult<String> response =
+        get("/api/v1/persons", IDENTITY.tokenFor("subject-inconnu"));
+
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
+  }
+
+  @Test
+  void deniesPersonEndpointsWhenAdministratorAccountIsDisabled() {
+    jdbcTemplate.update(
+        "update user_accounts set status = 'DISABLED' where id = ?", ADMIN_ACCOUNT_ID);
+
+    EntityExchangeResult<String> response = get("/api/v1/persons");
+
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
+  }
+
+  private UUID createPersonRow(String lastName, String firstName, String email) {
+    Person person =
+        personRepository.save(
+            Person.create(lastName, firstName, LocalDate.of(1990, 5, 12), email, null));
+    return person.id();
+  }
+
   private void createPerson(String lastName, String firstName, String email) {
     EntityExchangeResult<String> response =
         postPerson(
@@ -345,10 +461,14 @@ class PersonIntegrationTest {
   }
 
   private EntityExchangeResult<String> postPerson(String body) {
+    return postPerson(body, IDENTITY.validToken());
+  }
+
+  private EntityExchangeResult<String> postPerson(String body, String token) {
     return client
         .post()
         .uri("/api/v1/persons")
-        .header(HttpHeaders.AUTHORIZATION, "Bearer " + IDENTITY.validToken())
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
         .contentType(MediaType.APPLICATION_JSON)
         .body(body)
         .exchange()
@@ -357,10 +477,14 @@ class PersonIntegrationTest {
   }
 
   private EntityExchangeResult<String> get(String uri) {
+    return get(uri, IDENTITY.validToken());
+  }
+
+  private EntityExchangeResult<String> get(String uri, String token) {
     return client
         .get()
         .uri(uri)
-        .header(HttpHeaders.AUTHORIZATION, "Bearer " + IDENTITY.validToken())
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
         .exchange()
         .expectBody(String.class)
         .returnResult();
