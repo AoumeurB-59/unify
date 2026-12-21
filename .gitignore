@@ -26,4 +26,5 @@ Thumbs.db
 
 # Configuration locale d'outils et brouillons de travail
 .claude/settings.local.json
+.claude/worktrees/
 .scratch/
