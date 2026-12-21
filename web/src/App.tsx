@@ -1,91 +1,127 @@
-import { useEffect, useState } from 'react';
-import { oidcAuthClient, type AuthClient, type AuthenticatedUser } from './auth/authClient';
+import { useCallback, type ReactNode } from 'react';
+import { httpProfileApi, type ProfileApi } from './api/profile';
+import { oidcAuthClient, type AuthClient } from './auth/authClient';
+import { useAuthSession } from './auth/useAuthSession';
+import { AppHeader } from './components/AppHeader';
+import { AuthenticatedSpace } from './components/AuthenticatedSpace';
+import { useI18n } from './i18n/I18nProvider';
+import type { TranslationKey } from './i18n/translations';
+import { PreferencesProvider } from './preferences/PreferencesProvider';
+import { useRoute } from './routing';
 
-interface AppProps {
+export interface AppProps {
   auth?: AuthClient;
+  profileApi?: ProfileApi;
 }
 
-type AuthState =
-  | { status: 'loading' }
-  | { status: 'anonymous' }
-  | { status: 'authenticated'; user: AuthenticatedUser }
-  | { status: 'error'; message: string };
+interface AnonymousScreenProps {
+  sessionExpired: boolean;
+  actionError: TranslationKey | null;
+  onLogin: () => void;
+}
 
-export function App({ auth = oidcAuthClient }: AppProps) {
-  const [state, setState] = useState<AuthState>({ status: 'loading' });
-  const [actionError, setActionError] = useState<string | null>(null);
+function AnonymousScreen({ sessionExpired, actionError, onLogin }: AnonymousScreenProps) {
+  const { t } = useI18n();
+  return (
+    <section className="login-panel">
+      <p className="lead">{t('app.tagline')}</p>
+      {sessionExpired && (
+        <p role="alert" className="alert">
+          {t('auth.sessionExpired')}
+        </p>
+      )}
+      {actionError !== null && (
+        <p role="alert" className="alert">
+          {t(actionError)}
+        </p>
+      )}
+      <button type="button" className="button" onClick={onLogin}>
+        {t('auth.login')}
+      </button>
+    </section>
+  );
+}
 
-  useEffect(() => {
-    let cancelled = false;
+function AppContent({ auth, profileApi }: Required<AppProps>) {
+  const { t } = useI18n();
+  const { route, navigate } = useRoute();
+  const { state, actionError, login, logout, checkSession } = useAuthSession(auth);
 
-    async function restoreSession() {
-      try {
-        const fromCallback = auth.isCallbackUrl();
-        const user = fromCallback ? await auth.completeLogin() : await auth.getCurrentUser();
-        if (fromCallback) {
-          window.history.replaceState({}, '', '/');
-        }
-        if (!cancelled) {
-          setState(user === null ? { status: 'anonymous' } : { status: 'authenticated', user });
-        }
-      } catch {
-        if (!cancelled) {
-          setState({
-            status: 'error',
-            message: 'La connexion a échoué. Veuillez réessayer.',
-          });
-        }
-      }
-    }
-
-    void restoreSession();
-    return () => {
-      cancelled = true;
-    };
-  }, [auth]);
-
-  async function runAuthAction(action: () => Promise<void>, errorMessage: string) {
-    setActionError(null);
-    try {
-      await action();
-    } catch {
-      setActionError(errorMessage);
-    }
+  function handleLogin() {
+    void login();
   }
 
-  return (
-    <main className="app">
-      <h1>Unify</h1>
-      <p>Gestion associative — espace sécurisé.</p>
+  const handleLogout = useCallback(() => {
+    void logout();
+  }, [logout]);
 
-      {state.status === 'loading' && <p>Chargement…</p>}
-
-      {state.status === 'anonymous' && (
-        <button
-          type="button"
-          onClick={() =>
-            void runAuthAction(() => auth.login(), 'Impossible de démarrer la connexion.')
-          }
-        >
-          Se connecter
+  let content: ReactNode;
+  if (state.status === 'loading') {
+    content = (
+      <p role="status" className="muted">
+        {t('auth.loading')}
+      </p>
+    );
+  } else if (state.status === 'anonymous') {
+    content = (
+      <AnonymousScreen
+        sessionExpired={state.sessionExpired}
+        actionError={actionError}
+        onLogin={handleLogin}
+      />
+    );
+  } else if (state.status === 'error') {
+    content = (
+      <section className="status-panel" role="alert">
+        <p>{t('auth.loginError')}</p>
+        <button type="button" className="button" onClick={handleLogin}>
+          {t('auth.login')}
         </button>
-      )}
+      </section>
+    );
+  } else {
+    content = (
+      <>
+        {actionError !== null && (
+          <p role="alert" className="alert">
+            {t(actionError)}
+          </p>
+        )}
+        <AuthenticatedSpace
+          user={state.user}
+          profileApi={profileApi}
+          route={route}
+          onSessionCheck={checkSession}
+        />
+      </>
+    );
+  }
 
-      {state.status === 'authenticated' && (
-        <section aria-label="Session">
-          <p>Connecté en tant que {state.user.email}</p>
-          <button
-            type="button"
-            onClick={() => void runAuthAction(() => auth.logout(), 'Impossible de se déconnecter.')}
-          >
-            Se déconnecter
-          </button>
-        </section>
-      )}
+  const authenticated = state.status === 'authenticated';
 
-      {state.status === 'error' && <p role="alert">{state.message}</p>}
+  return (
+    <>
+      <a className="skip-link" href="#contenu">
+        {t('a11y.skipToContent')}
+      </a>
+      <AppHeader
+        authenticated={authenticated}
+        route={route}
+        onNavigate={navigate}
+        onLogout={handleLogout}
+        userName={authenticated ? state.user.name : undefined}
+      />
+      <main id="contenu" className="app-main" tabIndex={-1}>
+        {content}
+      </main>
+    </>
+  );
+}
 
-      {actionError !== null && <p role="alert">{actionError}</p>}
-    </main>
+export function App({ auth = oidcAuthClient, profileApi = httpProfileApi }: AppProps) {
+  return (
+    <PreferencesProvider>
+      <AppContent auth={auth} profileApi={profileApi} />
+    </PreferencesProvider>
   );
 }

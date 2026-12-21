@@ -76,7 +76,7 @@ describe('client OIDC public', () => {
 });
 
 describe('OidcAuthClient', () => {
-  it('retourne l’utilisateur courant lorsqu’une session existe', async () => {
+  it('retourne l’utilisateur courant avec son jeton et son expiration', async () => {
     const manager = fakeManager(
       user({
         sub: 'sub-1',
@@ -89,6 +89,8 @@ describe('OidcAuthClient', () => {
     await expect(auth.getCurrentUser()).resolves.toEqual({
       email: 'utilisateur@example.test',
       name: 'Utilisateur Test',
+      accessToken: 'access-token',
+      expiresAt: 1893456000000,
     });
   });
 
@@ -99,7 +101,27 @@ describe('OidcAuthClient', () => {
     await expect(auth.getCurrentUser()).resolves.toEqual({
       email: 'invite@example.test',
       name: 'invite@example.test',
+      accessToken: 'access-token',
+      expiresAt: 1893456000000,
     });
+  });
+
+  it('laisse l’expiration absente à null si le jeton n’en porte pas', async () => {
+    const withoutExpiry = new User({
+      access_token: 'access-token',
+      token_type: 'Bearer',
+      profile: {
+        iss: config.issuer,
+        aud: ['unify-web'],
+        exp: 1893456000,
+        iat: 1893452400,
+        sub: 'sub-1',
+        email: 'sans-expiration@example.test',
+      },
+    });
+    const auth = new OidcAuthClient(fakeManager(withoutExpiry), () => '/');
+
+    await expect(auth.getCurrentUser()).resolves.toMatchObject({ expiresAt: null });
   });
 
   it('retourne null sans session', async () => {
@@ -117,6 +139,8 @@ describe('OidcAuthClient', () => {
     await expect(auth.getCurrentUser()).resolves.toEqual({
       email: 'renouvele@example.test',
       name: 'renouvele@example.test',
+      accessToken: 'access-token',
+      expiresAt: 1893456000000,
     });
     expect(manager.signinSilent).toHaveBeenCalledOnce();
   });
@@ -147,10 +171,22 @@ describe('OidcAuthClient', () => {
     await expect(auth.completeLogin()).resolves.toEqual({
       email: 'invite@example.test',
       name: 'invite@example.test',
+      accessToken: 'access-token',
+      expiresAt: 1893456000000,
     });
     expect(manager.signinRedirectCallback).toHaveBeenCalledOnce();
 
     await auth.logout();
     expect(manager.signoutRedirect).toHaveBeenCalledOnce();
+    expect(manager.removeUser).toHaveBeenCalledOnce();
+  });
+
+  it('efface la session locale même si la redirection de déconnexion échoue', async () => {
+    const manager = fakeManager();
+    manager.signoutRedirect = vi.fn().mockRejectedValue(new Error('Keycloak indisponible'));
+    const auth = new OidcAuthClient(manager, () => '/');
+
+    await expect(auth.logout()).rejects.toThrow('Keycloak indisponible');
+    expect(manager.removeUser).toHaveBeenCalledOnce();
   });
 });
