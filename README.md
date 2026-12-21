@@ -402,7 +402,16 @@ développement elle cible `http://localhost:8180/realms/unify` ; surchargez au b
 `VITE_OIDC_ISSUER`, `VITE_OIDC_CLIENT_ID` et `VITE_OIDC_SCOPE` (arguments de build Docker Compose
 `VITE_OIDC_ISSUER` / `VITE_OIDC_CLIENT_ID`). Le bouton « Se connecter » redirige vers Keycloak,
 le retour se fait sur `/auth/callback`, puis la session est conservée en `sessionStorage` et la
-déconnexion passe par l'endpoint de fin de session Keycloak.
+déconnexion passe par l'endpoint de fin de session Keycloak. L'expiration du jeton est gérée :
+renouvellement silencieux tenté, sinon retour à l'écran de connexion avec un message dédié.
+
+L'espace authentifié (`/` tableau de bord, `/profil` page profil) appelle l'API via
+`VITE_API_BASE_URL` (défaut `http://localhost:8080`, surchargeable au build Docker Compose) avec
+le jeton d'accès en `Authorization: Bearer`. Il propose un tableau de bord adapté aux Profils, le
+profil (identité, e-mail, Profils attribués), le choix français/arabe avec RTL complet (direction,
+police arabe, mise en page en propriétés logiques) et le thème clair/sombre (système par défaut,
+préférence conservée dans `localStorage`). Les formats régionaux restent français quelle que soit
+la langue : date JJ/MM/AAAA, heure 24 h, devise EUR, fuseau `Europe/Paris`.
 
 ### Mobile
 

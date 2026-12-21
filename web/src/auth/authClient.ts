@@ -9,6 +9,8 @@ import { CALLBACK_PATH, oidcConfig, type OidcConfig } from './oidcConfig';
 export interface AuthenticatedUser {
   email: string;
   name: string;
+  accessToken: string;
+  expiresAt: number | null;
 }
 
 export interface AuthClient {
@@ -55,7 +57,8 @@ function toAuthenticatedUser(user: User): AuthenticatedUser {
       ? profile.email
       : (profile.preferred_username ?? user.profile.sub);
   const name = typeof profile.name === 'string' && profile.name.length > 0 ? profile.name : email;
-  return { email, name };
+  const expiresAt = typeof user.expires_at === 'number' ? user.expires_at * 1000 : null;
+  return { email, name, accessToken: user.access_token, expiresAt };
 }
 
 export class OidcAuthClient implements AuthClient {
@@ -95,7 +98,11 @@ export class OidcAuthClient implements AuthClient {
   }
 
   async logout(): Promise<void> {
-    await this.manager.signoutRedirect();
+    try {
+      await this.manager.signoutRedirect();
+    } finally {
+      await this.manager.removeUser();
+    }
   }
 }
 

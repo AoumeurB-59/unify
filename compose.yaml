@@ -150,6 +150,7 @@ services:
         VITE_OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/unify
         VITE_OIDC_CLIENT_ID: unify-web
         VITE_OIDC_SCOPE: ${VITE_OIDC_SCOPE:-openid profile email}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
     ports:
       - "127.0.0.1:5173:80"
     healthcheck:
