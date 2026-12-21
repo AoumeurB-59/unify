@@ -220,7 +220,12 @@ class UserAccountInvitationIntegrationTest {
 
     AuditChainVerification verification = verifyAuditChainUseCase.verify();
     assertThat(verification.valid()).isTrue();
-    assertThat(verification.checkedEntries()).isEqualTo(2);
+    assertThat(verification.checkedEntries()).isEqualTo(3);
+    List<String> eventTypes =
+        jdbcTemplate.queryForList(
+            "select event_type from audit_logs order by sequence", String.class);
+    assertThat(eventTypes)
+        .containsExactly("ACCOUNT_CREATED", "INVITATION_SENT", "INVITATION_ACCEPTED");
   }
 
   @Test
@@ -299,7 +304,8 @@ class UserAccountInvitationIntegrationTest {
     List<String> eventTypes =
         jdbcTemplate.queryForList(
             "select event_type from audit_logs order by sequence", String.class);
-    assertThat(eventTypes).containsExactly("INVITATION_SENT", "INVITATION_RESENT");
+    assertThat(eventTypes)
+        .containsExactly("ACCOUNT_CREATED", "INVITATION_SENT", "INVITATION_RESENT");
     assertThat(verifyAuditChainUseCase.verify().valid()).isTrue();
   }
 

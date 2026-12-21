@@ -27,4 +27,36 @@ final class AccountAudit {
   static String profiles(UserAccount account) {
     return account.profiles().stream().map(Profile::name).collect(Collectors.joining(","));
   }
+
+  static AuditEvent createdEvent(String actor, UserAccount account) {
+    return new AuditEvent(
+        actor,
+        AuditEventType.ACCOUNT_CREATED,
+        account.personId(),
+        Map.of(PROFILES, profiles(account)));
+  }
+
+  static AuditEvent profilesChangedEvent(
+      String actor, UserAccount before, UserAccount after, Profile profile) {
+    return new AuditEvent(
+        actor,
+        AuditEventType.ACCOUNT_PROFILES_CHANGED,
+        after.personId(),
+        Map.of(
+            "profile", profile.name(),
+            "change", after.hasProfile(profile) ? "ASSIGNED" : "REMOVED",
+            "before", profiles(before),
+            "after", profiles(after)));
+  }
+
+  static AuditEvent statusChangedEvent(
+      String actor, AuditEventType eventType, UserAccount account) {
+    return new AuditEvent(
+        actor, eventType, account.personId(), Map.of(PROFILES, profiles(account)));
+  }
+
+  static AuditEvent sessionsRevokedEvent(String actor, UserAccount account) {
+    return new AuditEvent(
+        actor, AuditEventType.ACCOUNT_SESSIONS_REVOKED, account.personId(), Map.of());
+  }
 }

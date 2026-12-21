@@ -61,11 +61,35 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
   }
 
   @Override
+  public void disableUser(String subject) {
+    setEnabled(subject, false, "désactivation de l'utilisateur");
+    revokeSessions(subject);
+  }
+
+  @Override
+  public void enableUser(String subject) {
+    setEnabled(subject, true, "réactivation de l'utilisateur");
+  }
+
+  @Override
   public void requireMfa(String subject) {
     adminCall(
         "exigence du MFA",
         () -> {
           requireMfaOf(subject);
+          return null;
+        });
+  }
+
+  private void setEnabled(String subject, boolean enabled, String operation) {
+    adminCall(
+        operation,
+        () -> {
+          String authorization = authorizationHeader();
+          String userUrl = userEndpoint(subject);
+          Map<String, Object> user = fetchUser(userUrl, authorization, subject);
+          user.put("enabled", enabled);
+          updateUser(userUrl, authorization, user);
           return null;
         });
   }
@@ -76,6 +100,17 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
     if (hasOtpCredential(userUrl + "/credentials", authorization)) {
       return;
     }
+    Map<String, Object> user = fetchUser(userUrl, authorization, subject);
+    List<String> requiredActions = requiredActionsOf(user);
+    if (requiredActions.contains(CONFIGURE_TOTP)) {
+      return;
+    }
+    requiredActions.add(CONFIGURE_TOTP);
+    user.put("requiredActions", requiredActions);
+    updateUser(userUrl, authorization, user);
+  }
+
+  private Map<String, Object> fetchUser(String userUrl, String authorization, String subject) {
     Map<String, Object> user =
         restClient
             .get()
@@ -86,12 +121,10 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
     if (user == null) {
       throw new IdentityProviderException("Utilisateur Keycloak introuvable : " + subject);
     }
-    List<String> requiredActions = requiredActionsOf(user);
-    if (requiredActions.contains(CONFIGURE_TOTP)) {
-      return;
-    }
-    requiredActions.add(CONFIGURE_TOTP);
-    user.put("requiredActions", requiredActions);
+    return user;
+  }
+
+  private void updateUser(String userUrl, String authorization, Map<String, Object> user) {
     restClient
         .put()
         .uri(userUrl)

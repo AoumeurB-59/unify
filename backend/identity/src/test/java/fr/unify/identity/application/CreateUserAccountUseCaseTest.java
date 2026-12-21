@@ -3,6 +3,7 @@ package fr.unify.identity.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.IdentityPermissions;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
@@ -19,12 +20,15 @@ import org.junit.jupiter.api.Test;
 class CreateUserAccountUseCaseTest {
 
   private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000040");
+  private static final String ADMIN_SUBJECT = "subject-admin";
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
+  private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final List<Permission> requiredPermissions = new ArrayList<>();
   private final AuthorizationPort authorization = requiredPermissions::add;
   private final CreateUserAccountUseCase useCase =
-      new CreateUserAccountUseCase(accounts, authorization);
+      new CreateUserAccountUseCase(
+          accounts, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
 
   @Test
   void requiresAccountCreatePermissionBeforeSaving() {
@@ -39,17 +43,19 @@ class CreateUserAccountUseCaseTest {
         permission -> {
           throw new AccessDeniedException("refus");
         };
-    CreateUserAccountUseCase denied = new CreateUserAccountUseCase(accounts, denying);
+    CreateUserAccountUseCase denied =
+        new CreateUserAccountUseCase(accounts, denying, () -> Optional.of(ADMIN_SUBJECT), auditLog);
 
     assertThatThrownBy(
             () -> denied.create(PERSON_ID, "subject-refused", Set.of(Profile.ADMINISTRATEUR)))
         .isInstanceOf(AccessDeniedException.class);
     assertThat(accounts.saveCount()).isZero();
     assertThat(accounts.findBySubject("subject-refused")).isEmpty();
+    assertThat(auditLog.events()).isEmpty();
   }
 
   @Test
-  void createsAccountWithSelfServiceProfileAndSavesIt() {
+  void createsAccountWithSelfServiceProfileSavesAndAuditsIt() {
     UserAccount account =
         useCase.create(PERSON_ID, "  subject-new  ", Set.of(Profile.ADMINISTRATEUR));
 
@@ -58,10 +64,18 @@ class CreateUserAccountUseCaseTest {
     assertThat(account.profiles()).containsExactly(Profile.ADMINISTRATEUR, Profile.ELEVE_ADHERENT);
     assertThat(accounts.findBySubject("subject-new")).isPresent();
     assertThat(accounts.saveCount()).isEqualTo(1);
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.actor()).isEqualTo(ADMIN_SUBJECT);
+          assertThat(event.eventType()).isEqualTo(AuditEventType.ACCOUNT_CREATED);
+          assertThat(event.personId()).isEqualTo(PERSON_ID);
+          assertThat(event.details()).containsEntry("profiles", "ADMINISTRATEUR,ELEVE_ADHERENT");
+        });
   }
 
   @Test
-  void rejectsSecondAccountForSamePerson() {
+  void rejectsSecondAccountForSamePersonWithoutAudit() {
     accounts.add(UserAccount.create(PERSON_ID, "subject-existing", Set.of()));
 
     assertThatThrownBy(
@@ -69,5 +83,6 @@ class CreateUserAccountUseCaseTest {
         .isInstanceOf(UserAccountAlreadyExistsForPersonException.class);
     assertThat(accounts.saveCount()).isZero();
     assertThat(accounts.findBySubject("subject-other")).isEqualTo(Optional.empty());
+    assertThat(auditLog.events()).isEmpty();
   }
 }

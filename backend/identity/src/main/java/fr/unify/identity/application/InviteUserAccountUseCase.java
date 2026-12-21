@@ -70,6 +70,7 @@ public class InviteUserAccountUseCase {
     identityProvider.sendActivationEmail(subject);
     UserAccount saved = accounts.save(account);
     String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
+    auditLog.record(AccountAudit.createdEvent(actor, saved));
     auditLog.record(AccountAudit.invitationEvent(actor, AuditEventType.INVITATION_SENT, saved));
     return saved;
   }

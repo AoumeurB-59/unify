@@ -58,12 +58,18 @@ class InviteUserAccountUseCaseTest {
         .containsExactly(new IdentityProviderUser("marie.dupont@example.test", "Marie", "Dupont"));
     assertThat(identityProvider.activationSubjects()).containsExactly("subject-created");
     assertThat(auditLog.events())
-        .singleElement()
-        .satisfies(event -> {
-          assertThat(event.actor()).isEqualTo(ADMIN_SUBJECT);
-          assertThat(event.eventType()).isEqualTo(AuditEventType.INVITATION_SENT);
-          assertThat(event.personId()).isEqualTo(PERSON_ID);
-          assertThat(event.details()).containsEntry("profiles", "INTERVENANT,ELEVE_ADHERENT");
+        .hasSize(2)
+        .satisfies(events -> {
+          assertThat(events.get(0).eventType()).isEqualTo(AuditEventType.ACCOUNT_CREATED);
+          assertThat(events.get(0).actor()).isEqualTo(ADMIN_SUBJECT);
+          assertThat(events.get(0).personId()).isEqualTo(PERSON_ID);
+          assertThat(events.get(0).details())
+              .containsEntry("profiles", "INTERVENANT,ELEVE_ADHERENT");
+          assertThat(events.get(1).eventType()).isEqualTo(AuditEventType.INVITATION_SENT);
+          assertThat(events.get(1).actor()).isEqualTo(ADMIN_SUBJECT);
+          assertThat(events.get(1).personId()).isEqualTo(PERSON_ID);
+          assertThat(events.get(1).details())
+              .containsEntry("profiles", "INTERVENANT,ELEVE_ADHERENT");
         });
   }
 

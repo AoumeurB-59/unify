@@ -1,12 +1,14 @@
 package fr.unify.identity.infrastructure;
 
 import fr.unify.identity.application.AcceptPendingInvitationUseCase;
+import fr.unify.identity.application.AssignProfileUseCase;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.AuditLogRepository;
 import fr.unify.identity.application.BootstrapFirstAdministratorUseCase;
 import fr.unify.identity.application.CorrelationIdPort;
 import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
+import fr.unify.identity.application.DeactivateAccountUseCase;
 import fr.unify.identity.application.GetMyProfileUseCase;
 import fr.unify.identity.application.GetPermissionMatrixUseCase;
 import fr.unify.identity.application.GetUserAccountUseCase;
@@ -21,8 +23,11 @@ import fr.unify.identity.application.PermissionMatrixRepository;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
+import fr.unify.identity.application.ReactivateAccountUseCase;
 import fr.unify.identity.application.RecordAuditEntryUseCase;
+import fr.unify.identity.application.RemoveProfileUseCase;
 import fr.unify.identity.application.ResendInvitationUseCase;
+import fr.unify.identity.application.RevokeAccountSessionsUseCase;
 import fr.unify.identity.application.UpdatePermissionMatrixUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.application.VerifyAuditChainUseCase;
@@ -106,8 +111,64 @@ public class IdentityConfiguration {
 
   @Bean
   CreateUserAccountUseCase createUserAccountUseCase(
-      UserAccountRepository accounts, AuthorizationPort authorization) {
-    return new CreateUserAccountUseCase(accounts, authorization);
+      UserAccountRepository accounts,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new CreateUserAccountUseCase(accounts, authorization, currentSubject, auditLog);
+  }
+
+  @Bean
+  AssignProfileUseCase assignProfileUseCase(
+      UserAccountRepository accounts,
+      IdentityProviderPort identityProvider,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new AssignProfileUseCase(
+        accounts, identityProvider, authorization, currentSubject, auditLog);
+  }
+
+  @Bean
+  RemoveProfileUseCase removeProfileUseCase(
+      UserAccountRepository accounts,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new RemoveProfileUseCase(accounts, authorization, currentSubject, auditLog);
+  }
+
+  @Bean
+  DeactivateAccountUseCase deactivateAccountUseCase(
+      UserAccountRepository accounts,
+      IdentityProviderPort identityProvider,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new DeactivateAccountUseCase(
+        accounts, identityProvider, authorization, currentSubject, auditLog);
+  }
+
+  @Bean
+  ReactivateAccountUseCase reactivateAccountUseCase(
+      UserAccountRepository accounts,
+      IdentityProviderPort identityProvider,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new ReactivateAccountUseCase(
+        accounts, identityProvider, authorization, currentSubject, auditLog);
+  }
+
+  @Bean
+  RevokeAccountSessionsUseCase revokeAccountSessionsUseCase(
+      UserAccountRepository accounts,
+      IdentityProviderPort identityProvider,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new RevokeAccountSessionsUseCase(
+        accounts, identityProvider, authorization, currentSubject, auditLog);
   }
 
   @Bean

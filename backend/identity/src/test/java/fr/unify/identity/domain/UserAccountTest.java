@@ -132,6 +132,84 @@ class UserAccountTest {
   }
 
   @Test
+  void assignsAdditionalProfileWithoutChangingIdentityOrStatus() {
+    UserAccount account =
+        UserAccount.create(PERSON_ID, "subject-123", Set.of(Profile.INTERVENANT))
+            .acceptInvitation();
+
+    UserAccount updated = account.assignProfile(Profile.PARENT_RESPONSABLE_LEGAL);
+
+    assertThat(account.profiles()).containsExactly(Profile.INTERVENANT, Profile.ELEVE_ADHERENT);
+    assertThat(updated.profiles())
+        .containsExactly(
+            Profile.INTERVENANT, Profile.ELEVE_ADHERENT, Profile.PARENT_RESPONSABLE_LEGAL);
+    assertThat(updated.id()).isEqualTo(account.id());
+    assertThat(updated.personId()).isEqualTo(PERSON_ID);
+    assertThat(updated.subject()).isEqualTo("subject-123");
+    assertThat(updated.status()).isEqualTo(AccountStatus.ACTIVE);
+    assertThat(updated.invitationStatus()).isEqualTo(InvitationStatus.ACCEPTED);
+    assertThat(updated.createdAt()).isEqualTo(account.createdAt());
+  }
+
+  @Test
+  void assigningAnAlreadyHeldProfileIsIdempotent() {
+    UserAccount account = UserAccount.create(PERSON_ID, "subject-123", Set.of(Profile.INTERVENANT));
+
+    assertThat(account.assignProfile(Profile.INTERVENANT)).isSameAs(account);
+    assertThat(account.assignProfile(Profile.ELEVE_ADHERENT)).isSameAs(account);
+  }
+
+  @Test
+  void removesProfileButNeverTheSelfServiceProfile() {
+    UserAccount account =
+        UserAccount.create(
+            PERSON_ID, "subject-123", Set.of(Profile.INTERVENANT, Profile.ADMINISTRATEUR));
+
+    UserAccount updated = account.removeProfile(Profile.ADMINISTRATEUR);
+
+    assertThat(updated.profiles()).containsExactly(Profile.INTERVENANT, Profile.ELEVE_ADHERENT);
+    assertThat(updated.id()).isEqualTo(account.id());
+    assertThat(updated.status()).isEqualTo(AccountStatus.ACTIVE);
+    assertThatThrownBy(() -> account.removeProfile(Profile.ELEVE_ADHERENT))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Élève / Adhérent");
+  }
+
+  @Test
+  void removingAnUnheldOptionalProfileIsIdempotent() {
+    UserAccount account = UserAccount.create(PERSON_ID, "subject-123", Set.of());
+
+    assertThat(account.removeProfile(Profile.INTERVENANT)).isSameAs(account);
+  }
+
+  @Test
+  void disablesAndReactivatesAccountKeepingIdentityProfilesAndInvitation() {
+    UserAccount account =
+        UserAccount.create(PERSON_ID, "subject-123", Set.of(Profile.INTERVENANT))
+            .acceptInvitation();
+
+    UserAccount disabled = account.disable();
+
+    assertThat(disabled.status()).isEqualTo(AccountStatus.DISABLED);
+    assertThat(disabled.isActive()).isFalse();
+    assertThat(disabled.id()).isEqualTo(account.id());
+    assertThat(disabled.personId()).isEqualTo(PERSON_ID);
+    assertThat(disabled.subject()).isEqualTo("subject-123");
+    assertThat(disabled.invitationStatus()).isEqualTo(InvitationStatus.ACCEPTED);
+    assertThat(disabled.createdAt()).isEqualTo(account.createdAt());
+    assertThat(disabled.profiles()).containsExactly(Profile.INTERVENANT, Profile.ELEVE_ADHERENT);
+    assertThat(disabled.disable()).isSameAs(disabled);
+
+    UserAccount reactivated = disabled.reactivate();
+
+    assertThat(reactivated.status()).isEqualTo(AccountStatus.ACTIVE);
+    assertThat(reactivated.isActive()).isTrue();
+    assertThat(reactivated.id()).isEqualTo(account.id());
+    assertThat(reactivated.profiles()).containsExactly(Profile.INTERVENANT, Profile.ELEVE_ADHERENT);
+    assertThat(reactivated.reactivate()).isSameAs(reactivated);
+  }
+
+  @Test
   void computesEffectivePermissionsAsUnionOfProfiles() {
     UserAccount account =
         UserAccount.create(

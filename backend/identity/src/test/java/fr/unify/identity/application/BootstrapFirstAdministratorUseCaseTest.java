@@ -213,6 +213,16 @@ class BootstrapFirstAdministratorUseCaseTest {
     }
 
     @Override
+    public void disableUser(String subject) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void enableUser(String subject) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void requireMfa(String subject) {
       mfaSubjects.add(subject);
     }

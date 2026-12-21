@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
@@ -26,6 +27,7 @@ final class InvitationKeycloakStub implements AutoCloseable {
   private final List<String> createdUserBodies = new ArrayList<>();
   private final List<String> activationBodies = new ArrayList<>();
   private final List<String> activationSubjects = new ArrayList<>();
+  private final List<String> logoutSubjects = new CopyOnWriteArrayList<>();
   private final AtomicInteger createUserCount = new AtomicInteger();
   private final AtomicInteger activationRequestCount = new AtomicInteger();
   private final AtomicInteger subjectSequence = new AtomicInteger();
@@ -57,6 +59,7 @@ final class InvitationKeycloakStub implements AutoCloseable {
       activationBodies.clear();
     }
     activationSubjects.clear();
+    logoutSubjects.clear();
     createUserCount.set(0);
     activationRequestCount.set(0);
     subjectSequence.set(0);
@@ -96,6 +99,15 @@ final class InvitationKeycloakStub implements AutoCloseable {
     return List.copyOf(activationSubjects);
   }
 
+  List<String> logoutSubjects() {
+    return List.copyOf(logoutSubjects);
+  }
+
+  boolean isEnabled(String subject) {
+    UserState state = usersBySubject.get(subject);
+    return state != null && state.enabled;
+  }
+
   String subjectFor(String email) {
     return subjectByEmail.get(email);
   }
@@ -132,6 +144,7 @@ final class InvitationKeycloakStub implements AutoCloseable {
     } else if (method.equals("PUT") && path.startsWith("/admin/realms/unify/users/")) {
       handleUpdateUser(exchange, subjectOf(path), body);
     } else if (method.equals("POST") && path.endsWith("/logout")) {
+      logoutSubjects.add(subjectOfParent(path));
       respond(exchange, 204, "");
     } else {
       respond(exchange, 404, "");
@@ -179,7 +192,9 @@ final class InvitationKeycloakStub implements AutoCloseable {
             + subject
             + "\",\"email\":\""
             + state.email
-            + "\",\"enabled\":true,\"requiredActions\":"
+            + "\",\"enabled\":"
+            + state.enabled
+            + ",\"requiredActions\":"
             + actions
             + "}");
   }
@@ -188,10 +203,15 @@ final class InvitationKeycloakStub implements AutoCloseable {
       throws IOException {
     UserState state = usersBySubject.get(subject);
     JsonNode payload = json.readTree(body);
-    if (state != null && payload.has("requiredActions")) {
-      List<String> actions = new ArrayList<>();
-      payload.path("requiredActions").forEach(node -> actions.add(node.asString()));
-      state.requiredActions = actions;
+    if (state != null) {
+      if (payload.has("requiredActions")) {
+        List<String> actions = new ArrayList<>();
+        payload.path("requiredActions").forEach(node -> actions.add(node.asString()));
+        state.requiredActions = actions;
+      }
+      if (payload.has("enabled")) {
+        state.enabled = payload.path("enabled").asBoolean();
+      }
     }
     respond(exchange, 204, "");
   }
@@ -252,6 +272,7 @@ final class InvitationKeycloakStub implements AutoCloseable {
     private final String id;
     private final String email;
     private volatile List<String> requiredActions;
+    private volatile boolean enabled = true;
 
     private UserState(String id, String email, List<String> requiredActions) {
       this.id = id;

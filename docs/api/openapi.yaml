@@ -29,7 +29,7 @@ tags:
   - name: Personnes
     description: Création, consultation et recherche des Personnes.
   - name: Comptes utilisateur
-    description: Invitation, consultation et renvoi d'invitation des Comptes utilisateur.
+    description: Invitation, consultation, gestion des Profils et cycle de vie des Comptes utilisateur.
   - name: Journal d'audit
     description: Consultation du journal d'audit append-only.
   - name: Matrice des permissions
@@ -500,6 +500,297 @@ paths:
                 code: INVITATION_ALREADY_ACCEPTED
                 message: L'invitation a déjà été acceptée.
                 details: []
+        '503':
+          description: API Admin Keycloak indisponible (`IDENTITY_PROVIDER_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/persons/{personId}/account/profiles:
+    post:
+      tags:
+        - Comptes utilisateur
+      operationId: assignProfile
+      summary: Attribuer un Profil supplémentaire à un Compte utilisateur
+      description: |
+        Attribue un Profil supplémentaire au Compte utilisateur ; le Profil self-service
+        Élève / Adhérent est toujours détenu et ne peut pas être attribué à nouveau
+        (`409 PROFILE_ALREADY_ASSIGNED`). Si l'attribution rend le compte porteur d'un Profil à
+        privilèges (Administrateur, Personnel administratif), le MFA TOTP obligatoire est exigé
+        dans Keycloak. Les droits effectifs du compte suivent immédiatement et le changement est
+        tracé dans le journal d'audit (`ACCOUNT_PROFILES_CHANGED`). Exige la permission
+        `identity/account/UPDATE`.
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignProfileRequest'
+            example:
+              profile: INTERVENANT
+      responses:
+        '200':
+          description: Profil attribué ; Compte utilisateur mis à jour
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccountResponse'
+        '400':
+          description: |
+            Profil absent (`VALIDATION_ERROR`, `details[].code=REQUIRED`) ou requête mal formée
+            (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: profile
+                    code: REQUIRED
+        '403':
+          description: |
+            Permission `identity/account/UPDATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Profil déjà attribué au compte (`PROFILE_ALREADY_ASSIGNED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          description: |
+            API Admin Keycloak indisponible lors de l'exigence du MFA TOTP
+            (`IDENTITY_PROVIDER_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/persons/{personId}/account/profiles/{profile}:
+    delete:
+      tags:
+        - Comptes utilisateur
+      operationId: removeProfile
+      summary: Retirer un Profil à un Compte utilisateur
+      description: |
+        Retire un Profil au Compte utilisateur. Le Profil self-service Élève / Adhérent ne peut
+        jamais être retiré (`409 SELF_SERVICE_PROFILE_REQUIRED`). Les droits effectifs du compte
+        suivent immédiatement et le changement est tracé dans le journal d'audit
+        (`ACCOUNT_PROFILES_CHANGED`). Exige la permission `identity/account/UPDATE`.
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne.
+          schema:
+            type: string
+            format: uuid
+        - name: profile
+          in: path
+          required: true
+          description: Profil à retirer.
+          schema:
+            $ref: '#/components/schemas/Profile'
+      responses:
+        '200':
+          description: Profil retiré ; Compte utilisateur mis à jour
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccountResponse'
+        '400':
+          description: Profil inconnu (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/account/UPDATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: |
+            Profil self-service non retirable (`SELF_SERVICE_PROFILE_REQUIRED`) ou Profil non
+            attribué au compte (`PROFILE_NOT_ASSIGNED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: SELF_SERVICE_PROFILE_REQUIRED
+                message: Le Profil « Élève / Adhérent » ne peut pas être retiré.
+                details: []
+  /api/v1/persons/{personId}/account/deactivate:
+    post:
+      tags:
+        - Comptes utilisateur
+      operationId: deactivateUserAccount
+      summary: Désactiver un Compte utilisateur
+      description: |
+        Désactive l'utilisateur dans Keycloak (connexion refusée et sessions actives révoquées)
+        puis le Compte utilisateur dans l'application : un jeton encore valide est refusé
+        (`403 ACCESS_DENIED`). La désactivation est tracée dans le journal d'audit
+        (`ACCOUNT_DISABLED`). Exige la permission `identity/account/UPDATE`.
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Compte utilisateur désactivé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccountResponse'
+        '403':
+          description: |
+            Permission `identity/account/UPDATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Le Compte utilisateur est déjà désactivé (`ACCOUNT_ALREADY_DISABLED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          description: |
+            API Admin Keycloak indisponible ; le Compte utilisateur reste actif
+            (`IDENTITY_PROVIDER_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/persons/{personId}/account/reactivate:
+    post:
+      tags:
+        - Comptes utilisateur
+      operationId: reactivateUserAccount
+      summary: Réactiver un Compte utilisateur désactivé
+      description: |
+        Réactive l'utilisateur dans Keycloak puis le Compte utilisateur dans l'application ;
+        l'accès est rétabli. La réactivation est tracée dans le journal d'audit
+        (`ACCOUNT_REACTIVATED`). Exige la permission `identity/account/UPDATE`.
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Compte utilisateur réactivé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccountResponse'
+        '403':
+          description: |
+            Permission `identity/account/UPDATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Le Compte utilisateur est déjà actif (`ACCOUNT_ALREADY_ACTIVE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          description: |
+            API Admin Keycloak indisponible ; le Compte utilisateur reste désactivé
+            (`IDENTITY_PROVIDER_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/persons/{personId}/account/sessions/revoke:
+    post:
+      tags:
+        - Comptes utilisateur
+      operationId: revokeUserAccountSessions
+      summary: Révoquer les sessions actives d'un Compte utilisateur
+      description: |
+        Révoque immédiatement toutes les sessions actives du Compte utilisateur via l'API Admin
+        Keycloak (déconnexion à distance) et trace l'action dans le journal d'audit
+        (`ACCOUNT_SESSIONS_REVOKED`). Exige la permission `identity/account/UPDATE`.
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Sessions révoquées
+        '403':
+          description: |
+            Permission `identity/account/UPDATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '503':
           description: API Admin Keycloak indisponible (`IDENTITY_PROVIDER_UNAVAILABLE`).
           content:
@@ -1058,6 +1349,14 @@ components:
             self-service Élève / Adhérent est ajouté automatiquement.
           items:
             $ref: '#/components/schemas/Profile'
+    AssignProfileRequest:
+      type: object
+      description: Profil supplémentaire à attribuer au Compte utilisateur.
+      required:
+        - profile
+      properties:
+        profile:
+          $ref: '#/components/schemas/Profile'
     UserAccountResponse:
       type: object
       description: Compte utilisateur d'une Personne : état, invitation et Profils cumulés.
@@ -1326,6 +1625,11 @@ components:
         - INVITATION_SENT
         - INVITATION_RESENT
         - INVITATION_ACCEPTED
+        - ACCOUNT_CREATED
+        - ACCOUNT_PROFILES_CHANGED
+        - ACCOUNT_DISABLED
+        - ACCOUNT_REACTIVATED
+        - ACCOUNT_SESSIONS_REVOKED
     AuditEntryResponse:
       type: object
       description: Écriture du journal d'audit append-only.
@@ -1432,6 +1736,11 @@ components:
             - ACCOUNT_CONFLICT
             - INVITATION_ALREADY_ACCEPTED
             - IDENTITY_PROVIDER_UNAVAILABLE
+            - PROFILE_ALREADY_ASSIGNED
+            - PROFILE_NOT_ASSIGNED
+            - SELF_SERVICE_PROFILE_REQUIRED
+            - ACCOUNT_ALREADY_DISABLED
+            - ACCOUNT_ALREADY_ACTIVE
         message:
           type: string
           description: Message descriptif non localisé (journalisation, débogage).
