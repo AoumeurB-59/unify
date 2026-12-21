@@ -52,10 +52,16 @@ public class PersonController {
     @ApiResponse(
         responseCode = "201",
         description = "Personne créée",
-        headers = @Header(name = "Location", description = "URI de la Personne créée")),
+        headers =
+            @Header(
+                name = "Location",
+                description = "URI de la Personne créée.",
+                schema = @Schema(type = "string")),
+        content = @Content(schema = @Schema(implementation = PersonResponse.class))),
     @ApiResponse(
         responseCode = "400",
-        description = "Champs invalides",
+        description =
+            "Champs invalides (`VALIDATION_ERROR`) ou requête mal formée (`INVALID_REQUEST`)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
@@ -76,7 +82,10 @@ public class PersonController {
           "Retourne une page de Personnes triées par nom, prénom puis identifiant. Le paramètre"
               + " `search` filtre, sans distinction de casse, sur le nom, le prénom ou l'e-mail.")
   @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Page de Personnes"),
+    @ApiResponse(
+        responseCode = "200",
+        description = "Page de Personnes",
+        content = @Content(schema = @Schema(implementation = PersonPageResponse.class))),
     @ApiResponse(
         responseCode = "400",
         description = "Paramètres de pagination invalides",
@@ -84,11 +93,19 @@ public class PersonController {
   })
   @GetMapping
   public PersonPageResponse list(
-      @Parameter(description = "Numéro de page, à partir de 0") @RequestParam(defaultValue = "0")
+      @Parameter(
+              description = "Numéro de page, à partir de 0",
+              schema = @Schema(type = "integer", minimum = "0"))
+          @RequestParam(defaultValue = "0")
           int page,
-      @Parameter(description = "Taille de page, de 1 à 100") @RequestParam(defaultValue = "20")
+      @Parameter(
+              description = "Taille de page, de 1 à 100",
+              schema = @Schema(type = "integer", minimum = "1", maximum = "100"))
+          @RequestParam(defaultValue = "20")
           int size,
-      @Parameter(description = "Filtre sur le nom, le prénom ou l'e-mail (insensible à la casse)")
+      @Parameter(
+              description = "Filtre sur le nom, le prénom ou l'e-mail (insensible à la casse)",
+              schema = @Schema(type = "string"))
           @RequestParam(required = false)
           String search) {
     return PersonPageResponse.from(listPersons.list(page, size, search));
@@ -96,14 +113,22 @@ public class PersonController {
 
   @Operation(operationId = "getPerson", summary = "Consulter la fiche détaillée d'une Personne")
   @ApiResponses({
-    @ApiResponse(responseCode = "200", description = "Fiche de la Personne"),
+    @ApiResponse(
+        responseCode = "200",
+        description = "Fiche de la Personne",
+        content = @Content(schema = @Schema(implementation = PersonResponse.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "Identifiant mal formé (`INVALID_REQUEST`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "404",
         description = "Personne introuvable",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
   })
   @GetMapping("/{id}")
-  public PersonResponse get(@PathVariable UUID id) {
+  public PersonResponse get(
+      @Parameter(description = "Identifiant UUID de la Personne.") @PathVariable UUID id) {
     return PersonResponse.from(getPerson.get(id));
   }
 }

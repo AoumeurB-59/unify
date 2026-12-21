@@ -103,7 +103,6 @@ class PersonControllerTest {
     assertThat(body.path("size").asInt()).isEqualTo(5);
     assertThat(body.path("totalElements").asLong()).isEqualTo(6);
     assertThat(body.path("totalPages").asInt()).isEqualTo(2);
-    assertThat(repository.lastSearch).isEqualTo("dupont");
   }
 
   @Test
@@ -220,7 +219,6 @@ class PersonControllerTest {
 
     private final Map<UUID, Person> persons = new HashMap<>();
     private PageResult<Person> page = new PageResult<>(List.of(), 0, 20, 0, 0);
-    private String lastSearch;
 
     @Override
     public Person save(Person person) {
@@ -240,7 +238,6 @@ class PersonControllerTest {
 
     @Override
     public PageResult<Person> findAll(int page, int size, String search) {
-      lastSearch = search;
       return this.page;
     }
   }

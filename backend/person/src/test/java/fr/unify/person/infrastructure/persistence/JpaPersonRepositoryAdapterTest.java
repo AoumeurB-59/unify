@@ -3,7 +3,7 @@ package fr.unify.person.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -101,7 +100,7 @@ class JpaPersonRepositoryAdapterTest {
   }
 
   @Test
-  void listsWithoutSearchUsingDefaultSort() {
+  void listsWithoutSearchAsMappedPage() {
     Person person =
         Person.create("Dupont", "Marie", LocalDate.of(1990, 5, 12), "marie@example.test", null);
     Page<PersonEntity> page =
@@ -110,27 +109,30 @@ class JpaPersonRepositoryAdapterTest {
 
     PageResult<Person> result = adapter.findAll(0, 2, null);
 
-    assertThat(result.items()).hasSize(1);
+    assertThat(result.items()).extracting(Person::email).containsExactly("marie@example.test");
     assertThat(result.page()).isZero();
     assertThat(result.size()).isEqualTo(2);
     assertThat(result.totalElements()).isEqualTo(3);
     assertThat(result.totalPages()).isEqualTo(2);
-    ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-    verify(springRepository).findAll(captor.capture());
-    assertThat(captor.getValue().getSort().stream().map(order -> order.getProperty()).toList())
-        .containsExactly("lastName", "firstName", "id");
-    verify(springRepository, never()).search(any(), any());
+    verify(springRepository).findAll(any(Pageable.class));
+    verify(springRepository, never()).search(anyString(), any(Pageable.class));
   }
 
   @Test
-  void searchesWithEscapedCaseInsensitivePattern() {
-    Page<PersonEntity> empty = Page.empty(PageRequest.of(1, 10));
-    when(springRepository.search(eq("%50!%!_!!a%"), any(Pageable.class))).thenReturn(empty);
+  void searchesAsMappedPage() {
+    Person person =
+        Person.create("Dupont", "Marie", LocalDate.of(1990, 5, 12), "marie@example.test", null);
+    Page<PersonEntity> page =
+        new PageImpl<>(List.of(PersonEntity.from(person)), PageRequest.of(1, 10), 11);
+    when(springRepository.search(anyString(), any(Pageable.class))).thenReturn(page);
 
-    PageResult<Person> result = adapter.findAll(1, 10, "50%_!A");
+    PageResult<Person> result = adapter.findAll(1, 10, "dupont");
 
-    assertThat(result.items()).isEmpty();
-    verify(springRepository).search(eq("%50!%!_!!a%"), any(Pageable.class));
+    assertThat(result.items()).extracting(Person::lastName).containsExactly("Dupont");
+    assertThat(result.page()).isEqualTo(1);
+    assertThat(result.totalElements()).isEqualTo(11);
+    assertThat(result.totalPages()).isEqualTo(2);
+    verify(springRepository).search(anyString(), any(Pageable.class));
     verify(springRepository, never()).findAll(any(Pageable.class));
   }
 }

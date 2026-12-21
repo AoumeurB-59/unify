@@ -235,7 +235,7 @@ class PersonIntegrationTest {
 
   @Test
   void returnsStableValidationCodesForInvalidPagination() {
-    EntityExchangeResult<String> response = getPersons("/api/v1/persons?page=-1&size=0");
+    EntityExchangeResult<String> response = get("/api/v1/persons?page=-1&size=0");
 
     assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
     JsonNode error = body(response);
@@ -250,18 +250,18 @@ class PersonIntegrationTest {
     assertThat(malformedBody.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(body(malformedBody).path("code").asString()).isEqualTo("INVALID_REQUEST");
 
-    EntityExchangeResult<String> invalidUuid = getPersons("/api/v1/persons/pas-un-uuid");
+    EntityExchangeResult<String> invalidUuid = get("/api/v1/persons/pas-un-uuid");
     assertThat(invalidUuid.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(body(invalidUuid).path("code").asString()).isEqualTo("INVALID_REQUEST");
 
-    EntityExchangeResult<String> invalidPageType = getPersons("/api/v1/persons?page=abc");
+    EntityExchangeResult<String> invalidPageType = get("/api/v1/persons?page=abc");
     assertThat(invalidPageType.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(body(invalidPageType).path("code").asString()).isEqualTo("INVALID_REQUEST");
   }
 
   @Test
   void returnsNotFoundForUnknownPerson() {
-    EntityExchangeResult<String> response = getPersons("/api/v1/persons/" + UUID.randomUUID());
+    EntityExchangeResult<String> response = get("/api/v1/persons/" + UUID.randomUUID());
 
     assertThat(response.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(body(response).path("code").asString()).isEqualTo("PERSON_NOT_FOUND");
@@ -273,16 +273,45 @@ class PersonIntegrationTest {
     createPerson("Bernard", "Bruno", "bruno.bernard@example.test");
     createPerson("Dupont", "Chloé", "chloe.dupont@example.test");
 
-    JsonNode firstPage = body(getPersons("/api/v1/persons?page=0&size=2"));
+    JsonNode firstPage = body(get("/api/v1/persons?page=0&size=2"));
     assertThat(personNames(firstPage)).containsExactly("Bernard Bruno", "Dupont Chloé");
     assertThat(firstPage.path("page").asInt()).isEqualTo(0);
     assertThat(firstPage.path("size").asInt()).isEqualTo(2);
     assertThat(firstPage.path("totalElements").asLong()).isEqualTo(3);
     assertThat(firstPage.path("totalPages").asInt()).isEqualTo(2);
 
-    JsonNode secondPage = body(getPersons("/api/v1/persons?page=1&size=2"));
+    JsonNode secondPage = body(get("/api/v1/persons?page=1&size=2"));
     assertThat(personNames(secondPage)).containsExactly("Martin Alice");
     assertThat(secondPage.path("page").asInt()).isEqualTo(1);
+  }
+
+  @Test
+  void exposesPersonOperationsInRuntimeOpenApiDocument() {
+    EntityExchangeResult<String> response =
+        client
+            .get()
+            .uri("/v3/api-docs")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode document = body(response);
+    JsonNode persons = document.path("paths").path("/api/v1/persons");
+    assertThat(persons.path("post").path("operationId").asString()).isEqualTo("createPerson");
+    assertThat(persons.path("get").path("operationId").asString()).isEqualTo("listPersons");
+    assertThat(
+            document
+                .path("paths")
+                .path("/api/v1/persons/{id}")
+                .path("get")
+                .path("operationId")
+                .asString())
+        .isEqualTo("getPerson");
+    assertThat(document.path("components").path("schemas").has("PersonResponse")).isTrue();
+    assertThat(document.path("components").path("schemas").has("PersonPageResponse")).isTrue();
+    assertThat(document.path("components").path("schemas").has("ApiError")).isTrue();
   }
 
   @Test
@@ -291,16 +320,16 @@ class PersonIntegrationTest {
     createPerson("Bernard", "Paul", "paul.bernard@example.test");
     createPerson("Martin", "Sophie", "sophie.martin@example.test");
 
-    assertThat(personNames(body(getPersons("/api/v1/persons?search=DUPONT"))))
+    assertThat(personNames(body(get("/api/v1/persons?search=DUPONT"))))
         .containsExactly("Dupont Marie");
-    assertThat(personNames(body(getPersons("/api/v1/persons?search=sophie"))))
+    assertThat(personNames(body(get("/api/v1/persons?search=sophie"))))
         .containsExactly("Martin Sophie");
-    assertThat(personNames(body(getPersons("/api/v1/persons?search=paul.bernard@"))))
+    assertThat(personNames(body(get("/api/v1/persons?search=paul.bernard@"))))
         .containsExactly("Bernard Paul");
-    assertThat(personNames(body(getPersons("/api/v1/persons?search=mar"))))
+    assertThat(personNames(body(get("/api/v1/persons?search=mar"))))
         .containsExactly("Dupont Marie", "Martin Sophie");
 
-    JsonNode noMatch = body(getPersons("/api/v1/persons?search=zzz"));
+    JsonNode noMatch = body(get("/api/v1/persons?search=zzz"));
     assertThat(noMatch.path("items").isEmpty()).isTrue();
     assertThat(noMatch.path("totalElements").asLong()).isZero();
   }
@@ -327,7 +356,7 @@ class PersonIntegrationTest {
         .returnResult();
   }
 
-  private EntityExchangeResult<String> getPersons(String uri) {
+  private EntityExchangeResult<String> get(String uri) {
     return client
         .get()
         .uri(uri)
