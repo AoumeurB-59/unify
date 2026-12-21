@@ -409,9 +409,10 @@ L'espace authentifié (`/` tableau de bord, `/profil` page profil) appelle l'API
 `VITE_API_BASE_URL` (défaut `http://localhost:8080`, surchargeable au build Docker Compose) avec
 le jeton d'accès en `Authorization: Bearer`. Il propose un tableau de bord adapté aux Profils, le
 profil (identité, e-mail, Profils attribués), le choix français/arabe avec RTL complet (direction,
-police arabe, mise en page en propriétés logiques) et le thème clair/sombre (système par défaut,
-préférence conservée dans `localStorage`). Les formats régionaux restent français quelle que soit
-la langue : date JJ/MM/AAAA, heure 24 h, devise EUR, fuseau `Europe/Paris`.
+police Noto Sans Arabic auto-hébergée, mise en page en propriétés logiques, langue transmise à
+Keycloak via `ui_locales`) et le thème clair/sombre (système par défaut, préférence conservée
+dans `localStorage`, retour possible au suivi du système). Les formats régionaux restent français
+quelle que soit la langue : date JJ/MM/AAAA, heure 24 h, devise EUR, fuseau `Europe/Paris`.
 
 ### Mobile
 

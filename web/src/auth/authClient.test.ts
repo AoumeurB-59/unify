@@ -130,6 +130,44 @@ describe('OidcAuthClient', () => {
     await expect(auth.getCurrentUser()).resolves.toBeNull();
   });
 
+  it('restaure une session valide sans tenter de renouvellement', async () => {
+    const manager = fakeManager(user({ sub: 'sub-1', email: 'valide@example.test' }));
+    const auth = new OidcAuthClient(manager, () => '/');
+
+    await expect(auth.restoreSession()).resolves.toEqual({
+      user: {
+        email: 'valide@example.test',
+        name: 'valide@example.test',
+        accessToken: 'access-token',
+        expiresAt: 1893456000000,
+      },
+      expired: false,
+    });
+    expect(manager.signinSilent).not.toHaveBeenCalled();
+  });
+
+  it('signale une session expirée non renouvelable', async () => {
+    const manager = fakeManager(user({ sub: 'sub-1', email: 'ancien@example.test' }, 1));
+    const auth = new OidcAuthClient(manager, () => '/');
+
+    await expect(auth.restoreSession()).resolves.toEqual({ user: null, expired: true });
+  });
+
+  it('signale une session expirée lorsque le renouvellement silencieux échoue', async () => {
+    const manager = fakeManager(user({ sub: 'sub-1', email: 'ancien@example.test' }, 1));
+    manager.signinSilent = vi.fn().mockRejectedValue(new Error('refresh expiré'));
+    const auth = new OidcAuthClient(manager, () => '/');
+
+    await expect(auth.restoreSession()).resolves.toEqual({ user: null, expired: true });
+    expect(manager.removeUser).toHaveBeenCalledOnce();
+  });
+
+  it('ne signale pas d’expiration sans session stockée', async () => {
+    const auth = new OidcAuthClient(fakeManager(null), () => '/');
+
+    await expect(auth.restoreSession()).resolves.toEqual({ user: null, expired: false });
+  });
+
   it('renouvelle silencieusement une session expirée', async () => {
     const renewed = user({ sub: 'sub-1', email: 'renouvele@example.test' });
     const manager = fakeManager(user({ sub: 'sub-1', email: 'ancien@example.test' }, 1));
@@ -166,7 +204,7 @@ describe('OidcAuthClient', () => {
     const auth = new OidcAuthClient(manager, () => '/');
 
     await auth.login();
-    expect(manager.signinRedirect).toHaveBeenCalledOnce();
+    expect(manager.signinRedirect).toHaveBeenCalledWith({ ui_locales: 'fr' });
 
     await expect(auth.completeLogin()).resolves.toEqual({
       email: 'invite@example.test',
@@ -181,6 +219,15 @@ describe('OidcAuthClient', () => {
     expect(manager.removeUser).toHaveBeenCalledOnce();
   });
 
+  it('transmet la langue choisie à Keycloak pour les écrans de connexion', async () => {
+    const manager = fakeManager();
+    const auth = new OidcAuthClient(manager, () => '/');
+
+    await auth.login('ar');
+
+    expect(manager.signinRedirect).toHaveBeenCalledWith({ ui_locales: 'ar' });
+  });
+
   it('efface la session locale même si la redirection de déconnexion échoue', async () => {
     const manager = fakeManager();
     manager.signoutRedirect = vi.fn().mockRejectedValue(new Error('Keycloak indisponible'));
@@ -188,5 +235,14 @@ describe('OidcAuthClient', () => {
 
     await expect(auth.logout()).rejects.toThrow('Keycloak indisponible');
     expect(manager.removeUser).toHaveBeenCalledOnce();
+  });
+
+  it('conserve l’erreur de déconnexion même si l’effacement local échoue', async () => {
+    const manager = fakeManager();
+    manager.signoutRedirect = vi.fn().mockRejectedValue(new Error('Keycloak indisponible'));
+    manager.removeUser = vi.fn().mockRejectedValue(new Error('stockage indisponible'));
+    const auth = new OidcAuthClient(manager, () => '/');
+
+    await expect(auth.logout()).rejects.toThrow('Keycloak indisponible');
   });
 });

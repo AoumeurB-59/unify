@@ -52,9 +52,9 @@ describe('ProfilePage en français', () => {
     expect(within(regional).getByText('Heure (24 h)').nextElementSibling).toHaveTextContent(
       '15:05',
     );
-    expect(within(regional).getByText('Devise (EUR)').nextElementSibling).toHaveTextContent(
-      '1 234,56 €',
-    );
+    expect(
+      within(regional).getByText('Exemple de montant (EUR)').nextElementSibling,
+    ).toHaveTextContent('1 234,56 €');
     expect(within(regional).getByText('Fuseau horaire').nextElementSibling).toHaveTextContent(
       'Europe/Paris',
     );
@@ -97,7 +97,7 @@ describe('ProfilePage en arabe', () => {
     expect(within(regional).getByText('الوقت (24 ساعة)').nextElementSibling).toHaveTextContent(
       '15:05',
     );
-    expect(within(regional).getByText('العملة (EUR)').nextElementSibling).toHaveTextContent(
+    expect(within(regional).getByText('مثال مبلغ (EUR)').nextElementSibling).toHaveTextContent(
       '1 234,56 €',
     );
     expect(within(regional).getByText('المنطقة الزمنية').nextElementSibling).toHaveTextContent(

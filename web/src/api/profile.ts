@@ -38,7 +38,7 @@ export const apiConfig: ApiConfig = buildApiConfig(import.meta.env);
 
 export class ProfileApiError extends Error {
   constructor(
-    readonly status: number,
+    readonly status: number | null,
     message: string,
   ) {
     super(message);
@@ -47,7 +47,7 @@ export class ProfileApiError extends Error {
 }
 
 function invalidResponse(): ProfileApiError {
-  return new ProfileApiError(0, 'Réponse du profil invalide');
+  return new ProfileApiError(null, 'Réponse du profil invalide');
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -1,4 +1,5 @@
-import { PROFILE_LABEL_KEYS, type UserProfile } from '../api/profile';
+import type { UserProfile } from '../api/profile';
+import { ProfileBadges } from '../components/ProfileBadges';
 import { dashboardSections } from '../dashboard';
 import { formatDate, formatTime } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
@@ -31,13 +32,7 @@ export function DashboardPage({ profile }: { profile: UserProfile }) {
 
       <section className="page-section" aria-labelledby="dashboard-profiles-title">
         <h3 id="dashboard-profiles-title">{t('dashboard.profilesTitle')}</h3>
-        <ul className="badge-list" aria-label={t('dashboard.profilesTitle')}>
-          {profile.profiles.map((code) => (
-            <li key={code} className="badge">
-              {t(PROFILE_LABEL_KEYS[code])}
-            </li>
-          ))}
-        </ul>
+        <ProfileBadges profiles={profile.profiles} label={t('dashboard.profilesTitle')} />
       </section>
 
       <section className="page-section" aria-labelledby="dashboard-spaces-title">

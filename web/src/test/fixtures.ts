@@ -26,9 +26,14 @@ export function makeUser(overrides: Partial<AuthenticatedUser> = {}): Authentica
   return { ...TEST_USER, ...overrides };
 }
 
+export function makeAuthenticatedSession(user: AuthenticatedUser | null = TEST_USER) {
+  return () => Promise.resolve({ user, expired: false });
+}
+
 export function makeAuth(overrides: Partial<AuthClient> = {}): AuthClient {
   return {
     isCallbackUrl: vi.fn(() => false),
+    restoreSession: vi.fn(() => Promise.resolve({ user: null, expired: false })),
     getCurrentUser: vi.fn(() => Promise.resolve(null)),
     login: vi.fn(() => Promise.resolve()),
     completeLogin: vi.fn(() => Promise.resolve(TEST_USER)),

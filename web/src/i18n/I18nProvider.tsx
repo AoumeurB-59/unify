@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useSt
 import type { ReactNode } from 'react';
 import {
   LANGUAGE_STORAGE_KEY,
+  isRtl,
   translate,
   type Language,
   type TranslationKey,
@@ -37,7 +38,7 @@ export function writeStoredLanguage(
 export function applyLanguage(language: Language): void {
   const root = document.documentElement;
   root.lang = language;
-  root.dir = language === 'ar' ? 'rtl' : 'ltr';
+  root.dir = isRtl(language) ? 'rtl' : 'ltr';
   root.style.setProperty('--font-family-base', FONT_FAMILIES[language]);
 }
 
