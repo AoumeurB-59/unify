@@ -59,6 +59,7 @@ class AssignProfileUseCaseTest {
         .isEqualTo(updated.profiles());
     assertThat(accounts.saveCount()).isEqualTo(1);
     assertThat(identityProvider.mfaSubjects()).isEmpty();
+    assertThat(identityProvider.revokedSubjects()).isEmpty();
     assertThat(auditLog.events())
         .singleElement()
         .satisfies(event -> {
@@ -74,15 +75,16 @@ class AssignProfileUseCaseTest {
   }
 
   @Test
-  void requiresMandatoryMfaWhenAssigningPrivilegedProfile() {
+  void requiresMandatoryMfaAndRevokesSessionsWhenAssigningPrivilegedProfile() {
     useCase.assign(PERSON_ID, Profile.PERSONNEL_ADMINISTRATIF);
 
     assertThat(identityProvider.mfaSubjects()).containsExactly(ACCOUNT_SUBJECT);
+    assertThat(identityProvider.revokedSubjects()).containsExactly(ACCOUNT_SUBJECT);
     assertThat(auditLog.events()).hasSize(1);
   }
 
   @Test
-  void doesNotRepeatMfaRequirementWhenAccountIsAlreadyPrivileged() {
+  void ensuresMfaForAlreadyPrivilegedAccountWithoutRevokingSessions() {
     UUID otherPersonId = UUID.fromString("00000000-0000-0000-0000-000000000113");
     accounts.add(
         UserAccount.create(otherPersonId, "subject-admin-already", Set.of(Profile.ADMINISTRATEUR))
@@ -90,12 +92,13 @@ class AssignProfileUseCaseTest {
 
     useCase.assign(otherPersonId, Profile.INTERVENANT);
 
-    assertThat(identityProvider.mfaSubjects()).isEmpty();
+    assertThat(identityProvider.mfaSubjects()).containsExactly("subject-admin-already");
+    assertThat(identityProvider.revokedSubjects()).isEmpty();
   }
 
   @Test
   void leavesAccountUnchangedWhenMfaRequirementFails() {
-    identityProvider.failLifecycle(true);
+    identityProvider.failKeycloak(true);
 
     assertThatThrownBy(() -> useCase.assign(PERSON_ID, Profile.ADMINISTRATEUR))
         .isInstanceOf(IdentityProviderException.class);
@@ -104,6 +107,7 @@ class AssignProfileUseCaseTest {
         .extracting(UserAccount::profiles)
         .isEqualTo(Set.of(Profile.INTERVENANT, Profile.ELEVE_ADHERENT));
     assertThat(accounts.saveCount()).isZero();
+    assertThat(identityProvider.revokedSubjects()).isEmpty();
     assertThat(auditLog.events()).isEmpty();
   }
 

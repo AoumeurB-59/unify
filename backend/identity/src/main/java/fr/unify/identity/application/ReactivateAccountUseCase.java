@@ -47,8 +47,7 @@ public class ReactivateAccountUseCase {
     String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
     identityProvider.enableUser(account.subject());
     UserAccount saved = accounts.save(account.reactivate());
-    auditLog.record(
-        AccountAudit.statusChangedEvent(actor, AuditEventType.ACCOUNT_REACTIVATED, saved));
+    auditLog.record(AccountAudit.profilesEvent(actor, AuditEventType.ACCOUNT_REACTIVATED, saved));
     return saved;
   }
 }

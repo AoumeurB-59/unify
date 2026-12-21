@@ -48,7 +48,7 @@ public class DeactivateAccountUseCase {
     String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
     identityProvider.disableUser(account.subject());
     UserAccount saved = accounts.save(account.disable());
-    auditLog.record(AccountAudit.statusChangedEvent(actor, AuditEventType.ACCOUNT_DISABLED, saved));
+    auditLog.record(AccountAudit.profilesEvent(actor, AuditEventType.ACCOUNT_DISABLED, saved));
     return saved;
   }
 }

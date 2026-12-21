@@ -74,7 +74,7 @@ class RevokeAccountSessionsUseCaseTest {
 
   @Test
   void recordsNoAuditWhenKeycloakIsUnavailable() {
-    identityProvider.failLifecycle(true);
+    identityProvider.failKeycloak(true);
 
     assertThatThrownBy(() -> useCase.revokeSessions(PERSON_ID))
         .isInstanceOf(IdentityProviderException.class);

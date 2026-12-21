@@ -95,7 +95,8 @@ curl -sS -o /tmp/assigned.json -w "%{http_code}\n" -X POST \
 
 Attendu : le journal d'audit contient `ACCOUNT_PROFILES_CHANGED` (acteur = Administrateur,
 `profile=ADMINISTRATEUR`, `change=ASSIGNED`, `before`/`after`) ; dans Keycloak, l'utilisateur
-porte l'action requise `CONFIGURE_TOTP` (MFA TOTP obligatoire pour un Profil à privilèges).
+porte l'action requise `CONFIGURE_TOTP` (MFA TOTP obligatoire pour un Profil à privilèges) et ses
+sessions actives sont révoquées afin que le MFA s'applique dès la connexion suivante.
 
 ## 4. Retirer un Profil et vérifier la baisse immédiate des droits
 

@@ -1,5 +1,6 @@
 package fr.unify.identity.application;
 
+import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.IdentityPermissions;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
@@ -43,7 +44,7 @@ public class CreateUserAccountUseCase {
     }
     String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
     UserAccount saved = accounts.save(account);
-    auditLog.record(AccountAudit.createdEvent(actor, saved));
+    auditLog.record(AccountAudit.profilesEvent(actor, AuditEventType.ACCOUNT_CREATED, saved));
     return saved;
   }
 }

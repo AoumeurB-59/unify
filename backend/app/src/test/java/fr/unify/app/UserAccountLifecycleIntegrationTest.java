@@ -43,7 +43,7 @@ class UserAccountLifecycleIntegrationTest {
   private static final String ADMIN_SUBJECT = "subject-lifecycle-admin";
   private static final String ADMIN_EMAIL = "admin.lifecycle@example.test";
   private static final TestIdentityServer IDENTITY = new TestIdentityServer();
-  private static final InvitationKeycloakStub KEYCLOAK = new InvitationKeycloakStub();
+  private static final KeycloakAdminStub KEYCLOAK = new KeycloakAdminStub();
   private static final OtlpCaptureServer OTLP = new OtlpCaptureServer();
 
   @Container @ServiceConnection
@@ -171,6 +171,7 @@ class UserAccountLifecycleIntegrationTest {
     assertThat(assigned.path("profiles").toString())
         .isEqualTo("[\"ADMINISTRATEUR\",\"INTERVENANT\",\"ELEVE_ADHERENT\"]");
     assertThat(KEYCLOAK.requiredActions(target.subject())).contains("CONFIGURE_TOTP");
+    assertThat(KEYCLOAK.logoutSubjects()).containsExactly(target.subject());
 
     Map<String, Object> assignAudit = singleEntryAfter(beforeAssign);
     assertThat(assignAudit.get("event_type")).isEqualTo("ACCOUNT_PROFILES_CHANGED");
@@ -251,16 +252,7 @@ class UserAccountLifecycleIntegrationTest {
             .returnResult();
     assertThat(body(selfService).path("code").asString())
         .isEqualTo("SELF_SERVICE_PROFILE_REQUIRED");
-    assertThat(
-            jdbcTemplate.queryForObject(
-                """
-                select count(*) from user_account_profiles up
-                join user_accounts a on a.id = up.user_account_id
-                where a.person_id = ? and up.profile = 'ELEVE_ADHERENT'
-                """,
-                Integer.class,
-                target.personId()))
-        .isEqualTo(1);
+    assertThat(profilesOf(target.personId())).contains("ELEVE_ADHERENT");
 
     EntityExchangeResult<String> notAssigned =
         client
@@ -307,17 +299,9 @@ class UserAccountLifecycleIntegrationTest {
     assertThat(body(unavailable).path("code").asString())
         .isEqualTo("IDENTITY_PROVIDER_UNAVAILABLE");
     assertThat(maxSequence()).isEqualTo(beforeFailure);
-    List<String> simpleProfiles =
-        jdbcTemplate.queryForList(
-            """
-            select up.profile from user_account_profiles up
-            join user_accounts a on a.id = up.user_account_id
-            where a.person_id = ?
-            """,
-            String.class,
-            simple.personId());
-    assertThat(simpleProfiles)
+    assertThat(profilesOf(simple.personId()))
         .containsExactlyInAnyOrder("INTERVENANT", "ELEVE_ADHERENT", "PARENT_RESPONSABLE_LEGAL");
+    assertThat(KEYCLOAK.logoutSubjects()).containsExactly(target.subject());
     KEYCLOAK.reset();
 
     AuditChainVerification verification = verifyAuditChainUseCase.verify();
@@ -569,16 +553,8 @@ class UserAccountLifecycleIntegrationTest {
 
     assertThat(KEYCLOAK.logoutSubjects()).isEmpty();
     assertThat(KEYCLOAK.isEnabled(target.subject())).isTrue();
-    List<String> profiles =
-        jdbcTemplate.queryForList(
-            """
-            select up.profile from user_account_profiles up
-            join user_accounts a on a.id = up.user_account_id
-            where a.person_id = ?
-            """,
-            String.class,
-            target.personId());
-    assertThat(profiles).containsExactlyInAnyOrder("INTERVENANT", "ELEVE_ADHERENT");
+    assertThat(profilesOf(target.personId()))
+        .containsExactlyInAnyOrder("INTERVENANT", "ELEVE_ADHERENT");
     assertThat(
             jdbcTemplate.queryForList(
                 "select details from audit_logs where event_type = 'ACCESS_DENIED'", String.class))
@@ -777,6 +753,17 @@ class UserAccountLifecycleIntegrationTest {
 
   private static void assertAccountNotFound(JsonNode body) {
     assertThat(body.path("code").asString()).isEqualTo("ACCOUNT_NOT_FOUND");
+  }
+
+  private List<String> profilesOf(UUID personId) {
+    return jdbcTemplate.queryForList(
+        """
+        select up.profile from user_account_profiles up
+        join user_accounts a on a.id = up.user_account_id
+        where a.person_id = ?
+        """,
+        String.class,
+        personId);
   }
 
   private JsonNode body(EntityExchangeResult<String> response) {

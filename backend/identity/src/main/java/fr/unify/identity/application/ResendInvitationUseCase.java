@@ -45,7 +45,7 @@ public class ResendInvitationUseCase {
     }
     identityProvider.sendActivationEmail(account.subject());
     String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
-    auditLog.record(AccountAudit.invitationEvent(actor, AuditEventType.INVITATION_RESENT, account));
+    auditLog.record(AccountAudit.profilesEvent(actor, AuditEventType.INVITATION_RESENT, account));
     return account;
   }
 }

@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Stub HTTP de l'API Admin Keycloak pour les tests d'intégration des invitations. */
-final class InvitationKeycloakStub implements AutoCloseable {
+final class KeycloakAdminStub implements AutoCloseable {
 
   private final HttpServer server;
   private final String baseUrl;
@@ -34,7 +34,7 @@ final class InvitationKeycloakStub implements AutoCloseable {
   private volatile int failAdminStatus;
   private volatile boolean failActivation;
 
-  InvitationKeycloakStub() {
+  KeycloakAdminStub() {
     try {
       server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     } catch (IOException exception) {
