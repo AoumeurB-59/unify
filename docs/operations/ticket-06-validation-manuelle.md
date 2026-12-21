@@ -33,13 +33,16 @@ Attendu — en plus des tests des tickets précédents :
   repli par recherche e-mail), envoi de l'action `execute-actions-email` ;
 - `JpaUserAccountRepositoryAdapterTest` et `JpaPersonRepositoryAdapterTest` : recherche d'un compte
   par Profil et d'une Personne par e-mail ;
-- `BootstrapAdminRunnerTest`, `UnifyApplicationTest` et `IdentityPersonBridgeConfigurationTest` :
-  lecture des paramètres de la commande, validation des données, mode sans serveur HTTP, pont
-  identité ↔ Personne ;
+- `BootstrapAdminRunnerTest`, `UnifyApplicationTest`, `IdentityPersonBridgeConfigurationTest` et
+  `FindOrCreatePersonUseCaseTest` : lecture des paramètres de la commande, validation des données,
+  mode sans serveur HTTP, pont identité ↔ Personne et provisionnement de la Personne ;
 - `BootstrapAdministratorIntegrationTest` (Testcontainers PostgreSQL + API Admin Keycloak
-  simulée) : la commande s'exécute au démarrage sans serveur HTTP, crée la Personne et le Compte
-  en base, sollicite l'API Admin (sans mot de passe), relancée elle ne crée aucun doublon et
-  l'Administrateur détient bien les permissions de son Profil ;
+  simulée + jeton Keycloak signé) : la commande s'exécute au démarrage, crée la Personne et le
+  Compte en base, sollicite l'API Admin (sans mot de passe), relancée elle ne crée aucun doublon,
+  et le sujet de l'Administrateur accède via l'API à `/api/v1/me` et aux endpoints Personne
+  réservés à son Profil (`200`, `401` sans jeton) ;
+- `BootstrapAdministratorFailureIntegrationTest` : si l'envoi du lien d'activation échoue, la
+  transaction est annulée et aucune Personne, aucun Compte ni aucun Profil n'est laissé en base ;
 - `KeycloakRealmIntegrationTest` : sur le realm Keycloak réel et Mailpit, création d'utilisateur via
   le client de service `unify-backend`, exigence MFA `CONFIGURE_TOTP` et réception de l'e-mail
   « Unify — Action requise sur votre compte » contenant un lien `login-actions/action-token`.

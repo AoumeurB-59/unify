@@ -8,9 +8,4 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties(prefix = "unify.bootstrap")
 public record BootstrapAdminProperties(
-    boolean enabled,
-    String email,
-    String lastName,
-    String firstName,
-    String birthDate,
-    String phone) {}
+    String email, String lastName, String firstName, String birthDate, String phone) {}

@@ -128,8 +128,7 @@ class MyProfileControllerTest {
           }
 
           @Override
-          public Optional<UserAccount> findFirstByProfile(
-              fr.unify.identity.domain.Profile profile) {
+          public Optional<UserAccount> findAnyByProfile(fr.unify.identity.domain.Profile profile) {
             return Optional.empty();
           }
         };

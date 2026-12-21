@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import fr.unify.identity.application.IdentityProviderPort;
-import fr.unify.identity.application.IdentityUser;
+import fr.unify.identity.application.IdentityProviderUser;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
@@ -181,7 +181,7 @@ class KeycloakAdminAdapterTest {
   void createsUserWithRequiredActionsAndNoPasswordThroughAdminApi() {
     String subject =
         identityProvider.createUser(
-            new IdentityUser("admin.premier@example.test", "Premier", "Admin"));
+            new IdentityProviderUser("admin.premier@example.test", "Premier", "Admin"));
 
     assertThat(subject).isEqualTo(SUBJECT);
     Request post =
@@ -199,7 +199,20 @@ class KeycloakAdminAdapterTest {
     assertThat(body.path("enabled").asBoolean()).isTrue();
     assertThat(body.path("emailVerified").asBoolean()).isFalse();
     assertThat(body.path("requiredActions").toString()).contains("UPDATE_PASSWORD", "VERIFY_EMAIL");
-    assertThat(post.body()).doesNotContain("password", "credentials");
+    assertThat(body.has("credentials")).isFalse();
+    assertThat(body.has("password")).isFalse();
+  }
+
+  @Test
+  void failsClearlyWhenServiceAccountCredentialsAreMissing() {
+    IdentityProviderPort withoutSecret =
+        new KeycloakAdminAdapter(
+            new KeycloakAdminProperties(keycloak.baseUrl(), REALM, "unify-backend", " "));
+
+    assertThatThrownBy(() -> withoutSecret.findUserByEmail("admin@example.test"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("KEYCLOAK_ADMIN_CLIENT_SECRET");
+    assertThat(keycloak.requests()).isEmpty();
   }
 
   @Test
@@ -209,7 +222,7 @@ class KeycloakAdminAdapterTest {
 
     assertThat(
             identityProvider.createUser(
-                new IdentityUser("admin.premier@example.test", "Premier", "Admin")))
+                new IdentityProviderUser("admin.premier@example.test", "Premier", "Admin")))
         .isEqualTo(SUBJECT);
   }
 
@@ -219,7 +232,7 @@ class KeycloakAdminAdapterTest {
 
     assertThatThrownBy(() ->
             identityProvider.createUser(
-                new IdentityUser("admin.premier@example.test", "Premier", "Admin")))
+                new IdentityProviderUser("admin.premier@example.test", "Premier", "Admin")))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("Keycloak");
   }

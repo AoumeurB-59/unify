@@ -40,7 +40,7 @@ final class FakeUserAccountRepository implements UserAccountRepository {
   }
 
   @Override
-  public Optional<UserAccount> findFirstByProfile(Profile profile) {
+  public Optional<UserAccount> findAnyByProfile(Profile profile) {
     return accounts.values().stream().filter(account -> account.hasProfile(profile)).findFirst();
   }
 }

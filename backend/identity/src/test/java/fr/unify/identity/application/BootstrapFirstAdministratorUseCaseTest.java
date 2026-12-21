@@ -40,7 +40,8 @@ class BootstrapFirstAdministratorUseCaseTest {
             new PersonDraft(
                 "Admin", "Premier", BIRTH_DATE, "admin.premier@example.test", "+33 6 00 00 00 00"));
     assertThat(identityProvider.createdUsers())
-        .containsExactly(new IdentityUser("admin.premier@example.test", "Premier", "Admin"));
+        .containsExactly(
+            new IdentityProviderUser("admin.premier@example.test", "Premier", "Admin"));
     assertThat(identityProvider.mfaSubjects()).containsExactly("subject-created");
     assertThat(identityProvider.activationSubjects()).containsExactly("subject-created");
 
@@ -154,7 +155,7 @@ class BootstrapFirstAdministratorUseCaseTest {
     assertThat(result.personId()).isEqualTo(existingPersonId);
     assertThat(identityProvider.createdUsers())
         .containsExactly(
-            new IdentityUser("admin.premier@example.test", "Premier", "AdminExistant"));
+            new IdentityProviderUser("admin.premier@example.test", "Premier", "AdminExistant"));
   }
 
   private static final class FakePersonProvisioningPort implements PersonProvisioningPort {
@@ -177,13 +178,13 @@ class BootstrapFirstAdministratorUseCaseTest {
 
   private static final class FakeIdentityProvider implements IdentityProviderPort {
 
-    private final List<IdentityUser> createdUsers = new ArrayList<>();
+    private final List<IdentityProviderUser> createdUsers = new ArrayList<>();
     private final List<String> mfaSubjects = new ArrayList<>();
     private final List<String> activationSubjects = new ArrayList<>();
     private Optional<String> existingSubject = Optional.empty();
     private boolean failActivation;
 
-    List<IdentityUser> createdUsers() {
+    List<IdentityProviderUser> createdUsers() {
       return List.copyOf(createdUsers);
     }
 
@@ -211,7 +212,7 @@ class BootstrapFirstAdministratorUseCaseTest {
     }
 
     @Override
-    public String createUser(IdentityUser user) {
+    public String createUser(IdentityProviderUser user) {
       createdUsers.add(user);
       return "subject-created";
     }

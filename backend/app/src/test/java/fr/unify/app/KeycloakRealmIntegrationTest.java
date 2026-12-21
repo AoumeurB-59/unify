@@ -2,7 +2,7 @@ package fr.unify.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import fr.unify.identity.application.IdentityUser;
+import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.infrastructure.keycloak.KeycloakAdminAdapter;
 import fr.unify.identity.infrastructure.keycloak.KeycloakAdminProperties;
 import java.io.IOException;
@@ -247,7 +247,7 @@ class KeycloakRealmIntegrationTest {
     String email = uniqueEmail("amorcage");
 
     assertThat(adminClient.findUserByEmail(email)).isEmpty();
-    String subject = adminClient.createUser(new IdentityUser(email, "Premier", "Admin"));
+    String subject = adminClient.createUser(new IdentityProviderUser(email, "Premier", "Admin"));
 
     assertThat(subject).isNotBlank();
     assertThat(adminClient.findUserByEmail(email)).contains(subject);

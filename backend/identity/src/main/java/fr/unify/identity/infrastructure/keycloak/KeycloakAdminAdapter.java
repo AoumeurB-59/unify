@@ -1,7 +1,7 @@
 package fr.unify.identity.infrastructure.keycloak;
 
 import fr.unify.identity.application.IdentityProviderPort;
-import fr.unify.identity.application.IdentityUser;
+import fr.unify.identity.application.IdentityProviderUser;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -26,6 +26,7 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
   private static final String CONFIGURE_TOTP = "CONFIGURE_TOTP";
   private static final String UPDATE_PASSWORD = "UPDATE_PASSWORD";
   private static final String VERIFY_EMAIL = "VERIFY_EMAIL";
+  private static final List<String> ACTIVATION_ACTIONS = List.of(UPDATE_PASSWORD, VERIFY_EMAIL);
   private static final String OTP_CREDENTIAL_TYPE = "otp";
   private static final ParameterizedTypeReference<Map<String, Object>> JSON_OBJECT =
       new ParameterizedTypeReference<>() {};
@@ -105,7 +106,7 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
   }
 
   @Override
-  public String createUser(IdentityUser user) {
+  public String createUser(IdentityProviderUser user) {
     Objects.requireNonNull(user, "user");
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("username", user.email());
@@ -114,7 +115,7 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
     payload.put("lastName", user.lastName());
     payload.put("enabled", true);
     payload.put("emailVerified", false);
-    payload.put("requiredActions", List.of(UPDATE_PASSWORD, VERIFY_EMAIL));
+    payload.put("requiredActions", ACTIVATION_ACTIONS);
     ResponseEntity<Void> response =
         restClient
             .post()
@@ -138,7 +139,7 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
         .uri(userEndpoint(subject) + "/execute-actions-email")
         .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
         .contentType(MediaType.APPLICATION_JSON)
-        .body(List.of(UPDATE_PASSWORD, VERIFY_EMAIL))
+        .body(ACTIVATION_ACTIONS)
         .retrieve()
         .toBodilessEntity();
   }
@@ -157,6 +158,15 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
   }
 
   private String authorizationHeader() {
+    if (isBlank(properties.adminUrl())
+        || isBlank(properties.realm())
+        || isBlank(properties.clientId())
+        || isBlank(properties.clientSecret())) {
+      throw new IllegalStateException(
+          "Identifiants du client de service Keycloak absents"
+              + " (KEYCLOAK_ADMIN_URL, KEYCLOAK_REALM, KEYCLOAK_ADMIN_CLIENT_ID,"
+              + " KEYCLOAK_ADMIN_CLIENT_SECRET requis)");
+    }
     MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
     form.add("grant_type", "client_credentials");
     form.add("client_id", properties.clientId());
@@ -197,6 +207,10 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
 
   private static String encode(String segment) {
     return UriUtils.encodePathSegment(segment, StandardCharsets.UTF_8);
+  }
+
+  private static boolean isBlank(String value) {
+    return value == null || value.isBlank();
   }
 
   private static Optional<String> subjectFromLocation(String location) {

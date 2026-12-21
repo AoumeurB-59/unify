@@ -9,17 +9,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import fr.unify.identity.application.BootstrapAdministratorCommand;
 import fr.unify.identity.application.BootstrapAdministratorResult;
 import fr.unify.identity.application.BootstrapFirstAdministratorUseCase;
 import fr.unify.identity.application.BootstrapStatus;
-import fr.unify.person.domain.PersonFieldError;
-import fr.unify.person.domain.PersonValidationException;
+import fr.unify.identity.application.InvalidPersonDraftException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 
 class BootstrapAdminRunnerTest {
@@ -27,9 +32,23 @@ class BootstrapAdminRunnerTest {
   private final BootstrapFirstAdministratorUseCase useCase =
       mock(BootstrapFirstAdministratorUseCase.class);
   private final ApplicationArguments arguments = mock(ApplicationArguments.class);
+  private final Logger logger = (Logger) LoggerFactory.getLogger(BootstrapAdminRunner.class);
+  private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+
+  @BeforeEach
+  void attachLogs() {
+    logs.start();
+    logger.addAppender(logs);
+  }
+
+  @AfterEach
+  void detachLogs() {
+    logger.detachAppender(logs);
+    logs.stop();
+  }
 
   @Test
-  void mapsPropertiesToCommandAndReportsCreatedState() {
+  void mapsPropertiesToCommandAndLogsCreatedState() {
     when(useCase.bootstrap(any()))
         .thenReturn(
             new BootstrapAdministratorResult(
@@ -53,10 +72,15 @@ class BootstrapAdminRunnerTest {
                 LocalDate.of(1980, 1, 1),
                 "admin.premier@example.test",
                 "+33 6 00 00 00 00"));
+    assertThat(logs.list)
+        .anySatisfy(event ->
+            assertThat(event.getFormattedMessage())
+                .contains("Premier Administrateur créé")
+                .contains("subject-admin"));
   }
 
   @Test
-  void reportsExistingAdminStateWithoutError() {
+  void logsExistingAdministratorStateWithoutCreatingDuplicates() {
     when(useCase.bootstrap(any()))
         .thenReturn(
             new BootstrapAdministratorResult(
@@ -68,6 +92,12 @@ class BootstrapAdminRunnerTest {
         new BootstrapAdminRunner(properties("admin.premier@example.test", "1980-01-01"), useCase);
 
     assertThatCode(() -> runner.run(arguments)).doesNotThrowAnyException();
+
+    assertThat(logs.list)
+        .anySatisfy(event ->
+            assertThat(event.getFormattedMessage())
+                .contains("Un Administrateur existe déjà")
+                .contains("subject-existing"));
   }
 
   @Test
@@ -77,7 +107,7 @@ class BootstrapAdminRunnerTest {
             new BootstrapAdministratorResult(
                 BootstrapStatus.CREATED, UUID.randomUUID(), UUID.randomUUID(), "subject-admin"));
     BootstrapAdminProperties properties =
-        new BootstrapAdminProperties(true, "admin@example.test", " ", "", "  ", "  ");
+        new BootstrapAdminProperties("admin@example.test", " ", "", "  ", "  ");
     BootstrapAdminRunner runner = new BootstrapAdminRunner(properties, useCase);
 
     runner.run(arguments);
@@ -96,7 +126,8 @@ class BootstrapAdminRunnerTest {
   void reportsPersonValidationErrorsExplicitly() {
     when(useCase.bootstrap(any()))
         .thenThrow(
-            new PersonValidationException(List.of(new PersonFieldError("email", "REQUIRED"))));
+            new InvalidPersonDraftException(
+                List.of(new InvalidPersonDraftException.Violation("email", "REQUIRED"))));
     BootstrapAdminRunner runner = new BootstrapAdminRunner(properties(null, "1980-01-01"), useCase);
 
     assertThatThrownBy(() -> runner.run(arguments))
@@ -117,6 +148,6 @@ class BootstrapAdminRunnerTest {
 
   private static BootstrapAdminProperties properties(String email, String birthDate) {
     return new BootstrapAdminProperties(
-        true, email, " Admin ", " Premier ", birthDate, " +33 6 00 00 00 00 ");
+        email, " Admin ", " Premier ", birthDate, " +33 6 00 00 00 00 ");
   }
 }

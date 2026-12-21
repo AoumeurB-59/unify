@@ -200,15 +200,18 @@ docker compose run --rm backend \
   --unify.bootstrap.phone="+33 6 00 00 00 00"
 ```
 
-Les mêmes paramètres sont disponibles par variables d'environnement (`UNIFY_BOOTSTRAP_ENABLED`,
-`UNIFY_BOOTSTRAP_EMAIL`, `UNIFY_BOOTSTRAP_LAST_NAME`, `UNIFY_BOOTSTRAP_FIRST_NAME`,
-`UNIFY_BOOTSTRAP_BIRTH_DATE`, `UNIFY_BOOTSTRAP_PHONE`). En mode commande, aucun serveur HTTP n'est
-démarré : le processus se termine après avoir journalisé l'état créé ou déjà initialisé. Les
-identifiants du client de service Keycloak (`KEYCLOAK_ADMIN_CLIENT_ID`,
-`KEYCLOAK_ADMIN_CLIENT_SECRET`, ce dernier issu de `KEYCLOAK_BACKEND_CLIENT_SECRET` dans `.env`)
-proviennent uniquement de l'environnement. L'administrateur ouvre ensuite le lien reçu dans
-Mailpit, définit son mot de passe, active le MFA TOTP à la première connexion puis accède aux
-endpoints réservés à son Profil.
+Les mêmes paramètres sont disponibles par variables d'environnement
+(`UNIFY_BOOTSTRAP_ENABLED`, `UNIFY_BOOTSTRAP_EMAIL`, `UNIFY_BOOTSTRAP_LAST_NAME`,
+`UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE`, `UNIFY_BOOTSTRAP_PHONE`), à passer
+explicitement avec `-e` à `docker compose run` (Compose ne transmet pas automatiquement les
+variables de l'hôte) ou dans l'environnement d'une exécution hors conteneur. Si une Personne ou un
+utilisateur Keycloak existe déjà avec cet e-mail, la commande le réutilise sans créer de doublon
+(reprise après échec côté Keycloak). En mode commande, aucun serveur HTTP n'est démarré : le processus se
+termine après avoir journalisé l'état créé ou déjà initialisé. Les identifiants du client de
+service Keycloak (`KEYCLOAK_ADMIN_CLIENT_ID`, `KEYCLOAK_ADMIN_CLIENT_SECRET`, ce dernier issu de
+`KEYCLOAK_BACKEND_CLIENT_SECRET` dans `.env`) proviennent uniquement de l'environnement.
+L'administrateur ouvre ensuite le lien reçu dans Mailpit, définit son mot de passe, active le MFA
+TOTP à la première connexion puis accède aux endpoints réservés à son Profil.
 
 Validation manuelle : `docs/operations/ticket-06-validation-manuelle.md`.
 

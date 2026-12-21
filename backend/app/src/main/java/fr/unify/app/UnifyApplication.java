@@ -10,6 +10,7 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.Environment;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 @OpenAPIDefinition(
@@ -32,19 +33,24 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 public class UnifyApplication {
 
   public static void main(String[] args) {
-    boolean bootstrapMode =
-        isBootstrapMode(
+    SpringApplication application =
+        createApplication(
             args,
             System.getenv("UNIFY_BOOTSTRAP_ENABLED"),
             System.getProperty("unify.bootstrap.enabled"));
-    SpringApplication application = new SpringApplication(UnifyApplication.class);
-    if (bootstrapMode) {
-      application.setWebApplicationType(WebApplicationType.NONE);
-    }
     ConfigurableApplicationContext context = application.run(args);
-    if (bootstrapMode) {
+    if (isBootstrapEnabled(context.getEnvironment())) {
       context.close();
     }
+  }
+
+  static SpringApplication createApplication(
+      String[] args, String environmentValue, String systemProperty) {
+    SpringApplication application = new SpringApplication(UnifyApplication.class);
+    if (isBootstrapMode(args, environmentValue, systemProperty)) {
+      application.setWebApplicationType(WebApplicationType.NONE);
+    }
+    return application;
   }
 
   /**
@@ -54,14 +60,19 @@ public class UnifyApplication {
   static boolean isBootstrapMode(String[] args, String environmentValue, String systemProperty) {
     if (args != null) {
       for (String arg : args) {
-        if ("--unify.bootstrap.enabled".equals(arg)) {
-          return true;
-        }
         if (arg != null && arg.startsWith("--unify.bootstrap.enabled=")) {
           return Boolean.parseBoolean(arg.substring("--unify.bootstrap.enabled=".length()).trim());
         }
       }
     }
-    return Boolean.parseBoolean(environmentValue) || Boolean.parseBoolean(systemProperty);
+    if (systemProperty != null) {
+      return Boolean.parseBoolean(systemProperty.trim());
+    }
+    return environmentValue != null && Boolean.parseBoolean(environmentValue.trim());
+  }
+
+  static boolean isBootstrapEnabled(Environment environment) {
+    String value = environment.getProperty("unify.bootstrap.enabled");
+    return value != null && Boolean.parseBoolean(value.trim());
   }
 }

@@ -209,12 +209,14 @@ docker compose run --rm backend \
   --unify.bootstrap.phone="+33 6 00 00 00 00"
 ```
 
-Les paramètres sont également disponibles par variables d'environnement, à passer avec `-e` ou
-dans l'environnement de l'appelant : `UNIFY_BOOTSTRAP_ENABLED`, `UNIFY_BOOTSTRAP_EMAIL`,
-`UNIFY_BOOTSTRAP_LAST_NAME`, `UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE`,
-`UNIFY_BOOTSTRAP_PHONE`. Les identifiants de service de l'API Admin Keycloak viennent de
-`KEYCLOAK_ADMIN_CLIENT_ID` et `KEYCLOAK_ADMIN_CLIENT_SECRET` (le secret de `.env`, jamais dans le
-code).
+Les paramètres sont également disponibles par variables d'environnement
+(`UNIFY_BOOTSTRAP_ENABLED`, `UNIFY_BOOTSTRAP_EMAIL`, `UNIFY_BOOTSTRAP_LAST_NAME`,
+`UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE`, `UNIFY_BOOTSTRAP_PHONE`), à passer
+explicitement au conteneur avec `-e UNIFY_BOOTSTRAP_EMAIL=...` (Docker Compose ne transmet pas
+automatiquement les variables de l'hôte) ou dans l'environnement d'une exécution hors conteneur.
+Les identifiants de service de l'API Admin Keycloak viennent de `KEYCLOAK_ADMIN_CLIENT_ID` et
+`KEYCLOAK_ADMIN_CLIENT_SECRET` (le secret de `.env`, jamais dans le code) ; s'ils sont absents ou
+vides, la commande échoue avec un message explicite avant tout appel HTTP.
 
 Comportement attendu :
 
@@ -224,8 +226,9 @@ Comportement attendu :
   `ADMINISTRATEUR` et `ELEVE_ADHERENT` ; trace `Premier Administrateur créé : ...` ;
 - relance alors qu'un Compte Administrateur existe : aucune création, trace
   `Un Administrateur existe déjà : aucun doublon créé (...)` ;
-- si le lien n'atteint pas le destinataire alors qu'aucun Compte n'a été enregistré, relancer la
-  commande réutilise la Personne et l'utilisateur Keycloak existants et renvoie le lien ;
+- si le lien n'atteint pas le destinataire alors qu'aucun Compte n'a été enregistré, la transaction
+  applicative est annulée ; relancer la commande recrée la Personne au besoin, réutilise
+  l'utilisateur Keycloak existant (reprise après échec) et renvoie le lien ;
 - consulter le lien dans Mailpit (http://localhost:8025), définir le mot de passe, activer le MFA
   TOTP à la première connexion, puis se connecter à la SPA.
 

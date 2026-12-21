@@ -4,7 +4,7 @@ import fr.unify.identity.application.BootstrapAdministratorCommand;
 import fr.unify.identity.application.BootstrapAdministratorResult;
 import fr.unify.identity.application.BootstrapFirstAdministratorUseCase;
 import fr.unify.identity.application.BootstrapStatus;
-import fr.unify.person.domain.PersonValidationException;
+import fr.unify.identity.application.InvalidPersonDraftException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Objects;
@@ -50,7 +50,7 @@ public final class BootstrapAdminRunner implements ApplicationRunner {
     }
   }
 
-  BootstrapAdministratorResult bootstrap() {
+  private BootstrapAdministratorResult bootstrap() {
     try {
       return useCase.bootstrap(
           new BootstrapAdministratorCommand(
@@ -59,10 +59,10 @@ public final class BootstrapAdminRunner implements ApplicationRunner {
               parseBirthDate(properties.birthDate()),
               blankToNull(properties.email()),
               blankToNull(properties.phone())));
-    } catch (PersonValidationException exception) {
+    } catch (InvalidPersonDraftException exception) {
       String details =
-          exception.errors().stream()
-              .map(error -> error.field() + "=" + error.code())
+          exception.violations().stream()
+              .map(violation -> violation.field() + "=" + violation.code())
               .collect(Collectors.joining(", "));
       throw new IllegalArgumentException(
           "Données du premier Administrateur invalides : " + details, exception);

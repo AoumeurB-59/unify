@@ -64,16 +64,18 @@ class JpaUserAccountRepositoryAdapterTest {
   }
 
   @Test
-  void findsFirstAccountHavingProfile() {
+  void findsAnyAccountHavingProfile() {
     UserAccount account =
         UserAccount.create(PERSON_ID, "subject-admin", Set.of(Profile.ADMINISTRATEUR));
     when(springRepository.findFirstByProfilesContaining(Profile.ADMINISTRATEUR))
         .thenReturn(Optional.of(UserAccountEntity.from(account)));
+    when(springRepository.findFirstByProfilesContaining(Profile.INTERVENANT))
+        .thenReturn(Optional.empty());
 
-    assertThat(adapter.findFirstByProfile(Profile.ADMINISTRATEUR))
+    assertThat(adapter.findAnyByProfile(Profile.ADMINISTRATEUR))
         .get()
         .extracting(UserAccount::subject)
         .isEqualTo("subject-admin");
-    assertThat(adapter.findFirstByProfile(Profile.INTERVENANT)).isEmpty();
+    assertThat(adapter.findAnyByProfile(Profile.INTERVENANT)).isEmpty();
   }
 }

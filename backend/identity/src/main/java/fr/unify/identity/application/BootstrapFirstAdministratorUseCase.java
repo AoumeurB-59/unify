@@ -5,6 +5,7 @@ import fr.unify.identity.domain.UserAccount;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Commande d'amorçage du premier Administrateur (ADR 0032) : idempotente, elle ne crée rien si un
@@ -13,7 +14,7 @@ import java.util.Set;
  * d'activation à usage unique, puis enregistre le Compte utilisateur lié par {@code sub} avec le
  * Profil Administrateur (le Profil self-service étant attribué par le domaine).
  */
-public final class BootstrapFirstAdministratorUseCase {
+public class BootstrapFirstAdministratorUseCase {
 
   private final UserAccountRepository accounts;
   private final PersonProvisioningPort persons;
@@ -28,9 +29,10 @@ public final class BootstrapFirstAdministratorUseCase {
     this.identityProvider = Objects.requireNonNull(identityProvider, "identityProvider");
   }
 
+  @Transactional
   public BootstrapAdministratorResult bootstrap(BootstrapAdministratorCommand command) {
     Objects.requireNonNull(command, "command");
-    Optional<UserAccount> existing = accounts.findFirstByProfile(Profile.ADMINISTRATEUR);
+    Optional<UserAccount> existing = accounts.findAnyByProfile(Profile.ADMINISTRATEUR);
     if (existing.isPresent()) {
       return toResult(BootstrapStatus.ALREADY_INITIALIZED, existing.get());
     }
@@ -53,7 +55,8 @@ public final class BootstrapFirstAdministratorUseCase {
             .findUserByEmail(person.email())
             .orElseGet(() ->
                 identityProvider.createUser(
-                    new IdentityUser(person.email(), person.firstName(), person.lastName())));
+                    new IdentityProviderUser(
+                        person.email(), person.firstName(), person.lastName())));
     if (accounts.findBySubject(subject).isPresent()) {
       throw new BootstrapConflictException(
           "Le sujet Keycloak est déjà lié à un Compte utilisateur : " + subject);

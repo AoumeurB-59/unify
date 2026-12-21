@@ -1,6 +1,7 @@
 package fr.unify.person.infrastructure;
 
 import fr.unify.person.application.CreatePersonUseCase;
+import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.GetPersonUseCase;
 import fr.unify.person.application.ListPersonsUseCase;
 import fr.unify.person.application.PersonRepository;
@@ -15,6 +16,11 @@ public class PersonConfiguration {
   CreatePersonUseCase createPersonUseCase(
       PersonRepository repository, AuthorizationPort authorization) {
     return new CreatePersonUseCase(repository, authorization);
+  }
+
+  @Bean
+  FindOrCreatePersonUseCase findOrCreatePersonUseCase(PersonRepository repository) {
+    return new FindOrCreatePersonUseCase(repository);
   }
 
   @Bean

@@ -15,5 +15,5 @@ public interface UserAccountRepository {
   boolean existsByPersonId(UUID personId);
 
   /** Retourne un Compte utilisateur portant le Profil demandé, s'il en existe au moins un. */
-  Optional<UserAccount> findFirstByProfile(Profile profile);
+  Optional<UserAccount> findAnyByProfile(Profile profile);
 }

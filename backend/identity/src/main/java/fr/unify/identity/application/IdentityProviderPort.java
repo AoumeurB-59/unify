@@ -24,7 +24,7 @@ public interface IdentityProviderPort {
    * Crée un utilisateur Keycloak sans mot de passe, avec les actions requises de définition du mot
    * de passe et de vérification de l'e-mail, et retourne son sujet {@code sub}.
    */
-  String createUser(IdentityUser user);
+  String createUser(IdentityProviderUser user);
 
   /**
    * Déclenche l'envoi par Keycloak de l'e-mail d'action à usage unique permettant de définir le mot
