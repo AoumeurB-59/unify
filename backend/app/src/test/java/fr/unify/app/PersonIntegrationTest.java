@@ -98,7 +98,7 @@ class PersonIntegrationTest {
         ADMIN_PERSON_ID,
         "unify-user",
         "ACTIVE",
-        "PENDING");
+        "ACCEPTED");
     jdbcTemplate.update(
         "insert into user_account_profiles (user_account_id, profile) values (?, ?)",
         ADMIN_ACCOUNT_ID,
@@ -387,7 +387,7 @@ class PersonIntegrationTest {
         personId,
         "unify-intervenant",
         "ACTIVE",
-        "PENDING");
+        "ACCEPTED");
     jdbcTemplate.update(
         "insert into user_account_profiles (user_account_id, profile) values (?, ?)",
         accountId,

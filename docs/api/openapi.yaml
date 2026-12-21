@@ -397,7 +397,7 @@ paths:
                 $ref: '#/components/schemas/ApiError'
               example:
                 code: IDENTITY_PROVIDER_UNAVAILABLE
-                message: Le fournisseur d'identité est indisponible ; aucun compte n'a été créé.
+                message: Le fournisseur d'identité est indisponible ; la demande n'a pas pu être traitée.
                 details: []
     get:
       tags:

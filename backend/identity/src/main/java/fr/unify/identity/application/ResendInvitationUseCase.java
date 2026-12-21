@@ -44,10 +44,7 @@ public class ResendInvitationUseCase {
       throw new InvitationAlreadyAcceptedException(personId);
     }
     identityProvider.sendActivationEmail(account.subject());
-    String actor =
-        currentSubject
-            .currentSubject()
-            .orElseThrow(() -> new IllegalStateException("Aucun sujet authentifié"));
+    String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
     auditLog.record(AccountAudit.invitationEvent(actor, AuditEventType.INVITATION_RESENT, account));
     return account;
   }

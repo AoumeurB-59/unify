@@ -1,5 +1,6 @@
 package fr.unify.identity.infrastructure;
 
+import fr.unify.identity.application.AcceptPendingInvitationUseCase;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.AuditLogRepository;
 import fr.unify.identity.application.BootstrapFirstAdministratorUseCase;
@@ -76,12 +77,20 @@ public class IdentityConfiguration {
   }
 
   @Bean
+  AcceptPendingInvitationUseCase acceptPendingInvitationUseCase(
+      UserAccountRepository accounts, AuditLogRecorder auditLog) {
+    return new AcceptPendingInvitationUseCase(accounts, auditLog);
+  }
+
+  @Bean
   AuthorizationPort authorizationPort(
       CurrentSubjectPort currentSubject,
       UserAccountRepository accounts,
       PermissionMatrixRepository permissions,
-      AuditLogRecorder auditLog) {
-    return new IdentityAuthorizationService(currentSubject, accounts, permissions, auditLog);
+      AuditLogRecorder auditLog,
+      AcceptPendingInvitationUseCase acceptPendingInvitation) {
+    return new IdentityAuthorizationService(
+        currentSubject, accounts, permissions, auditLog, acceptPendingInvitation);
   }
 
   @Bean
@@ -89,8 +98,10 @@ public class IdentityConfiguration {
       CurrentSubjectPort currentSubject,
       UserAccountRepository accounts,
       PersonDirectoryPort personDirectory,
-      AuditLogRecorder auditLog) {
-    return new GetMyProfileUseCase(currentSubject, accounts, personDirectory, auditLog);
+      AuditLogRecorder auditLog,
+      AcceptPendingInvitationUseCase acceptPendingInvitation) {
+    return new GetMyProfileUseCase(
+        currentSubject, accounts, personDirectory, auditLog, acceptPendingInvitation);
   }
 
   @Bean

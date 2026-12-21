@@ -24,7 +24,6 @@ public record ApiError(
               "PROTECTED_PERMISSION",
               "PERMISSION_ALREADY_GRANTED",
               "PERMISSION_NOT_GRANTED",
-              "PERSON_NOT_FOUND",
               "ACCOUNT_ALREADY_EXISTS_FOR_PERSON",
               "ACCOUNT_CONFLICT",
               "INVITATION_ALREADY_ACCEPTED",

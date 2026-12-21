@@ -1,6 +1,7 @@
 package fr.unify.identity.infrastructure.persistence;
 
 import fr.unify.identity.application.UserAccountRepository;
+import fr.unify.identity.domain.InvitationStatus;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import java.util.Objects;
@@ -31,6 +32,13 @@ public class JpaUserAccountRepositoryAdapter implements UserAccountRepository {
   @Override
   public Optional<UserAccount> findByPersonId(UUID personId) {
     return repository.findByPersonId(personId).map(UserAccountEntity::toDomain);
+  }
+
+  @Override
+  public boolean markInvitationAccepted(UUID accountId) {
+    return repository.markInvitationAccepted(
+            accountId, InvitationStatus.ACCEPTED, InvitationStatus.PENDING)
+        == 1;
   }
 
   @Override

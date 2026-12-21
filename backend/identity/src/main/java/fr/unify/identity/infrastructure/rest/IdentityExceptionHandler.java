@@ -78,6 +78,6 @@ public class IdentityExceptionHandler {
         .body(
             ApiError.of(
                 IDENTITY_PROVIDER_UNAVAILABLE,
-                "Le fournisseur d'identité est indisponible ; aucun compte n'a été créé."));
+                "Le fournisseur d'identité est indisponible ; la demande n'a pas pu être traitée."));
   }
 }

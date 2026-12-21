@@ -174,20 +174,20 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
         });
   }
 
-  private static <T> T adminCall(String action, Supplier<T> call) {
+  private static <T> T adminCall(String operation, Supplier<T> call) {
     try {
       return call.get();
     } catch (RestClientResponseException exception) {
       throw new IdentityProviderException(
           "API Admin Keycloak indisponible : "
-              + action
+              + operation
               + " a échoué (HTTP "
               + exception.getStatusCode().value()
               + ")",
           exception);
     } catch (RestClientException exception) {
       throw new IdentityProviderException(
-          "API Admin Keycloak indisponible : " + action + " a échoué", exception);
+          "API Admin Keycloak indisponible : " + operation + " a échoué", exception);
     }
   }
 

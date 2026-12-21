@@ -665,7 +665,8 @@ class PermissionMatrixIntegrationTest {
     Person person =
         personRepository.save(
             Person.create("Matrix", "Test", LocalDate.of(1990, 1, 1), email, null));
-    userAccountRepository.save(UserAccount.create(person.id(), subject, Set.of(profile)));
+    userAccountRepository.save(
+        UserAccount.create(person.id(), subject, Set.of(profile)).acceptInvitation());
     return person.id();
   }
 

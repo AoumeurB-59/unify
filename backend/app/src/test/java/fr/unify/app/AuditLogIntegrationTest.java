@@ -212,7 +212,8 @@ class AuditLogIntegrationTest {
                 null));
     userAccountRepository.save(
         UserAccount.create(
-            nonAdminPerson.id(), "subject-refus", java.util.Set.of(Profile.INTERVENANT)));
+                nonAdminPerson.id(), "subject-refus", java.util.Set.of(Profile.INTERVENANT))
+            .acceptInvitation());
     Person disabledPerson =
         personRepository.save(
             Person.create(
@@ -286,7 +287,8 @@ class AuditLogIntegrationTest {
                 "Liste", "Refuse", LocalDate.of(1990, 4, 4), "liste.refuse@example.test", null));
     userAccountRepository.save(
         UserAccount.create(
-            deniedPerson.id(), "subject-liste-refus", java.util.Set.of(Profile.INTERVENANT)));
+                deniedPerson.id(), "subject-liste-refus", java.util.Set.of(Profile.INTERVENANT))
+            .acceptInvitation());
     client
         .get()
         .uri("/api/v1/persons")

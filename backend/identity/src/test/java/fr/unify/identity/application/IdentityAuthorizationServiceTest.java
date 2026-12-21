@@ -28,12 +28,15 @@ class IdentityAuthorizationServiceTest {
   private Optional<String> subject = Optional.of(SUBJECT);
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final CurrentSubjectPort currentSubject = () -> subject;
+  private final AcceptPendingInvitationUseCase acceptPendingInvitation =
+      new AcceptPendingInvitationUseCase(accounts, auditLog);
   private final IdentityAuthorizationService service =
-      new IdentityAuthorizationService(currentSubject, accounts, matrix, auditLog);
+      new IdentityAuthorizationService(
+          currentSubject, accounts, matrix, auditLog, acceptPendingInvitation);
 
   @Test
   void allowsWhenOneOfTheProfilesGrantsThePermission() {
-    accounts.add(UserAccount.create(PERSON_ID, SUBJECT, Set.of(Profile.ADMINISTRATEUR)));
+    accounts.add(acceptedAccount(Set.of(Profile.ADMINISTRATEUR)));
     matrix.grant(Profile.ADMINISTRATEUR, IdentityPermissions.ACCOUNT_READ);
 
     assertThatCode(() -> service.require(IdentityPermissions.ACCOUNT_READ))
@@ -43,9 +46,7 @@ class IdentityAuthorizationServiceTest {
 
   @Test
   void unionsPermissionsAcrossCumulativeProfiles() {
-    accounts.add(
-        UserAccount.create(
-            PERSON_ID, SUBJECT, EnumSet.of(Profile.INTERVENANT, Profile.PERSONNEL_ADMINISTRATIF)));
+    accounts.add(acceptedAccount(EnumSet.of(Profile.INTERVENANT, Profile.PERSONNEL_ADMINISTRATIF)));
     matrix.grant(Profile.INTERVENANT, IdentityPermissions.ACCOUNT_READ);
     matrix.grant(Profile.PERSONNEL_ADMINISTRATIF, IdentityPermissions.ACCOUNT_UPDATE);
 
@@ -55,7 +56,7 @@ class IdentityAuthorizationServiceTest {
 
   @Test
   void deniesWhenNoProfileGrantsThePermission() {
-    accounts.add(UserAccount.create(PERSON_ID, SUBJECT, Set.of(Profile.ELEVE_ADHERENT)));
+    accounts.add(acceptedAccount(Set.of(Profile.ELEVE_ADHERENT)));
 
     assertThatThrownBy(() -> service.require(IdentityPermissions.ACCOUNT_READ))
         .isInstanceOf(AccessDeniedException.class);
@@ -73,7 +74,7 @@ class IdentityAuthorizationServiceTest {
 
   @Test
   void deniesWhenPermissionComesFromAnotherModule() {
-    accounts.add(UserAccount.create(PERSON_ID, SUBJECT, Set.of(Profile.ADMINISTRATEUR)));
+    accounts.add(acceptedAccount(Set.of(Profile.ADMINISTRATEUR)));
     matrix.grant(Profile.ADMINISTRATEUR, IdentityPermissions.ACCOUNT_READ);
     Permission personRead = new Permission("person", "person", PermissionAction.READ);
 
@@ -138,5 +139,52 @@ class IdentityAuthorizationServiceTest {
   @Test
   void rejectsNullPermission() {
     assertThatThrownBy(() -> service.require(null)).isInstanceOf(NullPointerException.class);
+  }
+
+  @Test
+  void acceptsPendingInvitationOnFirstAuthorizedAccessAndAuditsIt() {
+    accounts.add(UserAccount.create(PERSON_ID, SUBJECT, Set.of(Profile.ADMINISTRATEUR)));
+    matrix.grant(Profile.ADMINISTRATEUR, IdentityPermissions.ACCOUNT_READ);
+
+    service.require(IdentityPermissions.ACCOUNT_READ);
+
+    assertThat(accounts.findBySubject(SUBJECT))
+        .get()
+        .extracting(UserAccount::invitationStatus)
+        .isEqualTo(fr.unify.identity.domain.InvitationStatus.ACCEPTED);
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.actor()).isEqualTo(SUBJECT);
+          assertThat(event.eventType()).isEqualTo(AuditEventType.INVITATION_ACCEPTED);
+          assertThat(event.personId()).isEqualTo(PERSON_ID);
+          assertThat(event.details()).containsEntry("profiles", "ADMINISTRATEUR,ELEVE_ADHERENT");
+        });
+  }
+
+  @Test
+  void doesNotAcceptPendingInvitationOfDisabledAccount() {
+    UserAccount disabled =
+        UserAccount.reconstitute(
+            UUID.randomUUID(),
+            PERSON_ID,
+            SUBJECT,
+            fr.unify.identity.domain.AccountStatus.DISABLED,
+            fr.unify.identity.domain.InvitationStatus.PENDING,
+            java.time.Instant.parse("2026-01-15T10:15:30Z"),
+            Set.of(Profile.ADMINISTRATEUR));
+    accounts.add(disabled);
+    matrix.grant(Profile.ADMINISTRATEUR, IdentityPermissions.ACCOUNT_READ);
+
+    assertThatThrownBy(() -> service.require(IdentityPermissions.ACCOUNT_READ))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThat(accounts.findBySubject(SUBJECT))
+        .get()
+        .extracting(UserAccount::invitationStatus)
+        .isEqualTo(fr.unify.identity.domain.InvitationStatus.PENDING);
+  }
+
+  private static UserAccount acceptedAccount(Set<Profile> profiles) {
+    return UserAccount.create(PERSON_ID, SUBJECT, profiles).acceptInvitation();
   }
 }

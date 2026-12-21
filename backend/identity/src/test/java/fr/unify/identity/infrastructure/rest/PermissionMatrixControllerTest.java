@@ -90,6 +90,11 @@ class PermissionMatrixControllerTest {
           }
 
           @Override
+          public boolean markInvitationAccepted(UUID accountId) {
+            return false;
+          }
+
+          @Override
           public boolean existsByPersonId(UUID personId) {
             return PERSON_ID.equals(personId);
           }

@@ -10,7 +10,6 @@ final class FakeIdentityProvider implements IdentityProviderPort {
   private final List<String> mfaSubjects = new ArrayList<>();
   private final List<String> activationSubjects = new ArrayList<>();
   private Optional<String> existingSubject = Optional.empty();
-  private String createdSubject = "subject-created";
   private boolean failActivation;
 
   List<IdentityProviderUser> createdUsers() {
@@ -27,10 +26,6 @@ final class FakeIdentityProvider implements IdentityProviderPort {
 
   void existingSubject(Optional<String> subject) {
     existingSubject = subject;
-  }
-
-  void createdSubject(String subject) {
-    createdSubject = subject;
   }
 
   void failActivation(boolean fail) {
@@ -55,7 +50,7 @@ final class FakeIdentityProvider implements IdentityProviderPort {
   @Override
   public String createUser(IdentityProviderUser user) {
     createdUsers.add(user);
-    return createdSubject;
+    return "subject-created";
   }
 
   @Override

@@ -29,8 +29,11 @@ class GetMyProfileUseCaseTest {
   private final PersonDirectoryPort personDirectory =
       personId -> Optional.ofNullable(persons.get(personId));
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
+  private final AcceptPendingInvitationUseCase acceptPendingInvitation =
+      new AcceptPendingInvitationUseCase(accounts, auditLog);
   private final GetMyProfileUseCase useCase =
-      new GetMyProfileUseCase(currentSubject, accounts, personDirectory, auditLog);
+      new GetMyProfileUseCase(
+          currentSubject, accounts, personDirectory, auditLog, acceptPendingInvitation);
 
   @Test
   void returnsIdentityEmailAndProfilesOfAuthenticatedAccount() {

@@ -21,16 +21,20 @@ public final class IdentityAuthorizationService implements AuthorizationPort {
   private final UserAccountRepository accounts;
   private final PermissionMatrixRepository permissions;
   private final AuditLogRecorder auditLog;
+  private final AcceptPendingInvitationUseCase acceptPendingInvitation;
 
   public IdentityAuthorizationService(
       CurrentSubjectPort currentSubject,
       UserAccountRepository accounts,
       PermissionMatrixRepository permissions,
-      AuditLogRecorder auditLog) {
+      AuditLogRecorder auditLog,
+      AcceptPendingInvitationUseCase acceptPendingInvitation) {
     this.currentSubject = Objects.requireNonNull(currentSubject, "currentSubject");
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.permissions = Objects.requireNonNull(permissions, "permissions");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
+    this.acceptPendingInvitation =
+        Objects.requireNonNull(acceptPendingInvitation, "acceptPendingInvitation");
   }
 
   @Override
@@ -43,6 +47,7 @@ public final class IdentityAuthorizationService implements AuthorizationPort {
       throw new AccessDeniedException("Aucun compte actif pour le sujet authentifié");
     }
     AccountAccess.requireActive(subject, account, auditLog);
+    account = acceptPendingInvitation.acceptIfPending(subject, account);
     Map<Profile, Set<Permission>> matrix = permissions.findPermissionsByProfile(account.profiles());
     Set<Permission> effective = account.effectivePermissions(matrix);
     if (!effective.contains(permission)) {

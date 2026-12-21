@@ -9,13 +9,19 @@ import java.util.stream.Collectors;
 /** Fabrique les événements d'audit liés aux invitations et au cycle de vie des comptes. */
 final class AccountAudit {
 
-  static final String PROFILES = "profiles";
+  private static final String PROFILES = "profiles";
 
   private AccountAudit() {}
 
   static AuditEvent invitationEvent(String actor, AuditEventType eventType, UserAccount account) {
     return new AuditEvent(
         actor, eventType, account.personId(), Map.of(PROFILES, profiles(account)));
+  }
+
+  static String requireAuthenticatedActor(CurrentSubjectPort currentSubject) {
+    return currentSubject
+        .currentSubject()
+        .orElseThrow(() -> new IllegalStateException("Aucun sujet authentifié"));
   }
 
   static String profiles(UserAccount account) {

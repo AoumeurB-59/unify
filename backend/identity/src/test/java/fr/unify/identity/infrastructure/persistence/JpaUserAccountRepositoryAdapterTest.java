@@ -71,6 +71,17 @@ class JpaUserAccountRepositoryAdapterTest {
   }
 
   @Test
+  void marksInvitationAcceptedAtomically() {
+    UUID accountId = UUID.randomUUID();
+    when(springRepository.markInvitationAccepted(
+            accountId, InvitationStatus.ACCEPTED, InvitationStatus.PENDING))
+        .thenReturn(1);
+
+    assertThat(adapter.markInvitationAccepted(accountId)).isTrue();
+    assertThat(adapter.markInvitationAccepted(UUID.randomUUID())).isFalse();
+  }
+
+  @Test
   void delegatesPersonExistence() {
     when(springRepository.existsByPersonId(PERSON_ID)).thenReturn(true);
 

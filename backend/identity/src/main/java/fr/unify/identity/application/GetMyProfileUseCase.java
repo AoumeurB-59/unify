@@ -1,6 +1,5 @@
 package fr.unify.identity.application;
 
-import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.UserAccount;
 import java.util.Objects;
 
@@ -11,16 +10,20 @@ public final class GetMyProfileUseCase {
   private final UserAccountRepository accounts;
   private final PersonDirectoryPort personDirectory;
   private final AuditLogRecorder auditLog;
+  private final AcceptPendingInvitationUseCase acceptPendingInvitation;
 
   public GetMyProfileUseCase(
       CurrentSubjectPort currentSubject,
       UserAccountRepository accounts,
       PersonDirectoryPort personDirectory,
-      AuditLogRecorder auditLog) {
+      AuditLogRecorder auditLog,
+      AcceptPendingInvitationUseCase acceptPendingInvitation) {
     this.currentSubject = Objects.requireNonNull(currentSubject, "currentSubject");
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.personDirectory = Objects.requireNonNull(personDirectory, "personDirectory");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
+    this.acceptPendingInvitation =
+        Objects.requireNonNull(acceptPendingInvitation, "acceptPendingInvitation");
   }
 
   public MyProfile get() {
@@ -28,7 +31,7 @@ public final class GetMyProfileUseCase {
     UserAccount account =
         accounts.findBySubject(subject).orElseThrow(() -> new AccountNotFoundException(subject));
     AccountAccess.requireActive(subject, account, auditLog);
-    UserAccount resolved = acceptPendingInvitation(subject, account);
+    UserAccount resolved = acceptPendingInvitation.acceptIfPending(subject, account);
     PersonSummary person =
         personDirectory
             .findById(resolved.personId())
@@ -42,15 +45,5 @@ public final class GetMyProfileUseCase {
         person.birthDate(),
         person.email(),
         resolved.profiles());
-  }
-
-  private UserAccount acceptPendingInvitation(String subject, UserAccount account) {
-    if (!account.isInvitationPending()) {
-      return account;
-    }
-    UserAccount accepted = accounts.save(account.acceptInvitation());
-    auditLog.record(
-        AccountAudit.invitationEvent(subject, AuditEventType.INVITATION_ACCEPTED, accepted));
-    return accepted;
   }
 }

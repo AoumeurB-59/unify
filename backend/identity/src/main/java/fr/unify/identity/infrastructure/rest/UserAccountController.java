@@ -67,8 +67,8 @@ public class UserAccountController {
     @ApiResponse(
         responseCode = "400",
         description =
-            "Aucun Profil choisi (`VALIDATION_ERROR`, `details[].code=REQUIRED`) ou requête mal"
-                + " formée (`INVALID_REQUEST`)",
+            "Profils invalides (`VALIDATION_ERROR`, `details[].code=REQUIRED` ou"
+                + " `INVALID_PROFILE`) ou requête mal formée (`INVALID_REQUEST`)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "403",

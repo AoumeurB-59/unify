@@ -69,10 +69,7 @@ public class InviteUserAccountUseCase {
     }
     identityProvider.sendActivationEmail(subject);
     UserAccount saved = accounts.save(account);
-    String actor =
-        currentSubject
-            .currentSubject()
-            .orElseThrow(() -> new IllegalStateException("Aucun sujet authentifié"));
+    String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
     auditLog.record(AccountAudit.invitationEvent(actor, AuditEventType.INVITATION_SENT, saved));
     return saved;
   }

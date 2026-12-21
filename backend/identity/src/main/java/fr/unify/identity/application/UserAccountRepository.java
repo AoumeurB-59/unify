@@ -14,6 +14,12 @@ public interface UserAccountRepository {
 
   Optional<UserAccount> findByPersonId(UUID personId);
 
+  /**
+   * Passe atomiquement l'invitation d'un Compte utilisateur de {@code PENDING} à {@code ACCEPTED}
+   * et retourne {@code true} si la transition a eu lieu (idempotent et sûr en concurrence).
+   */
+  boolean markInvitationAccepted(UUID accountId);
+
   boolean existsByPersonId(UUID personId);
 
   /** Retourne un Compte utilisateur portant le Profil demandé, s'il en existe au moins un. */

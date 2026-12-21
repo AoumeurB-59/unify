@@ -146,6 +146,13 @@ class MyProfileControllerTest {
           }
 
           @Override
+          public boolean markInvitationAccepted(UUID accountId) {
+            return accountsBySubject.values().stream()
+                .anyMatch(
+                    account -> account.id().equals(accountId) && account.isInvitationPending());
+          }
+
+          @Override
           public boolean existsByPersonId(UUID personId) {
             return false;
           }
@@ -160,7 +167,9 @@ class MyProfileControllerTest {
             () -> subject,
             accounts,
             personId -> PERSON_ID.equals(personId) ? Optional.of(PERSON) : Optional.empty(),
-            NO_OP_RECORDER);
+            NO_OP_RECORDER,
+            new fr.unify.identity.application.AcceptPendingInvitationUseCase(
+                accounts, NO_OP_RECORDER));
     return RestTestClient.bindToController(new MyProfileController(useCase))
         .configureServer(builder ->
             builder.setControllerAdvice(new IdentityExceptionHandler(), new ApiExceptionHandler()))

@@ -11,9 +11,14 @@ final class FakeUserAccountRepository implements UserAccountRepository {
 
   private final Map<UUID, UserAccount> accounts = new LinkedHashMap<>();
   private int saveCount;
+  private boolean rejectInvitationTransition;
 
   void add(UserAccount account) {
     accounts.put(account.id(), account);
+  }
+
+  void rejectInvitationTransition() {
+    rejectInvitationTransition = true;
   }
 
   int saveCount() {
@@ -39,6 +44,17 @@ final class FakeUserAccountRepository implements UserAccountRepository {
     return accounts.values().stream()
         .filter(account -> account.personId().equals(personId))
         .findFirst();
+  }
+
+  @Override
+  public boolean markInvitationAccepted(UUID accountId) {
+    UserAccount account = accounts.get(accountId);
+    if (rejectInvitationTransition || account == null || !account.isInvitationPending()) {
+      return false;
+    }
+    saveCount++;
+    accounts.put(accountId, account.acceptInvitation());
+    return true;
   }
 
   @Override

@@ -81,6 +81,16 @@ class UserAccountControllerTest {
           }
 
           @Override
+          public boolean markInvitationAccepted(UUID accountId) {
+            UserAccount account = stored.get(accountId);
+            if (account == null || !account.isInvitationPending()) {
+              return false;
+            }
+            stored.put(accountId, account.acceptInvitation());
+            return true;
+          }
+
+          @Override
           public boolean existsByPersonId(UUID personId) {
             return stored.values().stream().anyMatch(a -> a.personId().equals(personId));
           }
