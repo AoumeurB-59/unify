@@ -1,14 +1,19 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProfileApiError, type ProfileApi, type UserProfile } from '../api/profile';
+import type { AuthenticatedUser } from '../auth/authClient';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
-import { TEST_PROFILE, TEST_USER, makeProfile } from '../test/fixtures';
+import { TEST_PROFILE, TEST_USER, makeProfile, makeUser } from '../test/fixtures';
 import { AuthenticatedSpace } from './AuthenticatedSpace';
 
-function renderSpace(
-  profileApi: ProfileApi,
-  onSessionCheck: () => Promise<void> = vi.fn(() => Promise.resolve()),
-) {
+type SessionCheck = (() => Promise<AuthenticatedUser | null>) &
+  ReturnType<typeof vi.fn<() => Promise<AuthenticatedUser | null>>>;
+
+function mockSessionCheck(result: AuthenticatedUser | null = null): SessionCheck {
+  return vi.fn(() => Promise.resolve(result));
+}
+
+function renderSpace(profileApi: ProfileApi, onSessionCheck: SessionCheck = mockSessionCheck()) {
   return render(
     <PreferencesProvider>
       <AuthenticatedSpace
@@ -50,7 +55,7 @@ describe('AuthenticatedSpace', () => {
   });
 
   it('demande une vérification de session si l’API répond 401', async () => {
-    const onSessionCheck = vi.fn(() => Promise.resolve());
+    const onSessionCheck = mockSessionCheck(null);
     const getMyProfile = vi
       .fn<ProfileApi['getMyProfile']>()
       .mockRejectedValue(new ProfileApiError(401, 'HTTP 401'));
@@ -61,16 +66,42 @@ describe('AuthenticatedSpace', () => {
     });
   });
 
-  it('signale un compte désactivé sans proposer de nouvel essai', async () => {
+  it('signale une session expirée si le jeton n’a pas changé après un 401', async () => {
+    const onSessionCheck = mockSessionCheck(makeUser());
+    const getMyProfile = vi
+      .fn<ProfileApi['getMyProfile']>()
+      .mockRejectedValue(new ProfileApiError(401, 'HTTP 401'));
+    renderSpace({ getMyProfile }, onSessionCheck);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Votre session a expiré. Veuillez vous reconnecter.',
+    );
+    expect(onSessionCheck).toHaveBeenCalledOnce();
+    expect(getMyProfile).toHaveBeenCalledOnce();
+  });
+
+  it('signale un Compte utilisateur désactivé sans proposer de nouvel essai', async () => {
     const getMyProfile = vi
       .fn<ProfileApi['getMyProfile']>()
       .mockRejectedValue(new ProfileApiError(403, 'HTTP 403'));
     renderSpace({ getMyProfile });
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      /Votre compte est désactivé ou introuvable/,
+      /Votre Compte utilisateur est désactivé ou introuvable/,
     );
     expect(screen.queryByRole('button', { name: 'Réessayer' })).not.toBeInTheDocument();
+  });
+
+  it('propose un nouvel essai pour une erreur passagère', async () => {
+    const getMyProfile = vi
+      .fn<ProfileApi['getMyProfile']>()
+      .mockRejectedValue(new ProfileApiError(null, 'Réponse du profil invalide'));
+    renderSpace({ getMyProfile });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Impossible de charger votre profil.',
+    );
+    expect(screen.getByRole('button', { name: 'Réessayer' })).toBeInTheDocument();
   });
 
   it('affiche la page profil sur la route dédiée', async () => {
@@ -81,7 +112,7 @@ describe('AuthenticatedSpace', () => {
           user={TEST_USER}
           profileApi={{ getMyProfile }}
           route="profile"
-          onSessionCheck={vi.fn(() => Promise.resolve())}
+          onSessionCheck={mockSessionCheck()}
         />
       </PreferencesProvider>,
     );

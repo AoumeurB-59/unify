@@ -105,11 +105,9 @@ describe('thèmes clair et sombre', () => {
     const root = document.documentElement;
     expect(root.dataset.theme).toBe('dark');
     expect(root.style.colorScheme).toBe('dark');
-    const variables = new Map(themeCssVariables('dark'));
-    expect(root.style.getPropertyValue('--color-background')).toBe(
-      variables.get('--color-background'),
-    );
-    expect(root.style.getPropertyValue('--color-text')).toBe(THEME_PALETTES.dark.text);
+    expect(root.style.getPropertyValue('--color-background')).toBe('#0d151f');
+    expect(root.style.getPropertyValue('--color-text')).toBe('#eef4fa');
+    expect(themeCssVariables('dark')).toHaveLength(11);
   });
 
   it('expose le thème résolu et bascule en préférence explicite conservée', () => {

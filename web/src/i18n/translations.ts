@@ -30,7 +30,7 @@ const french = {
   'dashboard.parisTimeLabel': 'Heure de Paris',
   'dashboard.profilesTitle': 'Profils attribués',
   'dashboard.spacesTitle': 'Vos espaces',
-  'dashboard.noSpaces': 'Aucun espace n’est attribué à votre compte.',
+  'dashboard.noSpaces': 'Aucun espace n’est attribué à votre Compte utilisateur.',
   'dashboard.adminTitle': 'Administration',
   'dashboard.adminDescription':
     'Gérez les Personnes, les comptes utilisateur, la matrice des permissions et le journal d’audit.',
@@ -48,7 +48,7 @@ const french = {
   'profile.title': 'Mon profil',
   'profile.loadError': 'Impossible de charger votre profil.',
   'profile.accountInactive':
-    'Votre compte est désactivé ou introuvable. Contactez un administrateur.',
+    'Votre Compte utilisateur est désactivé ou introuvable. Contactez un administrateur.',
   'profile.retry': 'Réessayer',
   'profile.identityTitle': 'Identité',
   'profile.lastName': 'Nom',
@@ -61,7 +61,7 @@ const french = {
     'Les formats régionaux restent français quelle que soit la langue choisie.',
   'profile.regionalDate': 'Date',
   'profile.regionalTime': 'Heure (24 h)',
-  'profile.regionalCurrency': 'Devise (EUR)',
+  'profile.regionalCurrency': 'Exemple de montant (EUR)',
   'profile.regionalTimeZone': 'Fuseau horaire',
   'profile.ADMINISTRATEUR': 'Administrateur',
   'profile.PERSONNEL_ADMINISTRATIF': 'Personnel administratif',
@@ -71,6 +71,7 @@ const french = {
   'settings.language': 'Langue',
   'settings.themeToLight': 'Passer au thème clair',
   'settings.themeToDark': 'Passer au thème sombre',
+  'settings.themeFollowSystem': 'Suivre le système',
 } as const;
 
 export type TranslationKey = keyof typeof french;
@@ -98,7 +99,7 @@ const arabic: Record<TranslationKey, string> = {
   'dashboard.parisTimeLabel': 'توقيت باريس',
   'dashboard.profilesTitle': 'الملفات الشخصية الممنوحة',
   'dashboard.spacesTitle': 'مساحاتك',
-  'dashboard.noSpaces': 'لا توجد مساحات ممنوحة لحسابك.',
+  'dashboard.noSpaces': 'لا توجد مساحات ممنوحة لحساب المستخدم الخاص بك.',
   'dashboard.adminTitle': 'الإدارة',
   'dashboard.adminDescription': 'أدر الأشخاص وحسابات المستخدمين ومصفوفة الصلاحيات وسجل التدقيق.',
   'dashboard.staffTitle': 'المتابعة الإدارية',
@@ -111,7 +112,7 @@ const arabic: Record<TranslationKey, string> = {
   'dashboard.parentDescription': 'تابع تسجيلات أبنائك ومستواهم الدراسي.',
   'profile.title': 'ملفي الشخصي',
   'profile.loadError': 'تعذّر تحميل ملفك الشخصي.',
-  'profile.accountInactive': 'حسابك معطّل أو غير موجود. يرجى التواصل مع المسؤول.',
+  'profile.accountInactive': 'حساب المستخدم الخاص بك معطّل أو غير موجود. يرجى التواصل مع المسؤول.',
   'profile.retry': 'إعادة المحاولة',
   'profile.identityTitle': 'الهوية',
   'profile.lastName': 'اللقب',
@@ -123,7 +124,7 @@ const arabic: Record<TranslationKey, string> = {
   'profile.regionalHint': 'تبقى التنسيقات الإقليمية فرنسية مهما كانت اللغة المختارة.',
   'profile.regionalDate': 'التاريخ',
   'profile.regionalTime': 'الوقت (24 ساعة)',
-  'profile.regionalCurrency': 'العملة (EUR)',
+  'profile.regionalCurrency': 'مثال مبلغ (EUR)',
   'profile.regionalTimeZone': 'المنطقة الزمنية',
   'profile.ADMINISTRATEUR': 'مسؤول',
   'profile.PERSONNEL_ADMINISTRATIF': 'الطاقم الإداري',
@@ -133,6 +134,7 @@ const arabic: Record<TranslationKey, string> = {
   'settings.language': 'اللغة',
   'settings.themeToLight': 'التبديل إلى المظهر الفاتح',
   'settings.themeToDark': 'التبديل إلى المظهر الداكن',
+  'settings.themeFollowSystem': 'اتّباع إعداد النظام',
 };
 
 export const TRANSLATIONS: Record<Language, Record<TranslationKey, string>> = {

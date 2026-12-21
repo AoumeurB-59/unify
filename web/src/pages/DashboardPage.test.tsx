@@ -83,7 +83,9 @@ describe('DashboardPage en français', () => {
   it('signale l’absence d’espace si aucun Profil n’est attribué', () => {
     renderDashboard([]);
 
-    expect(screen.getByText('Aucun espace n’est attribué à votre compte.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Aucun espace n’est attribué à votre Compte utilisateur.'),
+    ).toBeInTheDocument();
     expect(screen.queryAllByRole('article')).toHaveLength(0);
   });
 });

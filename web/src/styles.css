@@ -1,45 +1,29 @@
+/*
+ * Les variables de couleurs et de police sont posées par applyTheme/applyLanguage
+ * (web/src/preferences/theme.ts, web/src/i18n/I18nProvider.tsx), seule source de vérité.
+ * Les valeurs système ci-dessous ne servent qu'avant l'exécution de React.
+ */
 :root {
-  --font-family-base:
-    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --color-background: #f4f7fb;
-  --color-surface: #ffffff;
-  --color-surface-muted: #e6eef7;
-  --color-text: #10202f;
-  --color-text-muted: #44596e;
-  --color-primary: #1a5590;
-  --color-on-primary: #ffffff;
-  --color-border: #6e879f;
-  --color-focus: #0b4a86;
-  --color-danger-text: #8c1d18;
-  --color-danger-surface: #fdecea;
+  --font-family-base: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  --color-background: Canvas;
+  --color-surface: Canvas;
+  --color-surface-muted: ButtonFace;
+  --color-text: CanvasText;
+  --color-text-muted: GrayText;
+  --color-primary: LinkText;
+  --color-on-primary: Canvas;
+  --color-border: ButtonBorder;
+  --color-focus: Highlight;
+  --color-danger-text: MarkText;
+  --color-danger-surface: Canvas;
 
-  color-scheme: light;
+  color-scheme: light dark;
   font-family: var(--font-family-base);
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --color-background: #0d151f;
-    --color-surface: #162231;
-    --color-surface-muted: #223347;
-    --color-text: #eef4fa;
-    --color-text-muted: #b5c7d8;
-    --color-primary: #8fc3f5;
-    --color-on-primary: #0b1b2b;
-    --color-border: #7d99b5;
-    --color-focus: #9fd0ff;
-    --color-danger-text: #ffb4ab;
-    --color-danger-surface: #4d1f1c;
-
-    color-scheme: dark;
-  }
-}
-
 :root[lang='ar'] {
-  --font-family-base:
-    'Noto Sans Arabic', 'Noto Naskh Arabic', 'Segoe UI', Tahoma, Arial, sans-serif;
   line-height: 1.7;
 }
 

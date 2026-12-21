@@ -14,6 +14,18 @@ export interface AppProps {
   profileApi?: ProfileApi;
 }
 
+function ActionError({ error }: { error: TranslationKey | null }) {
+  const { t } = useI18n();
+  if (error === null) {
+    return null;
+  }
+  return (
+    <p role="alert" className="alert">
+      {t(error)}
+    </p>
+  );
+}
+
 interface AnonymousScreenProps {
   sessionExpired: boolean;
   actionError: TranslationKey | null;
@@ -30,11 +42,7 @@ function AnonymousScreen({ sessionExpired, actionError, onLogin }: AnonymousScre
           {t('auth.sessionExpired')}
         </p>
       )}
-      {actionError !== null && (
-        <p role="alert" className="alert">
-          {t(actionError)}
-        </p>
-      )}
+      <ActionError error={actionError} />
       <button type="button" className="button" onClick={onLogin}>
         {t('auth.login')}
       </button>
@@ -43,12 +51,12 @@ function AnonymousScreen({ sessionExpired, actionError, onLogin }: AnonymousScre
 }
 
 function AppContent({ auth, profileApi }: Required<AppProps>) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { route, navigate } = useRoute();
   const { state, actionError, login, logout, checkSession } = useAuthSession(auth);
 
   function handleLogin() {
-    void login();
+    void login(language);
   }
 
   const handleLogout = useCallback(() => {
@@ -72,8 +80,9 @@ function AppContent({ auth, profileApi }: Required<AppProps>) {
     );
   } else if (state.status === 'error') {
     content = (
-      <section className="status-panel" role="alert">
-        <p>{t('auth.loginError')}</p>
+      <section className="status-panel">
+        <p role="alert">{t('auth.loginError')}</p>
+        <ActionError error={actionError} />
         <button type="button" className="button" onClick={handleLogin}>
           {t('auth.login')}
         </button>
@@ -82,11 +91,7 @@ function AppContent({ auth, profileApi }: Required<AppProps>) {
   } else {
     content = (
       <>
-        {actionError !== null && (
-          <p role="alert" className="alert">
-            {t(actionError)}
-          </p>
-        )}
+        <ActionError error={actionError} />
         <AuthenticatedSpace
           user={state.user}
           profileApi={profileApi}

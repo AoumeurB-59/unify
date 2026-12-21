@@ -1,4 +1,5 @@
-import { PROFILE_LABEL_KEYS, type UserProfile } from '../api/profile';
+import type { UserProfile } from '../api/profile';
+import { ProfileBadges } from '../components/ProfileBadges';
 import {
   REGIONAL_TIME_ZONE_LABEL,
   formatCurrency,
@@ -38,13 +39,7 @@ export function ProfilePage({ profile }: { profile: UserProfile }) {
 
       <section className="page-section" aria-labelledby="profile-profiles-title">
         <h3 id="profile-profiles-title">{t('profile.profilesTitle')}</h3>
-        <ul className="badge-list" aria-label={t('profile.profilesTitle')}>
-          {profile.profiles.map((code) => (
-            <li key={code} className="badge">
-              {t(PROFILE_LABEL_KEYS[code])}
-            </li>
-          ))}
-        </ul>
+        <ProfileBadges profiles={profile.profiles} label={t('profile.profilesTitle')} />
       </section>
 
       <section className="page-section" aria-labelledby="profile-regional-title">

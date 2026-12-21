@@ -1,9 +1,11 @@
 import {
   UserManager,
   WebStorageStateStore,
+  type SigninRedirectArgs,
   type User,
   type UserManagerSettings,
 } from 'oidc-client-ts';
+import type { Language } from '../i18n/translations';
 import { CALLBACK_PATH, oidcConfig, type OidcConfig } from './oidcConfig';
 
 export interface AuthenticatedUser {
@@ -13,17 +15,23 @@ export interface AuthenticatedUser {
   expiresAt: number | null;
 }
 
+export interface RestoredSession {
+  user: AuthenticatedUser | null;
+  expired: boolean;
+}
+
 export interface AuthClient {
   isCallbackUrl: () => boolean;
+  restoreSession: () => Promise<RestoredSession>;
   getCurrentUser: () => Promise<AuthenticatedUser | null>;
-  login: () => Promise<void>;
+  login: (language?: Language) => Promise<void>;
   completeLogin: () => Promise<AuthenticatedUser>;
   logout: () => Promise<void>;
 }
 
 export interface UserManagerLike {
   getUser: () => Promise<User | null>;
-  signinRedirect: () => Promise<void>;
+  signinRedirect: (args?: SigninRedirectArgs) => Promise<void>;
   signinRedirectCallback: () => Promise<User>;
   signinSilent: () => Promise<User | null>;
   removeUser: () => Promise<void>;
@@ -71,25 +79,32 @@ export class OidcAuthClient implements AuthClient {
     return this.pathname() === CALLBACK_PATH;
   }
 
-  async getCurrentUser(): Promise<AuthenticatedUser | null> {
+  async restoreSession(): Promise<RestoredSession> {
     const user = await this.manager.getUser();
     if (user === null) {
-      return null;
+      return { user: null, expired: false };
     }
     if (!user.expired) {
-      return toAuthenticatedUser(user);
+      return { user: toAuthenticatedUser(user), expired: false };
     }
     try {
       const renewed = await this.manager.signinSilent();
-      return renewed === null ? null : toAuthenticatedUser(renewed);
+      return renewed === null
+        ? { user: null, expired: true }
+        : { user: toAuthenticatedUser(renewed), expired: false };
     } catch {
       await this.manager.removeUser();
-      return null;
+      return { user: null, expired: true };
     }
   }
 
-  async login(): Promise<void> {
-    await this.manager.signinRedirect();
+  async getCurrentUser(): Promise<AuthenticatedUser | null> {
+    const restored = await this.restoreSession();
+    return restored.user;
+  }
+
+  async login(language: Language = 'fr'): Promise<void> {
+    await this.manager.signinRedirect({ ui_locales: language });
   }
 
   async completeLogin(): Promise<AuthenticatedUser> {
@@ -101,7 +116,7 @@ export class OidcAuthClient implements AuthClient {
     try {
       await this.manager.signoutRedirect();
     } finally {
-      await this.manager.removeUser();
+      await this.manager.removeUser().catch(() => undefined);
     }
   }
 }
