@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Bash(./mvnw *)",
+      "Bash(mvnw *)",
+      "Bash(npm *)",
+      "Bash(npx *)",
+      "Bash(node *)",
+      "Bash(ls *)",
+      "Bash(find *)",
+      "Bash(mkdir *)",
+      "Bash(cp *)",
+      "Bash(awk *)",
+      "Bash(grep *)",
+      "Bash(python *)",
+      "Bash(curl *)",
+      "Bash(docker *)",
+      "Bash(sleep *)",
+      "Bash(echo *)"
+    ]
+  }
+}
