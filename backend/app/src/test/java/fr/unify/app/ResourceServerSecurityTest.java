@@ -3,26 +3,8 @@ package fr.unify.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nimbusds.jose.JOSEException;
-import com.nimbusds.jose.JOSEObjectType;
-import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.crypto.RSASSASigner;
-import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jwt.JWTClaimsSet;
-import com.nimbusds.jwt.SignedJWT;
-import com.sun.net.httpserver.HttpServer;
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.NoSuchAlgorithmException;
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
-import java.util.Date;
-import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,10 +27,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ResourceServerSecurityTest {
 
-  private static final String KEY_ID = "unify-test-key";
-  private static final RSAKey SIGNING_KEY = generateRsaKey(KEY_ID);
-  private static final RSAKey UNKNOWN_KEY = generateRsaKey(KEY_ID);
-  private static final StubIdentityServer IDENTITY = new StubIdentityServer(SIGNING_KEY);
+  private static final TestIdentityServer IDENTITY = new TestIdentityServer();
+  private static final RSAKey SIGNING_KEY = IDENTITY.signingKey();
+  private static final RSAKey UNKNOWN_KEY =
+      TestIdentityServer.generateRsaKey(TestIdentityServer.KEY_ID);
   private static final OtlpCaptureServer OTLP = new OtlpCaptureServer();
 
   @Container @ServiceConnection
@@ -194,93 +176,6 @@ class ResourceServerSecurityTest {
 
   private static String signedToken(RSAKey key, String subject, String issuer, Instant expiration)
       throws JOSEException {
-    JWSHeader header =
-        new JWSHeader.Builder(JWSAlgorithm.RS256)
-            .keyID(key.getKeyID())
-            .type(JOSEObjectType.JWT)
-            .build();
-    JWTClaimsSet claims =
-        new JWTClaimsSet.Builder()
-            .issuer(issuer)
-            .subject(subject)
-            .audience("account")
-            .issueTime(Date.from(Instant.now().minusSeconds(10)))
-            .expirationTime(Date.from(expiration))
-            .jwtID(UUID.randomUUID().toString())
-            .claim("preferred_username", "utilisateur@example.test")
-            .claim("email", "utilisateur@example.test")
-            .build();
-    SignedJWT jwt = new SignedJWT(header, claims);
-    jwt.sign(new RSASSASigner((RSAPrivateKey) key.toRSAPrivateKey()));
-    return jwt.serialize();
-  }
-
-  private static RSAKey generateRsaKey(String keyId) {
-    try {
-      KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-      generator.initialize(2048);
-      KeyPair pair = generator.generateKeyPair();
-      return new RSAKey.Builder((RSAPublicKey) pair.getPublic())
-          .privateKey((RSAPrivateKey) pair.getPrivate())
-          .keyID(keyId)
-          .build();
-    } catch (NoSuchAlgorithmException exception) {
-      throw new IllegalStateException("RSA indisponible", exception);
-    }
-  }
-
-  private static final class StubIdentityServer implements AutoCloseable {
-
-    private final HttpServer server;
-    private final String baseUrl;
-
-    StubIdentityServer(RSAKey key) {
-      try {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-      } catch (IOException exception) {
-        throw new IllegalStateException(
-            "Impossible de démarrer le serveur d'identité de test", exception);
-      }
-      baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-      server.createContext(
-          "/realms/unify/.well-known/openid-configuration",
-          exchange -> {
-            String body =
-                """
-                {"issuer":"%s","jwks_uri":"%s"}
-                """
-                    .formatted(issuer(), jwkSetUri());
-            respond(exchange, body);
-          });
-      server.createContext(
-          "/realms/unify/protocol/openid-connect/certs",
-          exchange -> {
-            String body = new JWKSet(key.toPublicJWK()).toString();
-            respond(exchange, body);
-          });
-      server.start();
-    }
-
-    String issuer() {
-      return baseUrl + "/realms/unify";
-    }
-
-    String jwkSetUri() {
-      return issuer() + "/protocol/openid-connect/certs";
-    }
-
-    private static void respond(com.sun.net.httpserver.HttpExchange exchange, String body)
-        throws IOException {
-      byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-      exchange.getResponseHeaders().add("Content-Type", "application/json");
-      exchange.sendResponseHeaders(200, bytes.length);
-      exchange.getResponseBody().write(bytes);
-      exchange.close();
-    }
-
-    @Override
-    public void close() {
-      server.stop(0);
-    }
+    return TestIdentityServer.signedToken(key, subject, issuer, expiration);
   }
 }

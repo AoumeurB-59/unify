@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry et authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server) et module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 
 ## Stack
 
@@ -123,6 +123,28 @@ Procédures détaillées : `docs/operations/runbook.md`.
   côté serveur en secours ; le listener SPI vers le journal d'audit applicatif arrive au ticket 12.
 
 Validation manuelle complète du parcours : `docs/operations/ticket-03-validation-manuelle.md`.
+
+### Personne minimale (ADR 0001, ADR 0022)
+
+L'entité **Personne** porte l'identité civile (nom, prénom, date de naissance) et les coordonnées
+(e-mail, téléphone), sans aucune qualité stockée, et existe indépendamment d'un Compte utilisateur.
+Le module `backend/person` suit l'architecture hexagonale (`domain` pur, `application` avec ports
+et cas d'usage, `infrastructure` JPA et REST) ; le schéma est créé par la migration
+`V2__create_person.sql`.
+
+| Endpoint                          | Rôle                                                                 |
+| --------------------------------- | -------------------------------------------------------------------- |
+| `POST /api/v1/persons`            | Créer une Personne (`201` + en-tête `Location`), e-mail normalisé et unique (`409` sinon) |
+| `GET /api/v1/persons`             | Liste paginée (`page`, `size` de 1 à 100) et recherche `search` sur nom, prénom ou e-mail |
+| `GET /api/v1/persons/{id}`        | Fiche détaillée d'une Personne (`404` si introuvable)                |
+
+Les endpoints exigent un jeton Keycloak valide (`401` sinon) ; le contrôle par permission est
+branché au ticket 05. Les erreurs exposent des codes stables (`VALIDATION_ERROR` avec
+`details[].code` : `REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`, `INVALID_BIRTH_DATE`,
+`OUT_OF_RANGE` ; `INVALID_REQUEST` ; `PERSON_NOT_FOUND` ; `PERSON_EMAIL_ALREADY_EXISTS`), les
+messages étant localisés côté client. Contrat complet : `docs/api/openapi.yaml`.
+
+Validation manuelle : `docs/operations/ticket-04-validation-manuelle.md`.
 
 ## Développement local (hors conteneurs)
 
@@ -250,6 +272,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 01](docs/operations/ticket-01-validation-manuelle.md)
 - [Validation manuelle du ticket 02 — observabilité](docs/operations/ticket-02-validation-manuelle.md)
 - [Validation manuelle du ticket 03 — authentification Keycloak](docs/operations/ticket-03-validation-manuelle.md)
+- [Validation manuelle du ticket 04 — Personne minimale](docs/operations/ticket-04-validation-manuelle.md)
 - [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
 
 ## Sauvegardes

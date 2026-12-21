@@ -1,6 +1,6 @@
 # Dictionnaire de données
 
-> État au ticket 01 (socle technique). Les tables métier (Personne, Compte utilisateur, Profils,
+> État au ticket 04 (Personne minimale). Les autres tables métier (Compte utilisateur, Profils,
 > matrice de permissions, journal d'audit, outbox, jobs…) sont ajoutées par les tickets suivants,
 > chacune dans sa propre migration Flyway, et seront documentées ici.
 
@@ -28,6 +28,7 @@
 | Version | Fichier                               | Contenu                                              |
 | ------- | ------------------------------------- | ---------------------------------------------------- |
 | `V1`    | `V1__baseline.sql`                    | `CREATE EXTENSION IF NOT EXISTS pgcrypto;` (UUID via `gen_random_uuid()`). Aucune table métier à ce stade. |
+| `V2`    | `V2__create_person.sql`               | Table `persons` : identité civile et coordonnées d'une Personne, sans aucune qualité stockée. |
 
 ### Table technique `flyway_schema_history`
 
@@ -71,11 +72,30 @@ Keycloak `sub` comme clé de liaison stable.
 - **Données de démonstration** : uniquement fictives, chargées en développement/test (jamais de
   données réelles dans le dépôt).
 
+## Table `persons`
+
+Identité civile unique suivie par l'association (ADR 0001, ADR 0022). La table ne porte **aucune
+qualité** (pas de booléen Adhérent / Élève / Intervenant / Responsable légal) : les qualités
+découlent des relations métier (Adhésion, Inscription, Rattachement…). Une Personne existe
+indépendamment d'un **Compte utilisateur** (ticket 05).
+
+| Colonne       | Type           | Contraintes                              | Rôle |
+| ------------- | -------------- | ---------------------------------------- | ---- |
+| `id`          | `uuid`         | `pk_persons`, défaut `gen_random_uuid()` | Identifiant stable de la Personne |
+| `last_name`   | `varchar(200)` | `not null`, `ck_persons_last_name_not_blank` | Nom de famille (espaces de début/fin retirés) |
+| `first_name`  | `varchar(200)` | `not null`, `ck_persons_first_name_not_blank` | Prénom (espaces de début/fin retirés) |
+| `birth_date`  | `date`         | `not null`                               | Date de naissance (au plus la date du jour) |
+| `email`       | `varchar(320)` | `not null`, `uq_persons_email`, `ck_persons_email_normalized` | E-mail normalisé en minuscules, unique sans distinction de casse |
+| `phone`       | `varchar(40)`  | nullable                                 | Téléphone facultatif ; vide stocké comme `null` |
+| `created_at`  | `timestamptz`  | `not null`, défaut `now()`               | Date/heure de création (UTC) |
+
+Index : `ix_persons_last_name_first_name` sur `(last_name, first_name)` pour le tri par défaut des
+listes paginées.
+
 ## Données par domaine (à venir)
 
 | Domaine                        | Tables prévues                                         | Ticket |
 | ------------------------------ | ------------------------------------------------------ | ------ |
-| Personne                       | Personne et coordonnées                                | 04     |
 | Identité et autorisations      | Comptes utilisateur, Profils, matrice Profil→Permission | 05, 08 |
 | Audit et traçabilité           | Journal d'audit append-only, historique des connexions | 07, 12 |
 | Traitements asynchrones        | Outbox, files de jobs, règles planifiées               | 13     |

@@ -14,11 +14,17 @@ info:
     L'API est **resource server** (ADR 0034) : tous les endpoints sont protégés par un jeton
     d'accès JWT émis par Keycloak (`Authorization: Bearer <jeton>`), sauf ceux marqués publics.
     Un jeton absent, invalide ou expiré renvoie `401`.
+
+    Les erreurs exposent des **codes stables** (`code` et, pour les erreurs de validation,
+    `details[].code`). Les messages à afficher sont localisés côté client (français / arabe) à
+    partir de ces codes.
 security:
   - bearerAuth: []
 tags:
   - name: Socle
     description: Endpoints techniques du socle (santé, disponibilité).
+  - name: Personnes
+    description: Création, consultation et recherche des Personnes.
 paths:
   /api/v1/health:
     get:
@@ -38,6 +44,151 @@ paths:
                 $ref: '#/components/schemas/HealthResponse'
               example:
                 status: UP
+  /api/v1/persons:
+    post:
+      tags:
+        - Personnes
+      operationId: createPerson
+      summary: Créer une Personne
+      description: |
+        Crée une **Personne** (identité civile et coordonnées, sans aucune qualité stockée —
+        ADR 0001). L'e-mail est normalisé (espaces retirés, minuscules) et doit être unique,
+        sans distinction de casse.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePersonRequest'
+            example:
+              lastName: Dupont
+              firstName: Marie
+              birthDate: '1990-05-12'
+              email: marie.dupont@example.test
+              phone: '+33 6 12 34 56 78'
+      responses:
+        '201':
+          description: Personne créée
+          headers:
+            Location:
+              description: URI de la Personne créée.
+              schema:
+                type: string
+              example: /api/v1/persons/00000000-0000-0000-0000-000000000001
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonResponse'
+        '400':
+          description: |
+            Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
+            `TOO_LONG`, `INVALID_EMAIL`, `INVALID_BIRTH_DATE`) ou requête mal formée
+            (`INVALID_REQUEST`, par exemple un JSON illisible ou une date mal typée).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: email
+                    code: INVALID_EMAIL
+        '409':
+          description: E-mail déjà utilisé par une autre Personne (`PERSON_EMAIL_ALREADY_EXISTS`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PERSON_EMAIL_ALREADY_EXISTS
+                message: Une Personne avec cet e-mail existe déjà.
+                details: []
+    get:
+      tags:
+        - Personnes
+      operationId: listPersons
+      summary: Lister et rechercher les Personnes
+      description: |
+        Retourne une page de Personnes triées par nom, prénom puis identifiant. Le paramètre
+        `search` filtre, sans distinction de casse, sur le nom, le prénom ou l'e-mail
+        (correspondance par sous-chaîne).
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Numéro de page, à partir de 0.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Taille de page, de 1 à 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: search
+          in: query
+          required: false
+          description: Filtre sur le nom, le prénom ou l'e-mail (insensible à la casse).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Page de Personnes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonPageResponse'
+        '400':
+          description: |
+            Paramètres invalides : `INVALID_REQUEST` (type incorrect) ou `VALIDATION_ERROR`
+            avec `details[].code` = `OUT_OF_RANGE` pour `page` ou `size`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/persons/{id}:
+    get:
+      tags:
+        - Personnes
+      operationId: getPerson
+      summary: Consulter la fiche détaillée d'une Personne
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Fiche de la Personne
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonResponse'
+        '400':
+          description: Identifiant mal formé (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Personne introuvable (`PERSON_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PERSON_NOT_FOUND
+                message: Personne introuvable.
+                details: []
 components:
   securitySchemes:
     bearerAuth:
@@ -58,3 +209,155 @@ components:
           description: État de l'API.
           examples:
             - UP
+    CreatePersonRequest:
+      type: object
+      description: |
+        Données de création d'une Personne. Les champs `lastName`, `firstName`, `birthDate` et
+        `email` sont obligatoires ; `phone` est facultatif.
+      additionalProperties: false
+      required:
+        - lastName
+        - firstName
+        - birthDate
+        - email
+      properties:
+        lastName:
+          type: string
+          maxLength: 200
+          description: Nom de famille (espaces de début et de fin retirés).
+          examples:
+            - Dupont
+        firstName:
+          type: string
+          maxLength: 200
+          description: Prénom (espaces de début et de fin retirés).
+          examples:
+            - Marie
+        birthDate:
+          type: string
+          format: date
+          description: Date de naissance (ISO 8601, non future).
+          examples:
+            - '1990-05-12'
+        email:
+          type: string
+          format: email
+          maxLength: 320
+          description: E-mail normalisé en minuscules et unique.
+          examples:
+            - marie.dupont@example.test
+        phone:
+          type:
+            - string
+            - 'null'
+          maxLength: 40
+          description: Téléphone facultatif (chaîne vide ou absente équivaut à absent).
+          examples:
+            - '+33 6 12 34 56 78'
+    PersonResponse:
+      type: object
+      description: Représentation d'une Personne.
+      additionalProperties: false
+      required:
+        - id
+        - lastName
+        - firstName
+        - birthDate
+        - email
+        - phone
+      properties:
+        id:
+          type: string
+          format: uuid
+        lastName:
+          type: string
+        firstName:
+          type: string
+        birthDate:
+          type: string
+          format: date
+        email:
+          type: string
+          format: email
+        phone:
+          type:
+            - string
+            - 'null'
+    PersonPageResponse:
+      type: object
+      description: Page de Personnes.
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonResponse'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    ApiError:
+      type: object
+      description: |
+        Erreur d'API portant un code stable. Les messages localisés sont construits côté client
+        à partir de `code` et de `details[].code`.
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - details
+      properties:
+        code:
+          type: string
+          description: Code stable de l'erreur.
+          enum:
+            - VALIDATION_ERROR
+            - INVALID_REQUEST
+            - PERSON_NOT_FOUND
+            - PERSON_EMAIL_ALREADY_EXISTS
+        message:
+          type: string
+          description: Message descriptif non localisé (journalisation, débogage).
+        details:
+          type: array
+          description: Détails par champ pour les erreurs de validation.
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      description: Erreur de validation d'un champ.
+      additionalProperties: false
+      required:
+        - field
+        - code
+      properties:
+        field:
+          type: string
+          description: Nom du champ concerné.
+          examples:
+            - email
+        code:
+          type: string
+          description: Code stable de l'erreur de champ.
+          enum:
+            - REQUIRED
+            - TOO_LONG
+            - INVALID_EMAIL
+            - INVALID_BIRTH_DATE
+            - OUT_OF_RANGE

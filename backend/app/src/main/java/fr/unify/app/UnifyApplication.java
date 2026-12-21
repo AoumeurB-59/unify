@@ -7,6 +7,8 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 @OpenAPIDefinition(
     info =
@@ -23,6 +25,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
     bearerFormat = "JWT",
     description = "Jeton d'accès JWT émis par Keycloak ; l'API est resource server (ADR 0034).")
 @SpringBootApplication(scanBasePackages = "fr.unify")
+@EntityScan("fr.unify")
+@EnableJpaRepositories("fr.unify")
 public class UnifyApplication {
 
   public static void main(String[] args) {

@@ -1,0 +1,359 @@
+package fr.unify.app;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import fr.unify.person.application.DuplicatePersonEmailException;
+import fr.unify.person.application.PersonRepository;
+import fr.unify.person.domain.Person;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class PersonIntegrationTest {
+
+  private static final TestIdentityServer IDENTITY = new TestIdentityServer();
+  private static final OtlpCaptureServer OTLP = new OtlpCaptureServer();
+
+  @Container @ServiceConnection
+  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+
+  @DynamicPropertySource
+  static void properties(DynamicPropertyRegistry registry) {
+    registry.add("management.opentelemetry.otlp.endpoint", OTLP::endpoint);
+    registry.add("management.opentelemetry.tracing.export.schedule-delay", () -> "200ms");
+    registry.add("management.opentelemetry.logging.export.schedule-delay", () -> "200ms");
+    registry.add("management.otlp.metrics.export.step", () -> "1s");
+    registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", IDENTITY::issuer);
+    registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", IDENTITY::jwkSetUri);
+  }
+
+  @AfterAll
+  static void closeServers() {
+    OTLP.close();
+    IDENTITY.close();
+  }
+
+  @LocalServerPort private int port;
+
+  @Autowired private JdbcTemplate jdbcTemplate;
+
+  @Autowired private PersonRepository personRepository;
+
+  private final JsonMapper json = JsonMapper.builder().build();
+  private RestTestClient client;
+
+  @BeforeEach
+  void setUp() {
+    client = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+    jdbcTemplate.update("delete from persons");
+  }
+
+  @Test
+  void migratesPersonSchemaWithExpectedColumnsAndConstraints() {
+    Integer appliedMigrations =
+        jdbcTemplate.queryForObject(
+            "select count(*) from flyway_schema_history where version = '2' and success = true",
+            Integer.class);
+    List<String> columns =
+        jdbcTemplate.queryForList(
+            """
+            select column_name from information_schema.columns
+            where table_schema = 'public' and table_name = 'persons'
+            order by ordinal_position
+            """,
+            String.class);
+    Integer emailUniqueConstraint =
+        jdbcTemplate.queryForObject(
+            "select count(*) from pg_constraint where conname = 'uq_persons_email' and contype = 'u'",
+            Integer.class);
+
+    assertThat(appliedMigrations).isEqualTo(1);
+    assertThat(columns)
+        .containsExactly(
+            "id", "last_name", "first_name", "birth_date", "email", "phone", "created_at");
+    assertThat(emailUniqueConstraint).isEqualTo(1);
+  }
+
+  @Test
+  void persistsAndReadsPersonThroughRepository() {
+    Person saved =
+        personRepository.save(
+            Person.create(
+                "Dupont",
+                "Marie",
+                LocalDate.of(1990, 5, 12),
+                "marie.dupont@example.test",
+                "0612345678"));
+
+    Person found = personRepository.findById(saved.id()).orElseThrow();
+    assertThat(found.id()).isEqualTo(saved.id());
+    assertThat(found.lastName()).isEqualTo("Dupont");
+    assertThat(found.firstName()).isEqualTo("Marie");
+    assertThat(found.birthDate()).isEqualTo(LocalDate.of(1990, 5, 12));
+    assertThat(found.email()).isEqualTo("marie.dupont@example.test");
+    assertThat(found.phone()).isEqualTo("0612345678");
+    assertThat(personRepository.existsByEmail("marie.dupont@example.test")).isTrue();
+    assertThat(personRepository.existsByEmail("inconnu@example.test")).isFalse();
+
+    assertThatThrownBy(() ->
+            personRepository.save(
+                Person.create(
+                    "Autre",
+                    "Personne",
+                    LocalDate.of(1985, 3, 2),
+                    "marie.dupont@example.test",
+                    null)))
+        .isInstanceOf(DuplicatePersonEmailException.class);
+  }
+
+  @Test
+  void rejectsPersonsEndpointsWithoutValidToken() {
+    client.get().uri("/api/v1/persons").exchange().expectStatus().isUnauthorized();
+    client
+        .post()
+        .uri("/api/v1/persons")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer invalide")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body("{}")
+        .exchange()
+        .expectStatus()
+        .isUnauthorized();
+  }
+
+  @Test
+  void createsPersonAndReturnsDetail() {
+    EntityExchangeResult<String> created =
+        postPerson(
+            """
+            {
+              "lastName": " Dupont ",
+              "firstName": "Marie",
+              "birthDate": "1990-05-12",
+              "email": " Marie.Dupont@Example.TEST ",
+              "phone": " +33 6 12 34 56 78 "
+            }
+            """);
+
+    assertThat(created.getStatus()).isEqualTo(HttpStatus.CREATED);
+    JsonNode createdBody = body(created);
+    UUID id = UUID.fromString(createdBody.path("id").asString());
+    assertThat(created.getResponseHeaders().getFirst(HttpHeaders.LOCATION))
+        .isEqualTo("/api/v1/persons/" + id);
+    assertThat(createdBody.path("lastName").asString()).isEqualTo("Dupont");
+    assertThat(createdBody.path("firstName").asString()).isEqualTo("Marie");
+    assertThat(createdBody.path("birthDate").asString()).isEqualTo("1990-05-12");
+    assertThat(createdBody.path("email").asString()).isEqualTo("marie.dupont@example.test");
+    assertThat(createdBody.path("phone").asString()).isEqualTo("+33 6 12 34 56 78");
+    assertThat(jdbcTemplate.queryForObject("select count(*) from persons", Integer.class))
+        .isEqualTo(1);
+
+    EntityExchangeResult<String> detail =
+        client
+            .get()
+            .uri("/api/v1/persons/{id}", id)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + IDENTITY.validToken())
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode detailBody = body(detail);
+    assertThat(detailBody.path("id").asString()).isEqualTo(id.toString());
+    assertThat(detailBody.path("email").asString()).isEqualTo("marie.dupont@example.test");
+  }
+
+  @Test
+  void rejectsDuplicateEmailWithConflictCode() {
+    assertThat(
+            postPerson(
+                    """
+                    {"lastName":"Dupont","firstName":"Marie","birthDate":"1990-05-12",
+                     "email":"marie.dupont@example.test"}
+                    """)
+                .getStatus())
+        .isEqualTo(HttpStatus.CREATED);
+
+    EntityExchangeResult<String> duplicate =
+        postPerson(
+            """
+            {"lastName":"Autre","firstName":"Personne","birthDate":"1985-03-02",
+             "email":"  MARIE.DUPONT@Example.test "}
+            """);
+
+    assertThat(duplicate.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(body(duplicate).path("code").asString()).isEqualTo("PERSON_EMAIL_ALREADY_EXISTS");
+    assertThat(jdbcTemplate.queryForObject("select count(*) from persons", Integer.class))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void returnsStableValidationCodesForInvalidPerson() {
+    EntityExchangeResult<String> response =
+        postPerson(
+            """
+            {"lastName":"","firstName":"Marie","birthDate":"2999-01-01",
+             "email":"pas-un-email"}
+            """);
+
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    JsonNode error = body(response);
+    assertThat(error.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(fieldErrorCodes(error))
+        .containsExactly(
+            tuple("lastName", "REQUIRED"),
+            tuple("birthDate", "INVALID_BIRTH_DATE"),
+            tuple("email", "INVALID_EMAIL"));
+  }
+
+  @Test
+  void returnsStableValidationCodesForInvalidPagination() {
+    EntityExchangeResult<String> response = getPersons("/api/v1/persons?page=-1&size=0");
+
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    JsonNode error = body(response);
+    assertThat(error.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(fieldErrorCodes(error))
+        .containsExactly(tuple("page", "OUT_OF_RANGE"), tuple("size", "OUT_OF_RANGE"));
+  }
+
+  @Test
+  void returnsInvalidRequestForMalformedInput() {
+    EntityExchangeResult<String> malformedBody = postPerson("{");
+    assertThat(malformedBody.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(body(malformedBody).path("code").asString()).isEqualTo("INVALID_REQUEST");
+
+    EntityExchangeResult<String> invalidUuid = getPersons("/api/v1/persons/pas-un-uuid");
+    assertThat(invalidUuid.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(body(invalidUuid).path("code").asString()).isEqualTo("INVALID_REQUEST");
+
+    EntityExchangeResult<String> invalidPageType = getPersons("/api/v1/persons?page=abc");
+    assertThat(invalidPageType.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(body(invalidPageType).path("code").asString()).isEqualTo("INVALID_REQUEST");
+  }
+
+  @Test
+  void returnsNotFoundForUnknownPerson() {
+    EntityExchangeResult<String> response = getPersons("/api/v1/persons/" + UUID.randomUUID());
+
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(body(response).path("code").asString()).isEqualTo("PERSON_NOT_FOUND");
+  }
+
+  @Test
+  void listsPersonsWithPagination() {
+    createPerson("Martin", "Alice", "alice.martin@example.test");
+    createPerson("Bernard", "Bruno", "bruno.bernard@example.test");
+    createPerson("Dupont", "Chloé", "chloe.dupont@example.test");
+
+    JsonNode firstPage = body(getPersons("/api/v1/persons?page=0&size=2"));
+    assertThat(personNames(firstPage)).containsExactly("Bernard Bruno", "Dupont Chloé");
+    assertThat(firstPage.path("page").asInt()).isEqualTo(0);
+    assertThat(firstPage.path("size").asInt()).isEqualTo(2);
+    assertThat(firstPage.path("totalElements").asLong()).isEqualTo(3);
+    assertThat(firstPage.path("totalPages").asInt()).isEqualTo(2);
+
+    JsonNode secondPage = body(getPersons("/api/v1/persons?page=1&size=2"));
+    assertThat(personNames(secondPage)).containsExactly("Martin Alice");
+    assertThat(secondPage.path("page").asInt()).isEqualTo(1);
+  }
+
+  @Test
+  void searchesPersonsByLastNameFirstNameOrEmail() {
+    createPerson("Dupont", "Marie", "marie.dupont@example.test");
+    createPerson("Bernard", "Paul", "paul.bernard@example.test");
+    createPerson("Martin", "Sophie", "sophie.martin@example.test");
+
+    assertThat(personNames(body(getPersons("/api/v1/persons?search=DUPONT"))))
+        .containsExactly("Dupont Marie");
+    assertThat(personNames(body(getPersons("/api/v1/persons?search=sophie"))))
+        .containsExactly("Martin Sophie");
+    assertThat(personNames(body(getPersons("/api/v1/persons?search=paul.bernard@"))))
+        .containsExactly("Bernard Paul");
+    assertThat(personNames(body(getPersons("/api/v1/persons?search=mar"))))
+        .containsExactly("Dupont Marie", "Martin Sophie");
+
+    JsonNode noMatch = body(getPersons("/api/v1/persons?search=zzz"));
+    assertThat(noMatch.path("items").isEmpty()).isTrue();
+    assertThat(noMatch.path("totalElements").asLong()).isZero();
+  }
+
+  private void createPerson(String lastName, String firstName, String email) {
+    EntityExchangeResult<String> response =
+        postPerson(
+            """
+            {"lastName":"%s","firstName":"%s","birthDate":"1990-05-12","email":"%s"}
+            """
+                .formatted(lastName, firstName, email));
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.CREATED);
+  }
+
+  private EntityExchangeResult<String> postPerson(String body) {
+    return client
+        .post()
+        .uri("/api/v1/persons")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + IDENTITY.validToken())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .exchange()
+        .expectBody(String.class)
+        .returnResult();
+  }
+
+  private EntityExchangeResult<String> getPersons(String uri) {
+    return client
+        .get()
+        .uri(uri)
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + IDENTITY.validToken())
+        .exchange()
+        .expectBody(String.class)
+        .returnResult();
+  }
+
+  private JsonNode body(EntityExchangeResult<String> response) {
+    return json.readTree(response.getResponseBody());
+  }
+
+  private static List<String> personNames(JsonNode page) {
+    List<String> names = new ArrayList<>();
+    for (JsonNode item : page.path("items")) {
+      names.add(item.path("lastName").asString() + " " + item.path("firstName").asString());
+    }
+    return names;
+  }
+
+  private static List<org.assertj.core.groups.Tuple> fieldErrorCodes(JsonNode error) {
+    List<org.assertj.core.groups.Tuple> errors = new ArrayList<>();
+    for (JsonNode detail : error.path("details")) {
+      errors.add(tuple(detail.path("field").asString(), detail.path("code").asString()));
+    }
+    return errors;
+  }
+}
