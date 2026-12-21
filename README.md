@@ -220,8 +220,8 @@ Validation manuelle : `docs/operations/ticket-06-validation-manuelle.md`.
 ### Backend
 
 ```bash
-./mvnw -B verify                     # compile, tests, Spotless, Checkstyle, JaCoCo, ArchUnit (Docker requis)
-./mvnw -B verify -Psecurity          # ajoute l'analyse de vulnérabilités OWASP (NVD_API_KEY recommandé)
+./mvnw -B clean verify               # compile, tests, Spotless, Checkstyle, JaCoCo, ArchUnit (Docker requis)
+./mvnw -B clean verify -Psecurity    # ajoute l'analyse de vulnérabilités OWASP (NVD_API_KEY recommandé)
 
 # API sur http://localhost:8080 (PostgreSQL local requis : docker compose up -d postgres)
 ./mvnw -B -pl backend/app -am install -DskipTests
@@ -230,6 +230,11 @@ Validation manuelle : `docs/operations/ticket-06-validation-manuelle.md`.
 # Worker sur http://localhost:8081
 ./mvnw -B -pl worker spring-boot:run
 ```
+
+La couverture JaCoCo doit toujours refléter uniquement le dernier run : le POM parent configure
+le lancement de l'agent avec `append=false`, qui remplace `target/jacoco.exec` à chaque exécution
+au lieu d'y cumuler les données des runs précédents. Un `clean` reste la commande de référence
+pour reproduire fidèlement la CI, et les rapports sont générés dans `target/site/jacoco/`.
 
 Au démarrage, l'API attend une base PostgreSQL accessible via `SPRING_DATASOURCE_URL`,
 `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` (défauts : `localhost:5432`,

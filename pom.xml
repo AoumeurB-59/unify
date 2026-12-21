@@ -113,6 +113,10 @@
             <goals>
               <goal>prepare-agent</goal>
             </goals>
+            <configuration>
+              <!-- Remplace target/jacoco.exec à chaque exécution au lieu d'y cumuler les runs précédents. -->
+              <append>false</append>
+            </configuration>
           </execution>
           <execution>
             <id>report</id>
