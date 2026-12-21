@@ -138,6 +138,67 @@ public final class UserAccount {
     return EffectivePermissions.union(profiles, permissionsByProfile);
   }
 
+  /**
+   * Attribue un Profil supplémentaire au compte sans modifier son identité, son état, son
+   * invitation ni sa date de création. Attribuer un Profil déjà détenu est idempotent.
+   */
+  public UserAccount assignProfile(Profile profile) {
+    Objects.requireNonNull(profile, "profile");
+    if (profiles.contains(profile)) {
+      return this;
+    }
+    EnumSet<Profile> updated = EnumSet.copyOf(profiles);
+    updated.add(profile);
+    return withProfiles(updated);
+  }
+
+  /**
+   * Retire un Profil au compte. Le Profil self-service « Élève / Adhérent » ne peut jamais être
+   * retiré ; retirer un Profil non détenu est idempotent.
+   */
+  public UserAccount removeProfile(Profile profile) {
+    Objects.requireNonNull(profile, "profile");
+    if (profile == Profile.ELEVE_ADHERENT) {
+      throw new IllegalArgumentException(
+          "Le Profil « Élève / Adhérent » ne peut pas être retiré d'un Compte utilisateur");
+    }
+    if (!profiles.contains(profile)) {
+      return this;
+    }
+    EnumSet<Profile> updated = EnumSet.copyOf(profiles);
+    updated.remove(profile);
+    return withProfiles(updated);
+  }
+
+  /** Désactive le compte ; désactiver un compte déjà désactivé est idempotent. */
+  public UserAccount disable() {
+    if (status == AccountStatus.DISABLED) {
+      return this;
+    }
+    return new UserAccount(
+        id, personId, subject, AccountStatus.DISABLED, invitationStatus, createdAt, profiles);
+  }
+
+  /** Réactive le compte ; réactiver un compte déjà actif est idempotent. */
+  public UserAccount reactivate() {
+    if (status == AccountStatus.ACTIVE) {
+      return this;
+    }
+    return new UserAccount(
+        id, personId, subject, AccountStatus.ACTIVE, invitationStatus, createdAt, profiles);
+  }
+
+  private UserAccount withProfiles(Collection<Profile> updatedProfiles) {
+    return new UserAccount(
+        id,
+        personId,
+        subject,
+        status,
+        invitationStatus,
+        createdAt,
+        normalizeProfiles(updatedProfiles));
+  }
+
   private static String normalizeSubject(String raw) {
     Objects.requireNonNull(raw, "subject");
     String trimmed = raw.trim();

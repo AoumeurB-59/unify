@@ -14,6 +14,7 @@ final class FakeUserAccountRepository implements UserAccountRepository {
   private boolean rejectInvitationTransition;
 
   void add(UserAccount account) {
+    accounts.values().removeIf(existing -> existing.personId().equals(account.personId()));
     accounts.put(account.id(), account);
   }
 

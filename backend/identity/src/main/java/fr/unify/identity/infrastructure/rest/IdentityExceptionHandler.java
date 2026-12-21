@@ -1,11 +1,17 @@
 package fr.unify.identity.infrastructure.rest;
 
+import fr.unify.identity.application.AccountAlreadyActiveException;
+import fr.unify.identity.application.AccountAlreadyDisabledException;
 import fr.unify.identity.application.AccountNotFoundException;
 import fr.unify.identity.application.AccountSubjectConflictException;
+import fr.unify.identity.application.AccountValidationException;
 import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.InvitationAlreadyAcceptedException;
 import fr.unify.identity.application.InvitationValidationException;
 import fr.unify.identity.application.PersonNotFoundException;
+import fr.unify.identity.application.ProfileAlreadyAssignedException;
+import fr.unify.identity.application.ProfileNotAssignedException;
+import fr.unify.identity.application.SelfServiceProfileRequiredException;
 import fr.unify.identity.application.UserAccountAlreadyExistsForPersonException;
 import fr.unify.shared.infrastructure.rest.ApiError;
 import java.util.List;
@@ -26,6 +32,11 @@ public class IdentityExceptionHandler {
   public static final String ACCOUNT_CONFLICT = "ACCOUNT_CONFLICT";
   public static final String INVITATION_ALREADY_ACCEPTED = "INVITATION_ALREADY_ACCEPTED";
   public static final String IDENTITY_PROVIDER_UNAVAILABLE = "IDENTITY_PROVIDER_UNAVAILABLE";
+  public static final String PROFILE_ALREADY_ASSIGNED = "PROFILE_ALREADY_ASSIGNED";
+  public static final String PROFILE_NOT_ASSIGNED = "PROFILE_NOT_ASSIGNED";
+  public static final String SELF_SERVICE_PROFILE_REQUIRED = "SELF_SERVICE_PROFILE_REQUIRED";
+  public static final String ACCOUNT_ALREADY_DISABLED = "ACCOUNT_ALREADY_DISABLED";
+  public static final String ACCOUNT_ALREADY_ACTIVE = "ACCOUNT_ALREADY_ACTIVE";
 
   @ExceptionHandler(AccountNotFoundException.class)
   ResponseEntity<ApiError> handleNotFound(AccountNotFoundException exception) {
@@ -79,5 +90,49 @@ public class IdentityExceptionHandler {
             ApiError.of(
                 IDENTITY_PROVIDER_UNAVAILABLE,
                 "Le fournisseur d'identité est indisponible ; la demande n'a pas pu être traitée."));
+  }
+
+  @ExceptionHandler(AccountValidationException.class)
+  ResponseEntity<ApiError> handleAccountValidation(AccountValidationException exception) {
+    List<ApiError.FieldError> details =
+        exception.errors().stream()
+            .map(error -> new ApiError.FieldError(error.field(), error.code()))
+            .toList();
+    return ResponseEntity.badRequest()
+        .body(new ApiError(VALIDATION_ERROR, "La requête contient des champs invalides.", details));
+  }
+
+  @ExceptionHandler(ProfileAlreadyAssignedException.class)
+  ResponseEntity<ApiError> handleProfileAlreadyAssigned(ProfileAlreadyAssignedException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiError.of(PROFILE_ALREADY_ASSIGNED, "Ce Profil est déjà attribué au compte."));
+  }
+
+  @ExceptionHandler(ProfileNotAssignedException.class)
+  ResponseEntity<ApiError> handleProfileNotAssigned(ProfileNotAssignedException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiError.of(PROFILE_NOT_ASSIGNED, "Ce Profil n'est pas attribué au compte."));
+  }
+
+  @ExceptionHandler(SelfServiceProfileRequiredException.class)
+  ResponseEntity<ApiError> handleSelfServiceProfileRequired(
+      SelfServiceProfileRequiredException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                SELF_SERVICE_PROFILE_REQUIRED,
+                "Le Profil « Élève / Adhérent » ne peut pas être retiré."));
+  }
+
+  @ExceptionHandler(AccountAlreadyDisabledException.class)
+  ResponseEntity<ApiError> handleAccountAlreadyDisabled(AccountAlreadyDisabledException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiError.of(ACCOUNT_ALREADY_DISABLED, "Le Compte utilisateur est déjà désactivé."));
+  }
+
+  @ExceptionHandler(AccountAlreadyActiveException.class)
+  ResponseEntity<ApiError> handleAccountAlreadyActive(AccountAlreadyActiveException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiError.of(ACCOUNT_ALREADY_ACTIVE, "Le Compte utilisateur est déjà actif."));
   }
 }

@@ -2,15 +2,20 @@ package fr.unify.identity.infrastructure.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import fr.unify.identity.application.AssignProfileUseCase;
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
+import fr.unify.identity.application.DeactivateAccountUseCase;
 import fr.unify.identity.application.GetUserAccountUseCase;
 import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.application.InviteUserAccountUseCase;
 import fr.unify.identity.application.PersonSummary;
+import fr.unify.identity.application.ReactivateAccountUseCase;
+import fr.unify.identity.application.RemoveProfileUseCase;
 import fr.unify.identity.application.ResendInvitationUseCase;
+import fr.unify.identity.application.RevokeAccountSessionsUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AuditEntry;
 import fr.unify.identity.domain.InvitationStatus;
@@ -51,6 +56,9 @@ class UserAccountControllerTest {
   private final Map<UUID, PersonSummary> persons = new LinkedHashMap<>();
   private final List<AuditEvent> auditEvents = new ArrayList<>();
   private final List<String> activationSubjects = new ArrayList<>();
+  private final List<String> revokedSubjects = new ArrayList<>();
+  private final List<String> disabledSubjects = new ArrayList<>();
+  private final List<String> enabledSubjects = new ArrayList<>();
   private boolean deny;
   private boolean keycloakUnavailable;
   private RestTestClient client;
@@ -103,10 +111,35 @@ class UserAccountControllerTest {
     IdentityProviderPort identityProvider =
         new IdentityProviderPort() {
           @Override
-          public void revokeSessions(String subject) {}
+          public void revokeSessions(String subject) {
+            if (keycloakUnavailable) {
+              throw new IdentityProviderException("API Admin Keycloak indisponible (HTTP 503)");
+            }
+            revokedSubjects.add(subject);
+          }
 
           @Override
-          public void requireMfa(String subject) {}
+          public void disableUser(String subject) {
+            if (keycloakUnavailable) {
+              throw new IdentityProviderException("API Admin Keycloak indisponible (HTTP 503)");
+            }
+            disabledSubjects.add(subject);
+          }
+
+          @Override
+          public void enableUser(String subject) {
+            if (keycloakUnavailable) {
+              throw new IdentityProviderException("API Admin Keycloak indisponible (HTTP 503)");
+            }
+            enabledSubjects.add(subject);
+          }
+
+          @Override
+          public void requireMfa(String subject) {
+            if (keycloakUnavailable) {
+              throw new IdentityProviderException("API Admin Keycloak indisponible (HTTP 503)");
+            }
+          }
 
           @Override
           public Optional<String> findUserByEmail(String email) {
@@ -161,8 +194,32 @@ class UserAccountControllerTest {
         new ResendInvitationUseCase(
             accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
     GetUserAccountUseCase get = new GetUserAccountUseCase(accounts, authorization);
+    AssignProfileUseCase assignProfile =
+        new AssignProfileUseCase(
+            accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+    RemoveProfileUseCase removeProfile =
+        new RemoveProfileUseCase(
+            accounts, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+    DeactivateAccountUseCase deactivateAccount =
+        new DeactivateAccountUseCase(
+            accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+    ReactivateAccountUseCase reactivateAccount =
+        new ReactivateAccountUseCase(
+            accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+    RevokeAccountSessionsUseCase revokeSessions =
+        new RevokeAccountSessionsUseCase(
+            accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
     client =
-        RestTestClient.bindToController(new UserAccountController(invite, resend, get))
+        RestTestClient.bindToController(
+                new UserAccountController(
+                    invite,
+                    resend,
+                    get,
+                    assignProfile,
+                    removeProfile,
+                    deactivateAccount,
+                    reactivateAccount,
+                    revokeSessions))
             .configureServer(builder ->
                 builder.setControllerAdvice(
                     new IdentityExceptionHandler(), new ApiExceptionHandler()))
@@ -414,5 +471,324 @@ class UserAccountControllerTest {
             .returnResult();
     assertThat(json.readTree(refused.getResponseBody()).path("code").asString())
         .isEqualTo("INVITATION_ALREADY_ACCEPTED");
+  }
+
+  @Test
+  void assignsAndRemovesProfileWithUpdatedProfilesInResponse() {
+    storeAccount(Profile.INTERVENANT);
+
+    JsonNode assigned =
+        body(
+            client
+                .post()
+                .uri("/api/v1/persons/{personId}/account/profiles", PERSON_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"profile\":\"PARENT_RESPONSABLE_LEGAL\"}")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+    assertThat(assigned.path("profiles").toString())
+        .isEqualTo("[\"INTERVENANT\",\"ELEVE_ADHERENT\",\"PARENT_RESPONSABLE_LEGAL\"]");
+
+    JsonNode removed =
+        body(
+            client
+                .delete()
+                .uri(
+                    "/api/v1/persons/{personId}/account/profiles/{profile}",
+                    PERSON_ID,
+                    "PARENT_RESPONSABLE_LEGAL")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+    assertThat(removed.path("profiles").toString())
+        .isEqualTo("[\"INTERVENANT\",\"ELEVE_ADHERENT\"]");
+    assertThat(auditEvents)
+        .hasSize(2)
+        .allSatisfy(event -> {
+          assertThat(event.actor()).isEqualTo(ADMIN_SUBJECT);
+          assertThat(event.eventType())
+              .isEqualTo(fr.unify.identity.domain.AuditEventType.ACCOUNT_PROFILES_CHANGED);
+        });
+  }
+
+  @Test
+  void mapsProfileConflictsAndValidationErrors() {
+    storeAccount(Profile.INTERVENANT);
+
+    assertErrorCode(
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/profiles", PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profile\":\"INTERVENANT\"}")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult(),
+        "PROFILE_ALREADY_ASSIGNED");
+    assertErrorCode(
+        client
+            .delete()
+            .uri("/api/v1/persons/{personId}/account/profiles/ELEVE_ADHERENT", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult(),
+        "SELF_SERVICE_PROFILE_REQUIRED");
+    assertErrorCode(
+        client
+            .delete()
+            .uri("/api/v1/persons/{personId}/account/profiles/PARENT_RESPONSABLE_LEGAL", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult(),
+        "PROFILE_NOT_ASSIGNED");
+    assertErrorCode(
+        client
+            .delete()
+            .uri("/api/v1/persons/{personId}/account/profiles/INCONNU", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult(),
+        "INVALID_REQUEST");
+
+    EntityExchangeResult<String> missingProfile =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/profiles", PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{}")
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+    JsonNode validation = body(missingProfile);
+    assertThat(validation.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(validation.path("details").get(0).path("field").asString()).isEqualTo("profile");
+    assertThat(validation.path("details").get(0).path("code").asString()).isEqualTo("REQUIRED");
+    assertThat(auditEvents).isEmpty();
+  }
+
+  @Test
+  void deactivatesAndReactivatesAccount() {
+    storeAccount(Profile.INTERVENANT);
+
+    JsonNode disabled =
+        body(
+            client
+                .post()
+                .uri("/api/v1/persons/{personId}/account/deactivate", PERSON_ID)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+    assertThat(disabled.path("status").asString()).isEqualTo("DISABLED");
+    assertThat(disabledSubjects).containsExactly("subject-invite");
+
+    JsonNode reactivated =
+        body(
+            client
+                .post()
+                .uri("/api/v1/persons/{personId}/account/reactivate", PERSON_ID)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+    assertThat(reactivated.path("status").asString()).isEqualTo("ACTIVE");
+    assertThat(enabledSubjects).containsExactly("subject-invite");
+    assertThat(auditEvents)
+        .extracting(AuditEvent::eventType)
+        .containsExactly(
+            fr.unify.identity.domain.AuditEventType.ACCOUNT_DISABLED,
+            fr.unify.identity.domain.AuditEventType.ACCOUNT_REACTIVATED);
+  }
+
+  @Test
+  void mapsAccountLifecycleStateConflicts() {
+    storeAccount(Profile.INTERVENANT);
+
+    assertErrorCode(
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/reactivate", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult(),
+        "ACCOUNT_ALREADY_ACTIVE");
+    client
+        .post()
+        .uri("/api/v1/persons/{personId}/account/deactivate", PERSON_ID)
+        .exchange()
+        .expectStatus()
+        .isOk();
+    assertErrorCode(
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/deactivate", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult(),
+        "ACCOUNT_ALREADY_DISABLED");
+  }
+
+  @Test
+  void revokesAccountSessions() {
+    storeAccount(Profile.INTERVENANT);
+
+    client
+        .post()
+        .uri("/api/v1/persons/{personId}/account/sessions/revoke", PERSON_ID)
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+
+    assertThat(revokedSubjects).containsExactly("subject-invite");
+    assertThat(auditEvents)
+        .singleElement()
+        .extracting(AuditEvent::eventType)
+        .isEqualTo(fr.unify.identity.domain.AuditEventType.ACCOUNT_SESSIONS_REVOKED);
+  }
+
+  @Test
+  void mapsDeniedPermissionAndMissingAccountForLifecycleOperations() {
+    storeAccount(Profile.INTERVENANT);
+    deny = true;
+
+    assertErrorCode(
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/profiles", PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profile\":\"PARENT_RESPONSABLE_LEGAL\"}")
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult(),
+        "ACCESS_DENIED");
+    client
+        .delete()
+        .uri("/api/v1/persons/{personId}/account/profiles/INTERVENANT", PERSON_ID)
+        .exchange()
+        .expectStatus()
+        .isForbidden();
+    client
+        .post()
+        .uri("/api/v1/persons/{personId}/account/deactivate", PERSON_ID)
+        .exchange()
+        .expectStatus()
+        .isForbidden();
+    client
+        .post()
+        .uri("/api/v1/persons/{personId}/account/reactivate", PERSON_ID)
+        .exchange()
+        .expectStatus()
+        .isForbidden();
+    client
+        .post()
+        .uri("/api/v1/persons/{personId}/account/sessions/revoke", PERSON_ID)
+        .exchange()
+        .expectStatus()
+        .isForbidden();
+    assertThat(disabledSubjects).isEmpty();
+    assertThat(revokedSubjects).isEmpty();
+
+    deny = false;
+    assertErrorCode(
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/sessions/revoke", OTHER_PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult(),
+        "ACCOUNT_NOT_FOUND");
+  }
+
+  @Test
+  void mapsKeycloakOutageToServiceUnavailableForLifecycleOperations() {
+    storeAccount(Profile.INTERVENANT);
+    keycloakUnavailable = true;
+
+    assertErrorCode(
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/profiles", PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profile\":\"ADMINISTRATEUR\"}")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
+            .expectBody(String.class)
+            .returnResult(),
+        "IDENTITY_PROVIDER_UNAVAILABLE");
+    assertErrorCode(
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/deactivate", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
+            .expectBody(String.class)
+            .returnResult(),
+        "IDENTITY_PROVIDER_UNAVAILABLE");
+    assertErrorCode(
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/sessions/revoke", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
+            .expectBody(String.class)
+            .returnResult(),
+        "IDENTITY_PROVIDER_UNAVAILABLE");
+    stored.clear();
+    stored.put(
+        UUID.randomUUID(),
+        UserAccount.create(PERSON_ID, "subject-invite", Set.of(Profile.INTERVENANT)).disable());
+    assertErrorCode(
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/reactivate", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
+            .expectBody(String.class)
+            .returnResult(),
+        "IDENTITY_PROVIDER_UNAVAILABLE");
+  }
+
+  private void storeAccount(Profile... profiles) {
+    UserAccount account =
+        UserAccount.create(PERSON_ID, "subject-invite", Set.of(profiles)).acceptInvitation();
+    stored.put(account.id(), account);
+  }
+
+  private void assertErrorCode(EntityExchangeResult<String> response, String expectedCode) {
+    JsonNode body = body(response);
+    assertThat(body.path("code").asString()).isEqualTo(expectedCode);
+  }
+
+  private JsonNode body(EntityExchangeResult<String> response) {
+    return json.readTree(response.getResponseBody());
   }
 }

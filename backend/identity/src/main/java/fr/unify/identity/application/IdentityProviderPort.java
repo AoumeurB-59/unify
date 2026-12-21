@@ -4,13 +4,23 @@ import java.util.Optional;
 
 /**
  * Port sortant vers le fournisseur d'identité (Keycloak, API Admin — ADR 0034). Permet de créer un
- * utilisateur sans mot de passe codé en dur, d'envoyer un lien d'action à usage unique, de révoquer
- * les sessions actives et d'imposer l'enrôlement MFA TOTP selon ses Profils.
+ * utilisateur sans mot de passe codé en dur, d'envoyer un lien d'action à usage unique, de
+ * désactiver ou réactiver un utilisateur, de révoquer les sessions actives et d'imposer
+ * l'enrôlement MFA TOTP selon ses Profils.
  */
 public interface IdentityProviderPort {
 
   /** Révoque toutes les sessions actives du sujet Keycloak donné (déconnexion à distance). */
   void revokeSessions(String subject);
+
+  /**
+   * Désactive l'utilisateur dans Keycloak (connexion et rafraîchissement refusés) et révoque ses
+   * sessions actives.
+   */
+  void disableUser(String subject);
+
+  /** Réactive l'utilisateur dans Keycloak afin de rétablir sa connexion. */
+  void enableUser(String subject);
 
   /** Exige l'enrôlement MFA TOTP du sujet Keycloak donné à sa prochaine connexion. */
   void requireMfa(String subject);

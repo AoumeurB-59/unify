@@ -7,22 +7,33 @@ import fr.unify.shared.application.AuthorizationPort;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Cas d'usage de création d'un Compte utilisateur pour une Personne, en exigeant la permission
- * {@code identity/account/CREATE}, en imposant au plus un compte par Personne et en laissant le
- * domaine attribuer automatiquement le Profil self-service.
+ * {@code identity/account/CREATE}, en imposant au plus un compte par Personne, en laissant le
+ * domaine attribuer automatiquement le Profil self-service et en traçant la création dans le
+ * journal d'audit (ADR 0030).
  */
-public final class CreateUserAccountUseCase {
+public class CreateUserAccountUseCase {
 
   private final UserAccountRepository accounts;
   private final AuthorizationPort authorization;
+  private final CurrentSubjectPort currentSubject;
+  private final AuditLogRecorder auditLog;
 
-  public CreateUserAccountUseCase(UserAccountRepository accounts, AuthorizationPort authorization) {
+  public CreateUserAccountUseCase(
+      UserAccountRepository accounts,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.authorization = Objects.requireNonNull(authorization, "authorization");
+    this.currentSubject = Objects.requireNonNull(currentSubject, "currentSubject");
+    this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
   }
 
+  @Transactional
   public UserAccount create(UUID personId, String subject, Collection<Profile> profiles) {
     Objects.requireNonNull(personId, "personId");
     authorization.require(IdentityPermissions.ACCOUNT_CREATE);
@@ -30,6 +41,9 @@ public final class CreateUserAccountUseCase {
     if (accounts.existsByPersonId(personId)) {
       throw new UserAccountAlreadyExistsForPersonException(personId);
     }
-    return accounts.save(account);
+    String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
+    UserAccount saved = accounts.save(account);
+    auditLog.record(AccountAudit.createdEvent(actor, saved));
+    return saved;
   }
 }

@@ -1,6 +1,6 @@
 # Dictionnaire de données
 
-> État au ticket 08 (matrice des permissions : modification historisée et auditée). Les autres
+> État au ticket 10 (gestion des Profils et cycle de vie du Compte utilisateur). Les autres
 > tables métier (outbox, jobs…) sont ajoutées par les tickets suivants, chacune dans sa propre
 > migration Flyway, et seront documentées ici.
 
@@ -35,6 +35,8 @@
 | `V6`    | `V6__seed_audit_read_permission.sql`  | Ajout de `identity/audit/READ` au Profil Administrateur. |
 | `V7`    | `V7__create_permission_matrix_changes.sql` | Table `permission_matrix_changes` (historique des modifications de la matrice, avant/après, auteur, date) et ajout de `PERMISSION_MATRIX_UPDATED` aux types d'événements d'audit. |
 | `V8`    | `V8__seed_permission_matrix_permissions.sql` | Ajout de `identity/permission-matrix/{READ,UPDATE}` au Profil Administrateur. |
+| `V9`    | `V9__add_invitation_audit_events.sql` | Ajout des types d'événements d'audit `INVITATION_SENT`, `INVITATION_RESENT` et `INVITATION_ACCEPTED`. |
+| `V10`   | `V10__add_account_lifecycle_audit_events.sql` | Ajout des types d'événements d'audit du cycle de vie du Compte utilisateur : `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`. |
 
 ### Table technique `flyway_schema_history`
 
@@ -124,7 +126,15 @@ porte ses Profils et son état.
 invitation `PENDING` par l'Administrateur ; l'utilisateur Keycloak correspondant est créé sans mot
 de passe et reçoit un e-mail d'action à usage unique et à durée limitée (définir le mot de passe,
 vérifier l'e-mail). Les invitations envoyées, renvoyées et acceptées sont tracées dans
-`audit_logs` (`INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`).
+`audit_logs` (`ACCOUNT_CREATED`, `INVITATION_SENT`, `INVITATION_RESENT`,
+`INVITATION_ACCEPTED`).
+
+**Cycle de vie** (ticket 10) : la désactivation (`status = 'DISABLED'`) est appliquée dans
+Keycloak (utilisateur désactivé, sessions révoquées) puis dans `user_accounts` ; la réactivation
+rétablit `status = 'ACTIVE'` dans Keycloak puis en base. La révocation des sessions actives passe
+par l'API Admin Keycloak sans modifier la ligne du compte. Ces actions, ainsi que l'attribution et
+le retrait des Profils, sont tracées dans `audit_logs` (`ACCOUNT_PROFILES_CHANGED`,
+`ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`).
 
 ## Table `user_account_profiles`
 
@@ -137,6 +147,10 @@ toujours attribué par le domaine.
 | ----------------- | ------------- | ------------------------------------------------------- | ---- |
 | `user_account_id` | `uuid`        | `not null`, `fk_user_account_profiles_account` (`ON DELETE CASCADE`), `pk_user_account_profiles` | Compte utilisateur |
 | `profile`         | `varchar(50)` | `not null`, `ck_user_account_profiles_profile`, `pk_user_account_profiles` | Profil applicatif |
+
+Le Profil self-service `ELEVE_ADHERENT` est toujours présent et ne peut jamais être retiré ; les
+changements de Profils sont tracés dans `audit_logs` (`ACCOUNT_PROFILES_CHANGED`, avec le Profil
+concerné, le sens `ASSIGNED`/`REMOVED` et les Profils avant/après).
 
 ## Table `profile_permissions`
 
@@ -174,7 +188,7 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
 | `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system` ou `anonymous` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`) | Type d'événement d'audit |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`) | Type d'événement d'audit |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
 | `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
 | `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante, `profiles` d'une invitation…) |

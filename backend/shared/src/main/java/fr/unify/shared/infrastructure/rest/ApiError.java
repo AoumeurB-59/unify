@@ -27,7 +27,12 @@ public record ApiError(
               "ACCOUNT_ALREADY_EXISTS_FOR_PERSON",
               "ACCOUNT_CONFLICT",
               "INVITATION_ALREADY_ACCEPTED",
-              "IDENTITY_PROVIDER_UNAVAILABLE"
+              "IDENTITY_PROVIDER_UNAVAILABLE",
+              "PROFILE_ALREADY_ASSIGNED",
+              "PROFILE_NOT_ASSIGNED",
+              "SELF_SERVICE_PROFILE_REQUIRED",
+              "ACCOUNT_ALREADY_DISABLED",
+              "ACCOUNT_ALREADY_ACTIVE"
             },
             requiredMode = Schema.RequiredMode.REQUIRED)
         String code,

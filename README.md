@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`) et invitation d'un Compte utilisateur avec activation par l'invité (`/api/v1/persons/{personId}/account`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité et gestion des Profils et du cycle de vie du Compte utilisateur (`/api/v1/persons/{personId}/account`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 > Un `UNIFY_AUDIT_PSEUDONYM_KEY` et un `APP_DB_PASSWORD` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
@@ -295,7 +295,8 @@ Une Personne ne peut avoir qu'un seul Compte utilisateur (`409 ACCOUNT_ALREADY_E
 pour une seconde invitation). Une invitation non encore acceptée peut être renvoyée
 (`409 INVITATION_ALREADY_ACCEPTED` après acceptation). Les invitations envoyées, renvoyées et
 acceptées sont tracées dans le journal d'audit (`INVITATION_SENT`, `INVITATION_RESENT`,
-`INVITATION_ACCEPTED`, migration `V9__add_invitation_audit_events.sql`). L'ordre des appels
+`INVITATION_ACCEPTED`, migration `V9__add_invitation_audit_events.sql`) et la création du Compte
+utilisateur est tracée par `ACCOUNT_CREATED` (migration `V10`). L'ordre des appels
 garantit qu'aucun compte incohérent n'est laissé en base si l'API Admin Keycloak est indisponible
 ou si l'envoi de l'e-mail échoue : l'erreur retournée est `503 IDENTITY_PROVIDER_UNAVAILABLE` avec
 un message explicite.
@@ -309,6 +310,40 @@ un message explicite.
 Seul le Profil Administrateur détient ces permissions au lot 1 ; tout autre Profil reçoit `403
 ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
 `docs/operations/ticket-09-validation-manuelle.md`.
+
+### Gestion des Profils et cycle de vie du Compte utilisateur (ADR 0021, ADR 0030, ADR 0034)
+
+L'**Administrateur** attribue ou retire un **Profil** à un **Compte utilisateur** ; le Profil
+self-service « Élève / Adhérent » est toujours détenu et ne peut jamais être retiré
+(`409 SELF_SERVICE_PROFILE_REQUIRED`). Les droits effectifs suivent immédiatement le changement
+car le contrôle d'accès relit les Profils du compte à chaque appel. Si l'attribution rend le
+compte porteur d'un Profil à privilèges (`ADMINISTRATEUR`, `PERSONNEL_ADMINISTRATIF`), le MFA TOTP
+obligatoire est exigé dans Keycloak (`CONFIGURE_TOTP`).
+
+La désactivation est appliquée d'abord dans Keycloak via l'API Admin (utilisateur désactivé et
+sessions actives révoquées), puis dans l'application (`status = DISABLED`) : un jeton encore valide
+est refusé (`403 ACCESS_DENIED`) sur tous les endpoints, y compris `GET /api/v1/me`. La
+réactivation rétablit l'accès dans Keycloak puis dans l'application (`status = ACTIVE`). La
+révocation des sessions actives coupe immédiatement l'accès via l'API Admin Keycloak
+(`POST .../logout`). Si l'API Admin Keycloak est indisponible, aucun état applicatif n'est modifié
+et l'erreur est `503 IDENTITY_PROVIDER_UNAVAILABLE`.
+
+Chaque création (`ACCOUNT_CREATED`), changement de Profils (`ACCOUNT_PROFILES_CHANGED` avec Profil,
+sens `ASSIGNED`/`REMOVED` et Profils avant/après), désactivation (`ACCOUNT_DISABLED`), réactivation
+(`ACCOUNT_REACTIVATED`) et révocation de sessions (`ACCOUNT_SESSIONS_REVOKED`) est tracée dans le
+journal d'audit append-only (migration `V10__add_account_lifecycle_audit_events.sql`).
+
+| Endpoint                                                                 | Rôle                                                                                                  |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/persons/{personId}/account/profiles`                       | Attribue un Profil supplémentaire (`200`, Compte utilisateur mis à jour) ; exige `identity/account/UPDATE` |
+| `DELETE /api/v1/persons/{personId}/account/profiles/{profile}`           | Retire un Profil (sauf Élève / Adhérent) ; exige `identity/account/UPDATE`                             |
+| `POST /api/v1/persons/{personId}/account/deactivate`                     | Désactive le Compte utilisateur dans Keycloak et l'application ; exige `identity/account/UPDATE`       |
+| `POST /api/v1/persons/{personId}/account/reactivate`                     | Réactive un Compte utilisateur désactivé ; exige `identity/account/UPDATE`                             |
+| `POST /api/v1/persons/{personId}/account/sessions/revoke`                | Révoque les sessions actives via l'API Admin Keycloak (`204`) ; exige `identity/account/UPDATE`        |
+
+Seul le Profil Administrateur détient `identity/account/UPDATE` au lot 1 ; tout autre Profil reçoit
+`403 ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
+`docs/operations/ticket-10-validation-manuelle.md`.
 
 ## Développement local (hors conteneurs)
 
@@ -453,6 +488,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 07 — Journal d'audit append-only](docs/operations/ticket-07-validation-manuelle.md)
 - [Validation manuelle du ticket 08 — Matrice des permissions](docs/operations/ticket-08-validation-manuelle.md)
 - [Validation manuelle du ticket 09 — Invitation et activation d'un Compte utilisateur](docs/operations/ticket-09-validation-manuelle.md)
+- [Validation manuelle du ticket 10 — Gestion des Profils et cycle de vie du Compte utilisateur](docs/operations/ticket-10-validation-manuelle.md)
 - [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
 
 ## Sauvegardes

@@ -72,6 +72,50 @@ class KeycloakAdminAdapterTest {
   }
 
   @Test
+  void disablesUserInKeycloakAndRevokesActiveSessions() {
+    identityProvider.disableUser(SUBJECT);
+
+    Request put =
+        keycloak.requests().stream()
+            .filter(request -> request.method().equals("PUT"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(put.path()).isEqualTo("/admin/realms/unify/users/" + SUBJECT);
+    assertThat(put.authorization()).isEqualTo("Bearer admin-token");
+    JsonNode body = json.readTree(put.body());
+    assertThat(body.path("enabled").asBoolean()).isFalse();
+    assertThat(body.path("username").asString()).isEqualTo("utilisateur@example.test");
+    assertThat(keycloak.requests())
+        .anySatisfy(request -> {
+          assertThat(request.method()).isEqualTo("POST");
+          assertThat(request.path()).isEqualTo("/admin/realms/unify/users/" + SUBJECT + "/logout");
+        });
+  }
+
+  @Test
+  void enablesUserInKeycloakWithoutRevokingSessions() {
+    identityProvider.enableUser(SUBJECT);
+
+    Request put =
+        keycloak.requests().stream()
+            .filter(request -> request.method().equals("PUT"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(put.path()).isEqualTo("/admin/realms/unify/users/" + SUBJECT);
+    assertThat(json.readTree(put.body()).path("enabled").asBoolean()).isTrue();
+    assertThat(keycloak.requests()).noneMatch(request -> request.path().endsWith("/logout"));
+  }
+
+  @Test
+  void failsClearlyWhenDisablingAnUnknownUser() {
+    keycloak.userResponse("null");
+
+    assertThatThrownBy(() -> identityProvider.disableUser(SUBJECT))
+        .isInstanceOf(fr.unify.identity.application.IdentityProviderException.class)
+        .hasMessageContaining("introuvable");
+  }
+
+  @Test
   void requiresTotpEnrollmentWithoutRemovingExistingRequiredActions() {
     keycloak.userRequiredActions(List.of("UPDATE_PASSWORD"));
 
