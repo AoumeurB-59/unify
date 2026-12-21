@@ -139,6 +139,13 @@ class MyProfileControllerTest {
           }
 
           @Override
+          public Optional<UserAccount> findByPersonId(UUID personId) {
+            return accountsBySubject.values().stream()
+                .filter(account -> account.personId().equals(personId))
+                .findFirst();
+          }
+
+          @Override
           public boolean existsByPersonId(UUID personId) {
             return false;
           }

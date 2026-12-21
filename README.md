@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`) et modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`) et invitation d'un Compte utilisateur avec activation par l'invité (`/api/v1/persons/{personId}/account`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 > Un `UNIFY_AUDIT_PSEUDONYM_KEY` et un `APP_DB_PASSWORD` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
@@ -277,6 +277,39 @@ Seul le Profil Administrateur détient ces permissions au lot 1 ; tout autre Pro
 ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
 `docs/operations/ticket-08-validation-manuelle.md`.
 
+### Invitation d'un Compte utilisateur et activation par l'invité (ADR 0021, ADR 0034)
+
+Depuis la fiche d'une **Personne**, l'**Administrateur** invite un **Compte utilisateur** en
+choisissant un ou plusieurs Profils ; le Profil self-service « Élève / Adhérent » est ajouté
+automatiquement. L'application crée l'utilisateur dans Keycloak via l'API Admin **sans mot de
+passe**, impose le MFA TOTP aux Profils à privilèges (`ADMINISTRATEUR`,
+`PERSONNEL_ADMINISTRATIF`) puis déclenche l'e-mail d'action émis par Keycloak (actions requises
+`UPDATE_PASSWORD` et `VERIFY_EMAIL`, lien à usage unique et de durée limitée —
+`actionTokenGeneratedByAdminLifespan` du realm, 12 heures). L'invité reçoit l'e-mail dans Mailpit,
+définit mot de passe et vérifie son e-mail ; à sa première connexion authentifiée à l'API (par
+exemple `GET /api/v1/me`), l'invitation passe de `PENDING` à `ACCEPTED` et l'événement
+`INVITATION_ACCEPTED` est consigné dans le journal d'audit. Les autres Profils peuvent activer le
+MFA TOTP volontairement depuis le compte Keycloak.
+
+Une Personne ne peut avoir qu'un seul Compte utilisateur (`409 ACCOUNT_ALREADY_EXISTS_FOR_PERSON`
+pour une seconde invitation). Une invitation non encore acceptée peut être renvoyée
+(`409 INVITATION_ALREADY_ACCEPTED` après acceptation). Les invitations envoyées, renvoyées et
+acceptées sont tracées dans le journal d'audit (`INVITATION_SENT`, `INVITATION_RESENT`,
+`INVITATION_ACCEPTED`, migration `V9__add_invitation_audit_events.sql`). L'ordre des appels
+garantit qu'aucun compte incohérent n'est laissé en base si l'API Admin Keycloak est indisponible
+ou si l'envoi de l'e-mail échoue : l'erreur retournée est `503 IDENTITY_PROVIDER_UNAVAILABLE` avec
+un message explicite.
+
+| Endpoint                                                   | Rôle                                                                                                   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `POST /api/v1/persons/{personId}/account`                  | Invite un Compte utilisateur avec un ou plusieurs Profils (`201` + `Location`) ; exige `identity/account/CREATE` |
+| `GET /api/v1/persons/{personId}/account`                   | Consulte l'état du Compte utilisateur et de l'invitation (`PENDING`/`ACCEPTED`) ; exige `identity/account/READ` |
+| `POST /api/v1/persons/{personId}/account/invitation/resend` | Renvoie l'e-mail d'action d'une invitation en attente ; exige `identity/account/UPDATE`                 |
+
+Seul le Profil Administrateur détient ces permissions au lot 1 ; tout autre Profil reçoit `403
+ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
+`docs/operations/ticket-09-validation-manuelle.md`.
+
 ## Développement local (hors conteneurs)
 
 ### Backend
@@ -419,6 +452,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 06 — Amorçage du premier Administrateur](docs/operations/ticket-06-validation-manuelle.md)
 - [Validation manuelle du ticket 07 — Journal d'audit append-only](docs/operations/ticket-07-validation-manuelle.md)
 - [Validation manuelle du ticket 08 — Matrice des permissions](docs/operations/ticket-08-validation-manuelle.md)
+- [Validation manuelle du ticket 09 — Invitation et activation d'un Compte utilisateur](docs/operations/ticket-09-validation-manuelle.md)
 - [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
 
 ## Sauvegardes

@@ -28,6 +28,8 @@ tags:
     description: Profil de l'utilisateur authentifié (identité, e-mail, Profils).
   - name: Personnes
     description: Création, consultation et recherche des Personnes.
+  - name: Comptes utilisateur
+    description: Invitation, consultation et renvoi d'invitation des Comptes utilisateur.
   - name: Journal d'audit
     description: Consultation du journal d'audit append-only.
   - name: Matrice des permissions
@@ -282,6 +284,228 @@ paths:
                 code: PERSON_NOT_FOUND
                 message: Personne introuvable.
                 details: []
+  /api/v1/persons/{personId}/account:
+    post:
+      tags:
+        - Comptes utilisateur
+      operationId: inviteUserAccount
+      summary: Inviter un Compte utilisateur depuis une Personne
+      description: |
+        Crée l'utilisateur dans Keycloak via l'API Admin (sans mot de passe), impose le MFA TOTP
+        aux Profils à privilèges (Administrateur, Personnel administratif), déclenche l'e-mail
+        d'action à usage unique et à durée limitée (définir le mot de passe, vérifier l'e-mail),
+        puis enregistre le Compte utilisateur lié par `sub` avec le Profil self-service
+        Élève / Adhérent et trace l'invitation dans le journal d'audit (`INVITATION_SENT`).
+        Si l'API Admin Keycloak est indisponible, aucun compte n'est enregistré en base et
+        l'erreur `503 IDENTITY_PROVIDER_UNAVAILABLE` est retournée. Exige la permission
+        `identity/account/CREATE` (détenue par le seul Profil Administrateur au lot 1).
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne à inviter.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteUserAccountRequest'
+            example:
+              profiles:
+                - INTERVENANT
+      responses:
+        '201':
+          description: Compte utilisateur invité
+          headers:
+            Location:
+              description: URI du Compte utilisateur créé.
+              schema:
+                type: string
+              example: /api/v1/persons/00000000-0000-0000-0000-000000000001/account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccountResponse'
+              example:
+                id: 00000000-0000-0000-0000-000000000002
+                personId: 00000000-0000-0000-0000-000000000001
+                status: ACTIVE
+                invitationStatus: PENDING
+                profiles:
+                  - INTERVENANT
+                  - ELEVE_ADHERENT
+                createdAt: '2026-12-21T10:15:30.123456Z'
+        '400':
+          description: |
+            Aucun Profil choisi (`VALIDATION_ERROR`, `details[].code=REQUIRED` ou
+            `INVALID_PROFILE`) ou requête mal formée (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: profiles
+                    code: REQUIRED
+        '403':
+          description: |
+            Permission `identity/account/CREATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '404':
+          description: Personne introuvable (`PERSON_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PERSON_NOT_FOUND
+                message: Personne introuvable.
+                details: []
+        '409':
+          description: |
+            Un Compte utilisateur existe déjà pour cette Personne
+            (`ACCOUNT_ALREADY_EXISTS_FOR_PERSON`) ou le sujet Keycloak est déjà lié à un autre
+            compte (`ACCOUNT_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCOUNT_ALREADY_EXISTS_FOR_PERSON
+                message: Un Compte utilisateur existe déjà pour cette Personne.
+                details: []
+        '503':
+          description: |
+            API Admin Keycloak indisponible ; aucun compte n'a été enregistré
+            (`IDENTITY_PROVIDER_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: IDENTITY_PROVIDER_UNAVAILABLE
+                message: Le fournisseur d'identité est indisponible ; aucun compte n'a été créé.
+                details: []
+    get:
+      tags:
+        - Comptes utilisateur
+      operationId: getUserAccount
+      summary: Consulter le Compte utilisateur d'une Personne
+      description: |
+        Retourne l'état du Compte utilisateur rattaché à la Personne, dont l'état de l'invitation
+        (en attente ou acceptée) et ses Profils cumulés. Exige la permission
+        `identity/account/READ`.
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Compte utilisateur de la Personne
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccountResponse'
+              example:
+                id: 00000000-0000-0000-0000-000000000002
+                personId: 00000000-0000-0000-0000-000000000001
+                status: ACTIVE
+                invitationStatus: PENDING
+                profiles:
+                  - INTERVENANT
+                  - ELEVE_ADHERENT
+                createdAt: '2026-12-21T10:15:30.123456Z'
+        '403':
+          description: |
+            Permission `identity/account/READ` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCOUNT_NOT_FOUND
+                message: Compte utilisateur introuvable.
+                details: []
+  /api/v1/persons/{personId}/account/invitation/resend:
+    post:
+      tags:
+        - Comptes utilisateur
+      operationId: resendInvitation
+      summary: Renvoyer l'invitation d'un Compte utilisateur
+      description: |
+        Redéclenche l'e-mail d'action à usage unique et à durée limitée tant que l'invitation
+        n'est pas acceptée et trace le renvoi dans le journal d'audit (`INVITATION_RESENT`).
+        Une invitation déjà acceptée est refusée (`409 INVITATION_ALREADY_ACCEPTED`). Exige la
+        permission `identity/account/UPDATE`.
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Invitation renvoyée ; Compte utilisateur inchangé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccountResponse'
+        '403':
+          description: |
+            Permission `identity/account/UPDATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: L'invitation est déjà acceptée (`INVITATION_ALREADY_ACCEPTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: INVITATION_ALREADY_ACCEPTED
+                message: L'invitation a déjà été acceptée.
+                details: []
+        '503':
+          description: API Admin Keycloak indisponible (`IDENTITY_PROVIDER_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /api/v1/audit-log:
     get:
       tags:
@@ -808,6 +1032,63 @@ components:
             Élève / Adhérent.
           items:
             $ref: '#/components/schemas/Profile'
+    AccountStatus:
+      type: string
+      description: État d'un Compte utilisateur.
+      enum:
+        - ACTIVE
+        - DISABLED
+    InvitationStatus:
+      type: string
+      description: État de l'invitation d'un Compte utilisateur.
+      enum:
+        - PENDING
+        - ACCEPTED
+    InviteUserAccountRequest:
+      type: object
+      description: Profils attribués au Compte utilisateur invité.
+      required:
+        - profiles
+      properties:
+        profiles:
+          type: array
+          minItems: 1
+          description: |
+            Un ou plusieurs Profils cumulables parmi les cinq Profils applicatifs ; le Profil
+            self-service Élève / Adhérent est ajouté automatiquement.
+          items:
+            $ref: '#/components/schemas/Profile'
+    UserAccountResponse:
+      type: object
+      description: Compte utilisateur d'une Personne : état, invitation et Profils cumulés.
+      required:
+        - id
+        - personId
+        - status
+        - invitationStatus
+        - profiles
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        personId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/AccountStatus'
+        invitationStatus:
+          $ref: '#/components/schemas/InvitationStatus'
+        profiles:
+          type: array
+          description: |
+            Profils attribués au compte, triés ; inclut toujours le Profil self-service
+            Élève / Adhérent.
+          items:
+            $ref: '#/components/schemas/Profile'
+        createdAt:
+          type: string
+          format: date-time
     PersonResponse:
       type: object
       description: Représentation d'une Personne.
@@ -1042,6 +1323,9 @@ components:
         - FIRST_ADMINISTRATOR_BOOTSTRAPPED
         - ACCESS_DENIED
         - PERMISSION_MATRIX_UPDATED
+        - INVITATION_SENT
+        - INVITATION_RESENT
+        - INVITATION_ACCEPTED
     AuditEntryResponse:
       type: object
       description: Écriture du journal d'audit append-only.
@@ -1144,6 +1428,10 @@ components:
             - PROTECTED_PERMISSION
             - PERMISSION_ALREADY_GRANTED
             - PERMISSION_NOT_GRANTED
+            - ACCOUNT_ALREADY_EXISTS_FOR_PERSON
+            - ACCOUNT_CONFLICT
+            - INVITATION_ALREADY_ACCEPTED
+            - IDENTITY_PROVIDER_UNAVAILABLE
         message:
           type: string
           description: Message descriptif non localisé (journalisation, débogage).
@@ -1175,3 +1463,4 @@ components:
             - OUT_OF_RANGE
             - INVALID_PERIOD
             - UNKNOWN_PERMISSION
+            - INVALID_PROFILE

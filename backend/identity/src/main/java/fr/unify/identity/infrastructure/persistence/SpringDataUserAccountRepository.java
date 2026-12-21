@@ -9,6 +9,8 @@ interface SpringDataUserAccountRepository extends JpaRepository<UserAccountEntit
 
   Optional<UserAccountEntity> findBySubject(String subject);
 
+  Optional<UserAccountEntity> findByPersonId(UUID personId);
+
   boolean existsByPersonId(UUID personId);
 
   Optional<UserAccountEntity> findFirstByProfilesContaining(Profile profile);

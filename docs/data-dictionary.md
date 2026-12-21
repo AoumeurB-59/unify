@@ -117,8 +117,14 @@ porte ses Profils et son état.
 | `person_id`         | `uuid`         | `not null`, `fk_user_accounts_person`, `uq_user_accounts_person_id` | Personne rattachée (au plus un compte par Personne) |
 | `subject`           | `varchar(255)` | `not null`, `uq_user_accounts_subject`, `ck_user_accounts_subject_not_blank` | Sujet Keycloak `sub` (clé de liaison stable, espaces de début/fin retirés) |
 | `status`            | `varchar(20)`  | `not null`, `ck_user_accounts_status` (`ACTIVE`, `DISABLED`) | État du compte : actif ou désactivé |
-| `invitation_status` | `varchar(20)`  | `not null`, `ck_user_accounts_invitation_status` (`PENDING`, `ACCEPTED`) | Invitation en attente ou acceptée |
+| `invitation_status` | `varchar(20)`  | `not null`, `ck_user_accounts_invitation_status` (`PENDING`, `ACCEPTED`) | Invitation en attente ou acceptée (acceptée à la première connexion authentifiée de l'invité) |
 | `created_at`        | `timestamptz`  | `not null`, défaut `now()`                               | Date/heure de création (UTC) |
+
+**Invitation** (ADR 0021, ADR 0034, ticket 09) : le Compte utilisateur est créé `ACTIVE` avec une
+invitation `PENDING` par l'Administrateur ; l'utilisateur Keycloak correspondant est créé sans mot
+de passe et reçoit un e-mail d'action à usage unique et à durée limitée (définir le mot de passe,
+vérifier l'e-mail). Les invitations envoyées, renvoyées et acceptées sont tracées dans
+`audit_logs` (`INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`).
 
 ## Table `user_account_profiles`
 
@@ -168,10 +174,10 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
 | `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system` ou `anonymous` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`) | Type d'événement d'audit |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`) | Type d'événement d'audit |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
 | `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
-| `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante…) |
+| `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante, `profiles` d'une invitation…) |
 | `previous_hash`    | `char(64)`     | nullable, `ck_audit_logs_previous_hash_format`            | Hachage de l'entrée précédente (`NULL` pour la première) |
 | `entry_hash`       | `char(64)`     | `not null`, `ck_audit_logs_entry_hash_format`             | Hachage SHA-256 canonique de l'entrée (champs + `previous_hash`) |
 

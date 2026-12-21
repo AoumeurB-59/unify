@@ -57,6 +57,20 @@ class JpaUserAccountRepositoryAdapterTest {
   }
 
   @Test
+  void findsByPersonId() {
+    UserAccount account = UserAccount.create(PERSON_ID, "subject-42", Set.of());
+    when(springRepository.findByPersonId(PERSON_ID))
+        .thenReturn(Optional.of(UserAccountEntity.from(account)));
+    when(springRepository.findByPersonId(UUID.randomUUID())).thenReturn(Optional.empty());
+
+    assertThat(adapter.findByPersonId(PERSON_ID))
+        .get()
+        .extracting(UserAccount::subject)
+        .isEqualTo("subject-42");
+    assertThat(adapter.findByPersonId(UUID.randomUUID())).isEmpty();
+  }
+
+  @Test
   void delegatesPersonExistence() {
     when(springRepository.existsByPersonId(PERSON_ID)).thenReturn(true);
 

@@ -106,6 +106,32 @@ class UserAccountTest {
   }
 
   @Test
+  void acceptsPendingInvitationWithoutChangingIdentityOrProfiles() {
+    UserAccount pending = UserAccount.create(PERSON_ID, "subject-123", Set.of(Profile.INTERVENANT));
+
+    UserAccount accepted = pending.acceptInvitation();
+
+    assertThat(pending.invitationStatus()).isEqualTo(InvitationStatus.PENDING);
+    assertThat(accepted.invitationStatus()).isEqualTo(InvitationStatus.ACCEPTED);
+    assertThat(accepted.isInvitationPending()).isFalse();
+    assertThat(accepted.id()).isEqualTo(pending.id());
+    assertThat(accepted.personId()).isEqualTo(PERSON_ID);
+    assertThat(accepted.subject()).isEqualTo("subject-123");
+    assertThat(accepted.status()).isEqualTo(AccountStatus.ACTIVE);
+    assertThat(accepted.createdAt()).isEqualTo(pending.createdAt());
+    assertThat(accepted.profiles()).containsExactly(Profile.INTERVENANT, Profile.ELEVE_ADHERENT);
+  }
+
+  @Test
+  void acceptingAnAlreadyAcceptedInvitationIsIdempotent() {
+    UserAccount accepted =
+        UserAccount.create(PERSON_ID, "subject-123", Set.of()).acceptInvitation();
+
+    assertThat(accepted.acceptInvitation()).isSameAs(accepted);
+    assertThat(accepted.invitationStatus()).isEqualTo(InvitationStatus.ACCEPTED);
+  }
+
+  @Test
   void computesEffectivePermissionsAsUnionOfProfiles() {
     UserAccount account =
         UserAccount.create(

@@ -1,5 +1,6 @@
 package fr.unify.identity.infrastructure.keycloak;
 
+import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.IdentityProviderUser;
 import java.net.URI;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -18,6 +20,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriUtils;
 
 /** Adaptateur de l'API Admin Keycloak (ADR 0034). */
@@ -43,16 +47,30 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
 
   @Override
   public void revokeSessions(String subject) {
-    restClient
-        .post()
-        .uri(userEndpoint(subject) + "/logout")
-        .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
-        .retrieve()
-        .toBodilessEntity();
+    adminCall(
+        "révocation des sessions",
+        () -> {
+          restClient
+              .post()
+              .uri(userEndpoint(subject) + "/logout")
+              .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
+              .retrieve()
+              .toBodilessEntity();
+          return null;
+        });
   }
 
   @Override
   public void requireMfa(String subject) {
+    adminCall(
+        "exigence du MFA",
+        () -> {
+          requireMfaOf(subject);
+          return null;
+        });
+  }
+
+  private void requireMfaOf(String subject) {
     String authorization = authorizationHeader();
     String userUrl = userEndpoint(subject);
     if (hasOtpCredential(userUrl + "/credentials", authorization)) {
@@ -66,7 +84,7 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
             .retrieve()
             .body(JSON_OBJECT);
     if (user == null) {
-      throw new IllegalStateException("Utilisateur Keycloak introuvable : " + subject);
+      throw new IdentityProviderException("Utilisateur Keycloak introuvable : " + subject);
     }
     List<String> requiredActions = requiredActionsOf(user);
     if (requiredActions.contains(CONFIGURE_TOTP)) {
@@ -87,22 +105,26 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
   @Override
   public Optional<String> findUserByEmail(String email) {
     Objects.requireNonNull(email, "email");
-    List<Map<String, Object>> users =
-        restClient
-            .get()
-            .uri(usersEndpoint() + "?email={email}&exact=true", email)
-            .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
-            .retrieve()
-            .body(JSON_LIST);
-    if (users == null) {
-      return Optional.empty();
-    }
-    return users.stream()
-        .map(user -> user.get("id"))
-        .filter(String.class::isInstance)
-        .map(String.class::cast)
-        .filter(id -> !id.isBlank())
-        .findFirst();
+    return adminCall(
+        "recherche de l'utilisateur",
+        () -> {
+          List<Map<String, Object>> users =
+              restClient
+                  .get()
+                  .uri(usersEndpoint() + "?email={email}&exact=true", email)
+                  .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
+                  .retrieve()
+                  .body(JSON_LIST);
+          if (users == null) {
+            return Optional.<String>empty();
+          }
+          return users.stream()
+              .map(user -> user.get("id"))
+              .filter(String.class::isInstance)
+              .map(String.class::cast)
+              .filter(id -> !id.isBlank())
+              .findFirst();
+        });
   }
 
   @Override
@@ -117,31 +139,56 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
     payload.put("emailVerified", false);
     payload.put("requiredActions", ACTIVATION_ACTIONS);
     ResponseEntity<Void> response =
-        restClient
-            .post()
-            .uri(usersEndpoint())
-            .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(payload)
-            .retrieve()
-            .toBodilessEntity();
+        adminCall(
+            "création de l'utilisateur",
+            () ->
+                restClient
+                    .post()
+                    .uri(usersEndpoint())
+                    .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .toBodilessEntity());
     return subjectFromLocation(response.getHeaders().getFirst(HttpHeaders.LOCATION))
         .or(() -> findUserByEmail(user.email()))
         .orElseThrow(() ->
-            new IllegalStateException(
+            new IdentityProviderException(
                 "Utilisateur Keycloak créé introuvable après création : " + user.email()));
   }
 
   @Override
   public void sendActivationEmail(String subject) {
-    restClient
-        .put()
-        .uri(userEndpoint(subject) + "/execute-actions-email")
-        .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
-        .contentType(MediaType.APPLICATION_JSON)
-        .body(ACTIVATION_ACTIONS)
-        .retrieve()
-        .toBodilessEntity();
+    adminCall(
+        "envoi de l'e-mail d'activation",
+        () -> {
+          restClient
+              .put()
+              .uri(userEndpoint(subject) + "/execute-actions-email")
+              .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
+              .contentType(MediaType.APPLICATION_JSON)
+              .body(ACTIVATION_ACTIONS)
+              .retrieve()
+              .toBodilessEntity();
+          return null;
+        });
+  }
+
+  private static <T> T adminCall(String action, Supplier<T> call) {
+    try {
+      return call.get();
+    } catch (RestClientResponseException exception) {
+      throw new IdentityProviderException(
+          "API Admin Keycloak indisponible : "
+              + action
+              + " a échoué (HTTP "
+              + exception.getStatusCode().value()
+              + ")",
+          exception);
+    } catch (RestClientException exception) {
+      throw new IdentityProviderException(
+          "API Admin Keycloak indisponible : " + action + " a échoué", exception);
+    }
   }
 
   private boolean hasOtpCredential(String credentialsUrl, String authorization) {
@@ -162,7 +209,7 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
         || isBlank(properties.realm())
         || isBlank(properties.clientId())
         || isBlank(properties.clientSecret())) {
-      throw new IllegalStateException(
+      throw new IdentityProviderException(
           "Identifiants du client de service Keycloak absents"
               + " (KEYCLOAK_ADMIN_URL, KEYCLOAK_REALM, KEYCLOAK_ADMIN_CLIENT_ID,"
               + " KEYCLOAK_ADMIN_CLIENT_SECRET requis)");
@@ -180,7 +227,7 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
             .retrieve()
             .body(JSON_OBJECT);
     if (response == null || !(response.get("access_token") instanceof String token)) {
-      throw new IllegalStateException("Jeton d'administration Keycloak absent de la réponse");
+      throw new IdentityProviderException("Jeton d'administration Keycloak absent de la réponse");
     }
     return "Bearer " + token;
   }

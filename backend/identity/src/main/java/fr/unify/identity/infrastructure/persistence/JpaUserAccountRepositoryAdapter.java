@@ -29,6 +29,11 @@ public class JpaUserAccountRepositoryAdapter implements UserAccountRepository {
   }
 
   @Override
+  public Optional<UserAccount> findByPersonId(UUID personId) {
+    return repository.findByPersonId(personId).map(UserAccountEntity::toDomain);
+  }
+
+  @Override
   public boolean existsByPersonId(UUID personId) {
     return repository.existsByPersonId(personId);
   }

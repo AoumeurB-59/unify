@@ -23,7 +23,12 @@ public record ApiError(
               "PERSON_EMAIL_ALREADY_EXISTS",
               "PROTECTED_PERMISSION",
               "PERMISSION_ALREADY_GRANTED",
-              "PERMISSION_NOT_GRANTED"
+              "PERMISSION_NOT_GRANTED",
+              "PERSON_NOT_FOUND",
+              "ACCOUNT_ALREADY_EXISTS_FOR_PERSON",
+              "ACCOUNT_CONFLICT",
+              "INVITATION_ALREADY_ACCEPTED",
+              "IDENTITY_PROVIDER_UNAVAILABLE"
             },
             requiredMode = Schema.RequiredMode.REQUIRED)
         String code,
@@ -61,7 +66,8 @@ public record ApiError(
                 "INVALID_BIRTH_DATE",
                 "OUT_OF_RANGE",
                 "INVALID_PERIOD",
-                "UNKNOWN_PERMISSION"
+                "UNKNOWN_PERMISSION",
+                "INVALID_PROFILE"
               },
               requiredMode = Schema.RequiredMode.REQUIRED)
           String code) {}

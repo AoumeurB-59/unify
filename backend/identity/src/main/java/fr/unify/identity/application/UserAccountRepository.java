@@ -12,6 +12,8 @@ public interface UserAccountRepository {
 
   Optional<UserAccount> findBySubject(String subject);
 
+  Optional<UserAccount> findByPersonId(UUID personId);
+
   boolean existsByPersonId(UUID personId);
 
   /** Retourne un Compte utilisateur portant le Profil demandé, s'il en existe au moins un. */

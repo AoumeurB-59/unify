@@ -117,6 +117,22 @@ public final class UserAccount {
     return profiles.contains(Objects.requireNonNull(profile, "profile"));
   }
 
+  public boolean isInvitationPending() {
+    return invitationStatus == InvitationStatus.PENDING;
+  }
+
+  /**
+   * Marque l'invitation comme acceptée par l'invité sans modifier l'identité ni les Profils du
+   * compte. L'acceptation d'une invitation déjà acceptée est idempotente.
+   */
+  public UserAccount acceptInvitation() {
+    if (invitationStatus == InvitationStatus.ACCEPTED) {
+      return this;
+    }
+    return new UserAccount(
+        id, personId, subject, status, InvitationStatus.ACCEPTED, createdAt, profiles);
+  }
+
   /** Droits effectifs du compte : union des permissions de ses Profils dans la matrice donnée. */
   public Set<Permission> effectivePermissions(Map<Profile, Set<Permission>> permissionsByProfile) {
     return EffectivePermissions.union(profiles, permissionsByProfile);

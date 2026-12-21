@@ -35,6 +35,13 @@ final class FakeUserAccountRepository implements UserAccountRepository {
   }
 
   @Override
+  public Optional<UserAccount> findByPersonId(UUID personId) {
+    return accounts.values().stream()
+        .filter(account -> account.personId().equals(personId))
+        .findFirst();
+  }
+
+  @Override
   public boolean existsByPersonId(UUID personId) {
     return accounts.values().stream().anyMatch(account -> account.personId().equals(personId));
   }

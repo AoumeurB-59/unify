@@ -85,6 +85,11 @@ class PermissionMatrixControllerTest {
           }
 
           @Override
+          public Optional<UserAccount> findByPersonId(UUID personId) {
+            return PERSON_ID.equals(personId) ? Optional.of(admin) : Optional.empty();
+          }
+
+          @Override
           public boolean existsByPersonId(UUID personId) {
             return PERSON_ID.equals(personId);
           }

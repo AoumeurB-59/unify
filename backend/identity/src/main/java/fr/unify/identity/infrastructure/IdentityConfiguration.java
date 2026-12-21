@@ -8,8 +8,10 @@ import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.GetMyProfileUseCase;
 import fr.unify.identity.application.GetPermissionMatrixUseCase;
+import fr.unify.identity.application.GetUserAccountUseCase;
 import fr.unify.identity.application.IdentityAuthorizationService;
 import fr.unify.identity.application.IdentityProviderPort;
+import fr.unify.identity.application.InviteUserAccountUseCase;
 import fr.unify.identity.application.ListAuditEntriesUseCase;
 import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
 import fr.unify.identity.application.PermissionCatalogPort;
@@ -19,6 +21,7 @@ import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
 import fr.unify.identity.application.RecordAuditEntryUseCase;
+import fr.unify.identity.application.ResendInvitationUseCase;
 import fr.unify.identity.application.UpdatePermissionMatrixUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.application.VerifyAuditChainUseCase;
@@ -94,6 +97,35 @@ public class IdentityConfiguration {
   CreateUserAccountUseCase createUserAccountUseCase(
       UserAccountRepository accounts, AuthorizationPort authorization) {
     return new CreateUserAccountUseCase(accounts, authorization);
+  }
+
+  @Bean
+  InviteUserAccountUseCase inviteUserAccountUseCase(
+      UserAccountRepository accounts,
+      PersonDirectoryPort personDirectory,
+      IdentityProviderPort identityProvider,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new InviteUserAccountUseCase(
+        accounts, personDirectory, identityProvider, authorization, currentSubject, auditLog);
+  }
+
+  @Bean
+  ResendInvitationUseCase resendInvitationUseCase(
+      UserAccountRepository accounts,
+      IdentityProviderPort identityProvider,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new ResendInvitationUseCase(
+        accounts, identityProvider, authorization, currentSubject, auditLog);
+  }
+
+  @Bean
+  GetUserAccountUseCase getUserAccountUseCase(
+      UserAccountRepository accounts, AuthorizationPort authorization) {
+    return new GetUserAccountUseCase(accounts, authorization);
   }
 
   @Bean

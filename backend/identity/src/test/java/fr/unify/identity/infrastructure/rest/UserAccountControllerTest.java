@@ -1,0 +1,408 @@
+package fr.unify.identity.infrastructure.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import fr.unify.identity.application.AuditEvent;
+import fr.unify.identity.application.AuditLogRecorder;
+import fr.unify.identity.application.GetUserAccountUseCase;
+import fr.unify.identity.application.IdentityProviderException;
+import fr.unify.identity.application.IdentityProviderPort;
+import fr.unify.identity.application.IdentityProviderUser;
+import fr.unify.identity.application.InviteUserAccountUseCase;
+import fr.unify.identity.application.PersonSummary;
+import fr.unify.identity.application.ResendInvitationUseCase;
+import fr.unify.identity.application.UserAccountRepository;
+import fr.unify.identity.domain.AuditEntry;
+import fr.unify.identity.domain.InvitationStatus;
+import fr.unify.identity.domain.Profile;
+import fr.unify.identity.domain.UserAccount;
+import fr.unify.shared.application.AccessDeniedException;
+import fr.unify.shared.application.AuthorizationPort;
+import fr.unify.shared.infrastructure.rest.ApiExceptionHandler;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class UserAccountControllerTest {
+
+  private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000100");
+  private static final UUID OTHER_PERSON_ID =
+      UUID.fromString("00000000-0000-0000-0000-000000000101");
+  private static final String ADMIN_SUBJECT = "subject-admin";
+  private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 12);
+  private static final PersonSummary PERSON =
+      new PersonSummary(PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test");
+
+  private final JsonMapper json = JsonMapper.builder().build();
+  private final Map<UUID, UserAccount> stored = new LinkedHashMap<>();
+  private final Map<UUID, PersonSummary> persons = new LinkedHashMap<>();
+  private final List<AuditEvent> auditEvents = new ArrayList<>();
+  private final List<String> activationSubjects = new ArrayList<>();
+  private boolean deny;
+  private boolean keycloakUnavailable;
+  private RestTestClient client;
+
+  @BeforeEach
+  void setUp() {
+    persons.put(PERSON_ID, PERSON);
+    UserAccountRepository accounts =
+        new UserAccountRepository() {
+          @Override
+          public UserAccount save(UserAccount account) {
+            stored.put(account.id(), account);
+            return account;
+          }
+
+          @Override
+          public Optional<UserAccount> findBySubject(String subject) {
+            return stored.values().stream()
+                .filter(account -> account.subject().equals(subject))
+                .findFirst();
+          }
+
+          @Override
+          public Optional<UserAccount> findByPersonId(UUID personId) {
+            return stored.values().stream()
+                .filter(account -> account.personId().equals(personId))
+                .findFirst();
+          }
+
+          @Override
+          public boolean existsByPersonId(UUID personId) {
+            return stored.values().stream().anyMatch(a -> a.personId().equals(personId));
+          }
+
+          @Override
+          public Optional<UserAccount> findAnyByProfile(Profile profile) {
+            return stored.values().stream().filter(a -> a.hasProfile(profile)).findFirst();
+          }
+        };
+    IdentityProviderPort identityProvider =
+        new IdentityProviderPort() {
+          @Override
+          public void revokeSessions(String subject) {}
+
+          @Override
+          public void requireMfa(String subject) {}
+
+          @Override
+          public Optional<String> findUserByEmail(String email) {
+            return Optional.empty();
+          }
+
+          @Override
+          public String createUser(IdentityProviderUser user) {
+            if (keycloakUnavailable) {
+              throw new IdentityProviderException("API Admin Keycloak indisponible (HTTP 503)");
+            }
+            return "subject-invite";
+          }
+
+          @Override
+          public void sendActivationEmail(String subject) {
+            if (keycloakUnavailable) {
+              throw new IdentityProviderException("API Admin Keycloak indisponible (HTTP 503)");
+            }
+            activationSubjects.add(subject);
+          }
+        };
+    AuthorizationPort authorization =
+        permission -> {
+          if (deny) {
+            throw new AccessDeniedException("refus");
+          }
+        };
+    AuditLogRecorder auditLog =
+        new AuditLogRecorder() {
+          @Override
+          public AuditEntry record(AuditEvent event) {
+            auditEvents.add(event);
+            return null;
+          }
+
+          @Override
+          public AuditEntry recordAccessDenied(AuditEvent event) {
+            auditEvents.add(event);
+            return null;
+          }
+        };
+    InviteUserAccountUseCase invite =
+        new InviteUserAccountUseCase(
+            accounts,
+            personId -> Optional.ofNullable(persons.get(personId)),
+            identityProvider,
+            authorization,
+            () -> Optional.of(ADMIN_SUBJECT),
+            auditLog);
+    ResendInvitationUseCase resend =
+        new ResendInvitationUseCase(
+            accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+    GetUserAccountUseCase get = new GetUserAccountUseCase(accounts, authorization);
+    client =
+        RestTestClient.bindToController(new UserAccountController(invite, resend, get))
+            .configureServer(builder ->
+                builder.setControllerAdvice(
+                    new IdentityExceptionHandler(), new ApiExceptionHandler()))
+            .build();
+  }
+
+  @Test
+  void invitesPersonAndReturnsCreatedAccount() {
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profiles\":[\"INTERVENANT\"]}")
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .expectHeader()
+            .location("/api/v1/persons/" + PERSON_ID + "/account")
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = json.readTree(response.getResponseBody());
+    assertThat(body.path("personId").asString()).isEqualTo(PERSON_ID.toString());
+    assertThat(body.path("status").asString()).isEqualTo("ACTIVE");
+    assertThat(body.path("invitationStatus").asString()).isEqualTo("PENDING");
+    assertThat(body.path("profiles").toString()).isEqualTo("[\"INTERVENANT\",\"ELEVE_ADHERENT\"]");
+    assertThat(body.path("createdAt").isString()).isTrue();
+    assertThat(activationSubjects).containsExactly("subject-invite");
+  }
+
+  @Test
+  void mapsSubjectConflictToConflict() {
+    UUID otherPersonId = UUID.fromString("00000000-0000-0000-0000-000000000102");
+    persons.put(
+        otherPersonId,
+        new PersonSummary(
+            otherPersonId, "Autre", "Personne", BIRTH_DATE, "autre.personne@example.test"));
+    stored.put(
+        UUID.randomUUID(),
+        UserAccount.create(OTHER_PERSON_ID, "subject-invite", Set.of(Profile.INTERVENANT)));
+
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account", otherPersonId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profiles\":[\"INTERVENANT\"]}")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(response.getResponseBody()).path("code").asString())
+        .isEqualTo("ACCOUNT_CONFLICT");
+  }
+
+  @Test
+  void rejectsMissingProfilesFieldWithValidationError() {
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{}")
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = json.readTree(response.getResponseBody());
+    assertThat(body.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.path("details").get(0).path("code").asString()).isEqualTo("REQUIRED");
+  }
+
+  @Test
+  void rejectsEmptyProfileSelectionWithValidationError() {
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profiles\":[]}")
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = json.readTree(response.getResponseBody());
+    assertThat(body.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.path("details").get(0).path("field").asString()).isEqualTo("profiles");
+    assertThat(body.path("details").get(0).path("code").asString()).isEqualTo("REQUIRED");
+  }
+
+  @Test
+  void mapsMissingPersonToPersonNotFound() {
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account", OTHER_PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profiles\":[\"INTERVENANT\"]}")
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(response.getResponseBody()).path("code").asString())
+        .isEqualTo("PERSON_NOT_FOUND");
+  }
+
+  @Test
+  void mapsSecondInvitationToConflict() {
+    client
+        .post()
+        .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body("{\"profiles\":[\"INTERVENANT\"]}")
+        .exchange()
+        .expectStatus()
+        .isCreated();
+
+    EntityExchangeResult<String> second =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profiles\":[\"INTERVENANT\"]}")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(second.getResponseBody()).path("code").asString())
+        .isEqualTo("ACCOUNT_ALREADY_EXISTS_FOR_PERSON");
+  }
+
+  @Test
+  void mapsKeycloakOutageToServiceUnavailableWithoutPersistingAccount() {
+    keycloakUnavailable = true;
+
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profiles\":[\"INTERVENANT\"]}")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = json.readTree(response.getResponseBody());
+    assertThat(body.path("code").asString()).isEqualTo("IDENTITY_PROVIDER_UNAVAILABLE");
+    assertThat(body.path("message").asString()).contains("indisponible");
+    assertThat(stored).isEmpty();
+  }
+
+  @Test
+  void mapsDeniedPermissionToForbidden() {
+    deny = true;
+
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profiles\":[\"INTERVENANT\"]}")
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(response.getResponseBody()).path("code").asString())
+        .isEqualTo("ACCESS_DENIED");
+  }
+
+  @Test
+  void returnsAccountOfPersonAndMapsMissingAccount() {
+    stored.put(
+        UUID.randomUUID(),
+        UserAccount.reconstitute(
+            UUID.randomUUID(),
+            PERSON_ID,
+            "subject-invite",
+            fr.unify.identity.domain.AccountStatus.ACTIVE,
+            InvitationStatus.PENDING,
+            Instant.parse("2026-12-21T10:15:30Z"),
+            Set.of(Profile.INTERVENANT)));
+
+    EntityExchangeResult<String> response =
+        client
+            .get()
+            .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(json.readTree(response.getResponseBody()).path("invitationStatus").asString())
+        .isEqualTo("PENDING");
+
+    EntityExchangeResult<String> missing =
+        client
+            .get()
+            .uri("/api/v1/persons/{personId}/account", OTHER_PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(json.readTree(missing.getResponseBody()).path("code").asString())
+        .isEqualTo("ACCOUNT_NOT_FOUND");
+  }
+
+  @Test
+  void resendsPendingInvitationAndRefusesAcceptedInvitation() {
+    UserAccount pending =
+        UserAccount.create(PERSON_ID, "subject-invite", Set.of(Profile.INTERVENANT));
+    stored.put(pending.id(), pending);
+
+    client
+        .post()
+        .uri("/api/v1/persons/{personId}/account/invitation/resend", PERSON_ID)
+        .exchange()
+        .expectStatus()
+        .isOk();
+    assertThat(activationSubjects).containsExactly("subject-invite");
+
+    UserAccount accepted = pending.acceptInvitation();
+    stored.clear();
+    stored.put(accepted.id(), accepted);
+
+    EntityExchangeResult<String> refused =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/invitation/resend", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(json.readTree(refused.getResponseBody()).path("code").asString())
+        .isEqualTo("INVITATION_ALREADY_ACCEPTED");
+  }
+}

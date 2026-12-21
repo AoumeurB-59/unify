@@ -102,4 +102,70 @@ class GetMyProfileUseCaseTest {
 
     assertThatThrownBy(useCase::get).isInstanceOf(IllegalStateException.class);
   }
+
+  @Test
+  void acceptsPendingInvitationOnFirstAuthenticatedAccessAndAuditsIt() {
+    accounts.add(UserAccount.create(PERSON_ID, SUBJECT, Set.of(Profile.INTERVENANT)));
+    persons.put(
+        PERSON_ID,
+        new PersonSummary(PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test"));
+
+    useCase.get();
+
+    assertThat(accounts.findBySubject(SUBJECT))
+        .get()
+        .extracting(UserAccount::invitationStatus)
+        .isEqualTo(InvitationStatus.ACCEPTED);
+    assertThat(accounts.saveCount()).isEqualTo(1);
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.actor()).isEqualTo(SUBJECT);
+          assertThat(event.eventType())
+              .isEqualTo(fr.unify.identity.domain.AuditEventType.INVITATION_ACCEPTED);
+          assertThat(event.personId()).isEqualTo(PERSON_ID);
+          assertThat(event.details()).containsEntry("profiles", "INTERVENANT,ELEVE_ADHERENT");
+        });
+  }
+
+  @Test
+  void doesNotSaveOrAuditAgainWhenInvitationIsAlreadyAccepted() {
+    accounts.add(
+        UserAccount.reconstitute(
+            UUID.randomUUID(),
+            PERSON_ID,
+            SUBJECT,
+            AccountStatus.ACTIVE,
+            InvitationStatus.ACCEPTED,
+            Instant.parse("2026-01-15T10:15:30Z"),
+            Set.of(Profile.ELEVE_ADHERENT)));
+    persons.put(
+        PERSON_ID,
+        new PersonSummary(PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test"));
+
+    useCase.get();
+
+    assertThat(accounts.saveCount()).isZero();
+    assertThat(auditLog.events()).isEmpty();
+  }
+
+  @Test
+  void doesNotAcceptInvitationOfDisabledAccount() {
+    accounts.add(
+        UserAccount.reconstitute(
+            UUID.randomUUID(),
+            PERSON_ID,
+            SUBJECT,
+            AccountStatus.DISABLED,
+            InvitationStatus.PENDING,
+            Instant.parse("2026-01-15T10:15:30Z"),
+            Set.of(Profile.ELEVE_ADHERENT)));
+
+    assertThatThrownBy(useCase::get).isInstanceOf(AccessDeniedException.class);
+    assertThat(accounts.findBySubject(SUBJECT))
+        .get()
+        .extracting(UserAccount::invitationStatus)
+        .isEqualTo(InvitationStatus.PENDING);
+    assertThat(accounts.saveCount()).isZero();
+  }
 }

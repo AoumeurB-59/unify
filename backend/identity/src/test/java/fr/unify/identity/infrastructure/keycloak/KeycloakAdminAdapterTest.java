@@ -253,6 +253,28 @@ class KeycloakAdminAdapterTest {
     assertThat(actions.toString()).contains("UPDATE_PASSWORD", "VERIFY_EMAIL");
   }
 
+  @Test
+  void wrapsKeycloakHttpErrorsInExplicitIdentityProviderException() {
+    keycloak.failWithStatus(500);
+
+    assertThatThrownBy(() -> identityProvider.sendActivationEmail(SUBJECT))
+        .isInstanceOf(fr.unify.identity.application.IdentityProviderException.class)
+        .hasMessageContaining("500");
+  }
+
+  @Test
+  void wrapsUnreachableKeycloakInExplicitIdentityProviderException() {
+    String baseUrl = keycloak.baseUrl();
+    keycloak.close();
+    IdentityProviderPort unreachable =
+        new KeycloakAdminAdapter(
+            new KeycloakAdminProperties(baseUrl, REALM, "unify-backend", "backend-secret"));
+
+    assertThatThrownBy(() -> unreachable.sendActivationEmail(SUBJECT))
+        .isInstanceOf(fr.unify.identity.application.IdentityProviderException.class)
+        .hasMessageContaining("Keycloak");
+  }
+
   private static Map<String, String> parseForm(String body) {
     return java.util.Arrays.stream(body.split("&"))
         .map(pair -> pair.split("=", 2))
@@ -277,6 +299,7 @@ class KeycloakAdminAdapterTest {
         "{\"access_token\":\"admin-token\",\"expires_in\":300,\"token_type\":\"Bearer\"}";
     private volatile String userResponse;
     private volatile boolean omitLocationHeader;
+    private volatile int failureStatus;
 
     StubKeycloakAdminServer() {
       try {
@@ -322,6 +345,10 @@ class KeycloakAdminAdapterTest {
       omitLocationHeader = omit;
     }
 
+    void failWithStatus(int status) {
+      failureStatus = status;
+    }
+
     private void handle(HttpExchange exchange) throws IOException {
       String method = exchange.getRequestMethod();
       String path = exchange.getRequestURI().getPath();
@@ -330,6 +357,10 @@ class KeycloakAdminAdapterTest {
       String authorization = exchange.getRequestHeaders().getFirst("Authorization");
       requests.add(new Request(method, path, query, authorization, body));
 
+      if (failureStatus > 0 && !path.equals("/realms/unify/protocol/openid-connect/token")) {
+        respond(exchange, failureStatus, "{\"error\":\"unavailable\"}");
+        return;
+      }
       if (path.equals("/realms/unify/protocol/openid-connect/token") && method.equals("POST")) {
         respond(exchange, 200, tokenResponse);
       } else if (method.equals("GET") && path.endsWith("/credentials")) {
