@@ -6,7 +6,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
-/** Port sortant de lecture de la matrice Profil → permissions stockée en base (ADR 0021). */
+/** Port sortant de lecture et d'écriture de la matrice Profil → permissions (ADR 0021). */
 public interface PermissionMatrixRepository {
 
   /**
@@ -14,4 +14,10 @@ public interface PermissionMatrixRepository {
    * Profil sans permission peut être absent de la carte.
    */
   Map<Profile, Set<Permission>> findPermissionsByProfile(Collection<Profile> profiles);
+
+  /** Attribue une permission à un Profil dans la matrice. */
+  void add(Profile profile, Permission permission);
+
+  /** Retire une permission à un Profil dans la matrice. */
+  void remove(Profile profile, Permission permission);
 }

@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Repository;
 
-/** Adaptateur JPA du port de lecture de la matrice Profil → permissions. */
+/** Adaptateur JPA du port de lecture et d'écriture de la matrice Profil → permissions. */
 @Repository
 public class JpaPermissionMatrixRepositoryAdapter implements PermissionMatrixRepository {
 
@@ -34,5 +34,24 @@ public class JpaPermissionMatrixRepositoryAdapter implements PermissionMatrixRep
       result.computeIfAbsent(row.profile(), profile -> new HashSet<>()).add(row.toPermission());
     }
     return result;
+  }
+
+  @Override
+  public void add(Profile profile, Permission permission) {
+    Objects.requireNonNull(profile, "profile");
+    Objects.requireNonNull(permission, "permission");
+    repository.save(new ProfilePermissionEntity(id(profile, permission)));
+  }
+
+  @Override
+  public void remove(Profile profile, Permission permission) {
+    Objects.requireNonNull(profile, "profile");
+    Objects.requireNonNull(permission, "permission");
+    repository.deleteById(id(profile, permission));
+  }
+
+  private static ProfilePermissionId id(Profile profile, Permission permission) {
+    return new ProfilePermissionId(
+        profile, permission.module(), permission.feature(), permission.action());
   }
 }

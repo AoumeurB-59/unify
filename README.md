@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur et journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`) et modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 > Un `UNIFY_AUDIT_PSEUDONYM_KEY` et un `APP_DB_PASSWORD` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
@@ -252,6 +252,30 @@ Un volume PostgreSQL créé avant le ticket 07 ne contient pas le rôle `unify_a
 l'environnement local (`docker compose down -v`, puis `docker compose up -d --build`) ou créer le
 rôle manuellement. Validation manuelle : `docs/operations/ticket-07-validation-manuelle.md`.
 
+### Matrice des permissions : modification historisée et auditée (ADR 0021)
+
+L'**Administrateur** consulte la matrice Profil → permissions (`profile_permissions`, migrée par
+`V4`, `V6` et `V8`) et les droits effectifs de chaque Profil, puis attribue ou retire une permission
+à un Profil sans changer le code. Toute permission manipulée doit appartenir au catalogue déclaré
+par les modules (une permission inconnue est refusée en `400 VALIDATION_ERROR` /
+`UNKNOWN_PERMISSION`) et une permission nécessaire au fonctionnement du module identité
+(`identity/*`, marquée `removable=false`) ne peut pas être retirée (`409 PROTECTED_PERMISSION`).
+Chaque modification est historisée dans `permission_matrix_changes` (état avant/après, auteur, date)
+et tracée dans le journal d'audit (`PERMISSION_MATRIX_UPDATED`) dans la même transaction ; elle
+prend effet sur le contrôle d'accès des appels suivants, sans cache.
+
+| Endpoint                                                                             | Rôle                                                                                          |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `GET /api/v1/permission-matrix`                                                      | Matrice des cinq Profils, droits effectifs et catalogue complet ; exige `identity/permission-matrix/READ` |
+| `GET /api/v1/permission-matrix/profiles/{profile}/effective-permissions`             | Droits effectifs d'un Profil ; exige `identity/permission-matrix/READ`                        |
+| `POST /api/v1/permission-matrix/profiles/{profile}/permissions`                      | Attribue une permission du catalogue à un Profil ; exige `identity/permission-matrix/UPDATE`  |
+| `DELETE /api/v1/permission-matrix/profiles/{profile}/permissions/{module}/{feature}/{action}` | Retire une permission non protégée à un Profil ; exige `identity/permission-matrix/UPDATE`    |
+| `GET /api/v1/permission-matrix/history`                                              | Historique paginé des modifications (avant/après, auteur, date) ; exige `identity/permission-matrix/READ` |
+
+Seul le Profil Administrateur détient ces permissions au lot 1 ; tout autre Profil reçoit `403
+ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
+`docs/operations/ticket-08-validation-manuelle.md`.
+
 ## Développement local (hors conteneurs)
 
 ### Backend
@@ -392,6 +416,8 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 04 — Personne minimale](docs/operations/ticket-04-validation-manuelle.md)
 - [Validation manuelle du ticket 05 — Comptes, Profils et permissions](docs/operations/ticket-05-validation-manuelle.md)
 - [Validation manuelle du ticket 06 — Amorçage du premier Administrateur](docs/operations/ticket-06-validation-manuelle.md)
+- [Validation manuelle du ticket 07 — Journal d'audit append-only](docs/operations/ticket-07-validation-manuelle.md)
+- [Validation manuelle du ticket 08 — Matrice des permissions](docs/operations/ticket-08-validation-manuelle.md)
 - [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
 
 ## Sauvegardes

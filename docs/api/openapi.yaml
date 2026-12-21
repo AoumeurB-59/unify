@@ -29,6 +29,8 @@ tags:
     description: Création, consultation et recherche des Personnes.
   - name: Journal d'audit
     description: Consultation du journal d'audit append-only.
+  - name: Matrice des permissions
+    description: Consultation et modification de la matrice Profil → permissions.
 paths:
   /api/v1/health:
     get:
@@ -387,6 +389,321 @@ paths:
                 code: ACCESS_DENIED
                 message: Accès refusé.
                 details: []
+  /api/v1/permission-matrix:
+    get:
+      tags:
+        - Matrice des permissions
+      operationId: getPermissionMatrix
+      summary: Consulter la matrice des permissions
+      description: |
+        Retourne les permissions accordées à chacun des cinq Profils, leurs droits effectifs et
+        le catalogue complet des permissions déclarées (avec l'indication `removable` : `false`
+        pour une permission nécessaire au fonctionnement du module identité, non retirable).
+        Exige la permission `identity/permission-matrix/READ` (détenue par le seul Profil
+        Administrateur au lot 1).
+      responses:
+        '200':
+          description: Matrice et catalogue des permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionMatrixResponse'
+              example:
+                profiles:
+                  - profile: ADMINISTRATEUR
+                    permissions:
+                      - module: identity
+                        feature: account
+                        action: READ
+                        removable: false
+                      - module: person
+                        feature: person
+                        action: READ
+                        removable: true
+                    effectivePermissions:
+                      - module: identity
+                        feature: account
+                        action: READ
+                        removable: false
+                      - module: person
+                        feature: person
+                        action: READ
+                        removable: true
+                  - profile: ELEVE_ADHERENT
+                    permissions: []
+                    effectivePermissions: []
+                catalog:
+                  - module: identity
+                    feature: account
+                    action: READ
+                    removable: false
+                  - module: person
+                    feature: person
+                    action: READ
+                    removable: true
+        '403':
+          description: |
+            Permission `identity/permission-matrix/READ` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+  /api/v1/permission-matrix/profiles/{profile}/effective-permissions:
+    get:
+      tags:
+        - Matrice des permissions
+      operationId: getProfileEffectivePermissions
+      summary: Consulter les droits effectifs d'un Profil
+      description: |
+        Retourne les droits effectifs d'un Profil (union des permissions qui lui sont accordées
+        par la matrice). Exige la permission `identity/permission-matrix/READ`.
+      parameters:
+        - name: profile
+          in: path
+          required: true
+          description: Profil applicatif.
+          schema:
+            $ref: '#/components/schemas/Profile'
+      responses:
+        '200':
+          description: Droits effectifs du Profil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectivePermissionsResponse'
+              example:
+                profile: INTERVENANT
+                effectivePermissions:
+                  - module: person
+                    feature: person
+                    action: READ
+                    removable: true
+        '400':
+          description: Profil inconnu (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/permission-matrix/READ` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/permission-matrix/profiles/{profile}/permissions:
+    post:
+      tags:
+        - Matrice des permissions
+      operationId: grantProfilePermission
+      summary: Attribuer une permission à un Profil
+      description: |
+        Attribue une permission du catalogue à un Profil. La modification est historisée
+        (avant/après, auteur, date) et tracée dans le journal d'audit (`PERMISSION_MATRIX_UPDATED`)
+        dans la même transaction ; elle prend effet sur le contrôle d'accès des appels suivants.
+        Exige la permission `identity/permission-matrix/UPDATE`.
+      parameters:
+        - name: profile
+          in: path
+          required: true
+          description: Profil bénéficiaire.
+          schema:
+            $ref: '#/components/schemas/Profile'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantPermissionRequest'
+            example:
+              module: person
+              feature: person
+              action: READ
+      responses:
+        '201':
+          description: Permission attribuée ; permissions mises à jour du Profil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilePermissionsResponse'
+        '400':
+          description: |
+            Permission absente du catalogue (`VALIDATION_ERROR`,
+            `details[].code=UNKNOWN_PERMISSION`) ou requête mal formée (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La permission n'appartient pas au catalogue déclaré.
+                details:
+                  - field: permission
+                    code: UNKNOWN_PERMISSION
+        '403':
+          description: |
+            Permission `identity/permission-matrix/UPDATE` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Permission déjà accordée (`PERMISSION_ALREADY_GRANTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PERMISSION_ALREADY_GRANTED
+                message: La permission est déjà accordée.
+                details: []
+  /api/v1/permission-matrix/profiles/{profile}/permissions/{module}/{feature}/{action}:
+    delete:
+      tags:
+        - Matrice des permissions
+      operationId: revokeProfilePermission
+      summary: Retirer une permission à un Profil
+      description: |
+        Retire une permission du catalogue à un Profil. Une permission nécessaire au
+        fonctionnement du module identité (`removable=false`) ne peut pas être retirée. La
+        modification est historisée et tracée dans le journal d'audit dans la même transaction ;
+        elle prend effet sur le contrôle d'accès des appels suivants. Exige la permission
+        `identity/permission-matrix/UPDATE`.
+      parameters:
+        - name: profile
+          in: path
+          required: true
+          description: Profil concerné.
+          schema:
+            $ref: '#/components/schemas/Profile'
+        - name: module
+          in: path
+          required: true
+          description: Module de la permission.
+          schema:
+            type: string
+        - name: feature
+          in: path
+          required: true
+          description: Fonctionnalité de la permission.
+          schema:
+            type: string
+        - name: action
+          in: path
+          required: true
+          description: Action de la permission.
+          schema:
+            $ref: '#/components/schemas/PermissionAction'
+      responses:
+        '200':
+          description: Permission retirée ; permissions mises à jour du Profil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilePermissionsResponse'
+        '400':
+          description: |
+            Permission absente du catalogue (`VALIDATION_ERROR`,
+            `details[].code=UNKNOWN_PERMISSION`) ou paramètres mal formés (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/permission-matrix/UPDATE` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: |
+            Permission protégée (`PROTECTED_PERMISSION`) ou non accordée
+            (`PERMISSION_NOT_GRANTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PROTECTED_PERMISSION
+                message: Une permission nécessaire au module identité ne peut pas être retirée.
+                details: []
+  /api/v1/permission-matrix/history:
+    get:
+      tags:
+        - Matrice des permissions
+      operationId: listPermissionMatrixChanges
+      summary: Consulter l'historique des modifications de la matrice
+      description: |
+        Retourne les modifications de la matrice triées de la plus récente à la plus ancienne,
+        avec l'état avant/après, l'auteur et la date. Exige la permission
+        `identity/permission-matrix/READ`.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Numéro de page, à partir de 0.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Taille de page, de 1 à 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Page de l'historique des modifications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionMatrixChangePageResponse'
+              example:
+                items:
+                  - id: 00000000-0000-0000-0000-000000000001
+                    sequence: 1
+                    occurredAt: '2026-12-21T10:15:30.123456Z'
+                    actor: subject-admin
+                    personPseudonym: 15b683fb496a5d2b5f34824686c1e656446d716a2029b66a707e9ffefad52a37
+                    profile: INTERVENANT
+                    permission:
+                      module: person
+                      feature: person
+                      action: READ
+                      removable: true
+                    grantedBefore: false
+                    grantedAfter: true
+                page: 0
+                size: 20
+                totalElements: 1
+                totalPages: 1
+        '400':
+          description: Paramètres de pagination invalides (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/permission-matrix/READ` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
 components:
   securitySchemes:
     bearerAuth:
@@ -546,12 +863,184 @@ components:
         totalPages:
           type: integer
           minimum: 0
+    PermissionAction:
+      type: string
+      description: Action permise sur une fonctionnalité d'un module.
+      enum:
+        - READ
+        - CREATE
+        - UPDATE
+        - DELETE
+        - VALIDATE
+        - EXPORT
+    PermissionResponse:
+      type: object
+      description: Permission du catalogue (module, fonctionnalité, action).
+      required:
+        - module
+        - feature
+        - action
+        - removable
+      properties:
+        module:
+          type: string
+          examples:
+            - identity
+        feature:
+          type: string
+          examples:
+            - permission-matrix
+        action:
+          $ref: '#/components/schemas/PermissionAction'
+        removable:
+          type: boolean
+          description: |
+            Indique si la permission peut être retirée de la matrice. Vaut `false` pour une
+            permission nécessaire au fonctionnement du module identité.
+    ProfilePermissionsResponse:
+      type: object
+      description: Permissions accordées à un Profil et droits effectifs associés.
+      required:
+        - profile
+        - permissions
+        - effectivePermissions
+      properties:
+        profile:
+          $ref: '#/components/schemas/Profile'
+        permissions:
+          type: array
+          description: Permissions accordées au Profil par la matrice, triées.
+          items:
+            $ref: '#/components/schemas/PermissionResponse'
+        effectivePermissions:
+          type: array
+          description: Droits effectifs du Profil (union de ses permissions), triés.
+          items:
+            $ref: '#/components/schemas/PermissionResponse'
+    PermissionMatrixResponse:
+      type: object
+      description: Matrice Profil → permissions et catalogue des permissions déclarées.
+      required:
+        - profiles
+        - catalog
+      properties:
+        profiles:
+          type: array
+          description: Permissions et droits effectifs de chacun des cinq Profils.
+          items:
+            $ref: '#/components/schemas/ProfilePermissionsResponse'
+        catalog:
+          type: array
+          description: Catalogue complet des permissions déclarées par les modules.
+          items:
+            $ref: '#/components/schemas/PermissionResponse'
+    EffectivePermissionsResponse:
+      type: object
+      description: Droits effectifs d'un Profil donné.
+      required:
+        - profile
+        - effectivePermissions
+      properties:
+        profile:
+          $ref: '#/components/schemas/Profile'
+        effectivePermissions:
+          type: array
+          description: Permissions effectivement accordées au Profil, triées.
+          items:
+            $ref: '#/components/schemas/PermissionResponse'
+    GrantPermissionRequest:
+      type: object
+      description: Permission du catalogue à attribuer à un Profil.
+      required:
+        - module
+        - feature
+        - action
+      properties:
+        module:
+          type: string
+          examples:
+            - person
+        feature:
+          type: string
+          examples:
+            - person
+        action:
+          $ref: '#/components/schemas/PermissionAction'
+    PermissionMatrixChangeResponse:
+      type: object
+      description: Modification historisée de la matrice Profil → permissions.
+      required:
+        - id
+        - sequence
+        - occurredAt
+        - actor
+        - personPseudonym
+        - profile
+        - permission
+        - grantedBefore
+        - grantedAfter
+      properties:
+        id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+        occurredAt:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: Sujet Keycloak de l'auteur de la modification.
+        personPseudonym:
+          type: string
+          description: Identifiant pseudonymisé HMAC-SHA256 de la Personne auteur.
+        profile:
+          $ref: '#/components/schemas/Profile'
+        permission:
+          $ref: '#/components/schemas/PermissionResponse'
+        grantedBefore:
+          type: boolean
+          description: État de l'attribution avant la modification.
+        grantedAfter:
+          type: boolean
+          description: État de l'attribution après la modification.
+    PermissionMatrixChangePageResponse:
+      type: object
+      description: Page de l'historique des modifications de la matrice des permissions.
+      required:
+        - items
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionMatrixChangeResponse'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
     AuditEventType:
       type: string
       description: Type d'événement sensible consigné dans le journal d'audit.
       enum:
         - FIRST_ADMINISTRATOR_BOOTSTRAPPED
         - ACCESS_DENIED
+        - PERMISSION_MATRIX_UPDATED
     AuditEntryResponse:
       type: object
       description: Écriture du journal d'audit append-only.
@@ -651,6 +1140,9 @@ components:
             - ACCOUNT_NOT_FOUND
             - PERSON_NOT_FOUND
             - PERSON_EMAIL_ALREADY_EXISTS
+            - PROTECTED_PERMISSION
+            - PERMISSION_ALREADY_GRANTED
+            - PERMISSION_NOT_GRANTED
         message:
           type: string
           description: Message descriptif non localisé (journalisation, débogage).
@@ -681,3 +1173,4 @@ components:
             - INVALID_BIRTH_DATE
             - OUT_OF_RANGE
             - INVALID_PERIOD
+            - UNKNOWN_PERMISSION

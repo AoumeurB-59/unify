@@ -7,14 +7,19 @@ import fr.unify.identity.application.CorrelationIdPort;
 import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.GetMyProfileUseCase;
+import fr.unify.identity.application.GetPermissionMatrixUseCase;
 import fr.unify.identity.application.IdentityAuthorizationService;
 import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.ListAuditEntriesUseCase;
+import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
+import fr.unify.identity.application.PermissionCatalogPort;
+import fr.unify.identity.application.PermissionMatrixChangeRepository;
 import fr.unify.identity.application.PermissionMatrixRepository;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
 import fr.unify.identity.application.RecordAuditEntryUseCase;
+import fr.unify.identity.application.UpdatePermissionMatrixUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.application.VerifyAuditChainUseCase;
 import fr.unify.identity.infrastructure.audit.AuditProperties;
@@ -98,5 +103,42 @@ public class IdentityConfiguration {
       IdentityProviderPort identityProvider,
       AuditLogRecorder auditLog) {
     return new BootstrapFirstAdministratorUseCase(accounts, persons, identityProvider, auditLog);
+  }
+
+  @Bean
+  GetPermissionMatrixUseCase getPermissionMatrixUseCase(
+      PermissionMatrixRepository matrix,
+      PermissionCatalogPort catalog,
+      AuthorizationPort authorization) {
+    return new GetPermissionMatrixUseCase(matrix, catalog, authorization);
+  }
+
+  @Bean
+  UpdatePermissionMatrixUseCase updatePermissionMatrixUseCase(
+      PermissionMatrixRepository matrix,
+      PermissionMatrixChangeRepository changes,
+      PermissionCatalogPort catalog,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      UserAccountRepository accounts,
+      PersonPseudonymizer pseudonymizer,
+      AuditLogRecorder auditLog,
+      Clock auditClock) {
+    return new UpdatePermissionMatrixUseCase(
+        matrix,
+        changes,
+        catalog,
+        authorization,
+        currentSubject,
+        accounts,
+        pseudonymizer,
+        auditLog,
+        auditClock);
+  }
+
+  @Bean
+  ListPermissionMatrixChangesUseCase listPermissionMatrixChangesUseCase(
+      PermissionMatrixChangeRepository repository, AuthorizationPort authorization) {
+    return new ListPermissionMatrixChangesUseCase(repository, authorization);
   }
 }

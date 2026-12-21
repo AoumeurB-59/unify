@@ -1,8 +1,8 @@
 # Dictionnaire de données
 
-> État au ticket 07 (journal d'audit append-only à chaîne de hachage). Les autres tables métier
-> (outbox, jobs…) sont ajoutées par les tickets suivants, chacune dans sa propre migration Flyway,
-> et seront documentées ici.
+> État au ticket 08 (matrice des permissions : modification historisée et auditée). Les autres
+> tables métier (outbox, jobs…) sont ajoutées par les tickets suivants, chacune dans sa propre
+> migration Flyway, et seront documentées ici.
 
 ## SGBD et schéma
 
@@ -33,6 +33,8 @@
 | `V4`    | `V4__create_profile_permissions.sql`  | Table `profile_permissions` (matrice Profil → permissions), seedée avec les permissions du Profil Administrateur. |
 | `V5`    | `V5__create_audit_log.sql`            | Table `audit_logs` append-only à chaîne de hachage et rôle applicatif `unify_app` non superutilisateur (SELECT/INSERT uniquement sur `audit_logs`). |
 | `V6`    | `V6__seed_audit_read_permission.sql`  | Ajout de `identity/audit/READ` au Profil Administrateur. |
+| `V7`    | `V7__create_permission_matrix_changes.sql` | Table `permission_matrix_changes` (historique des modifications de la matrice, avant/après, auteur, date) et ajout de `PERMISSION_MATRIX_UPDATED` aux types d'événements d'audit. |
+| `V8`    | `V8__seed_permission_matrix_permissions.sql` | Ajout de `identity/permission-matrix/{READ,UPDATE}` au Profil Administrateur. |
 
 ### Table technique `flyway_schema_history`
 
@@ -140,12 +142,14 @@ et qu'aucune permission fantôme n'existe.
 | --------- | -------------- | ---------------------------------------------------------- | ---- |
 | `profile` | `varchar(50)`  | `not null`, `ck_profile_permissions_profile`, `pk_profile_permissions` | Profil bénéficiaire |
 | `module`  | `varchar(100)` | `not null`, `ck_profile_permissions_module_not_blank`, `pk_profile_permissions` | Module déclarant la permission (`identity`, `person`) |
-| `feature` | `varchar(100)` | `not null`, `ck_profile_permissions_feature_not_blank`, `pk_profile_permissions` | Fonctionnalité du module (`account`, `person`) |
+| `feature` | `varchar(100)` | `not null`, `ck_profile_permissions_feature_not_blank`, `pk_profile_permissions` | Fonctionnalité du module (`account`, `audit`, `permission-matrix`, `person`) |
 | `action`  | `varchar(20)`  | `not null`, `ck_profile_permissions_action` (`READ`, `CREATE`, `UPDATE`, `DELETE`, `VALIDATE`, `EXPORT`), `pk_profile_permissions` | Action permise |
 
 Seed du lot 1 : le seul Profil `ADMINISTRATEUR` détient
-`identity/account/{READ,CREATE,UPDATE,DELETE}`, `identity/audit/READ` et
-`person/person/{READ,CREATE}` ; aucun autre Profil ne détient de permission.
+`identity/account/{READ,CREATE,UPDATE,DELETE}`, `identity/audit/READ`,
+`identity/permission-matrix/{READ,UPDATE}` et `person/person/{READ,CREATE}` ; aucun autre Profil
+ne détient de permission. Les permissions du module `identity` sont protégées : elles ne peuvent
+pas être retirées de la matrice via l'API (ticket 08).
 
 ## Table `audit_logs`
 
@@ -163,7 +167,7 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
 | `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system` ou `anonymous` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`) | Type d'événement d'audit |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`) | Type d'événement d'audit |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
 | `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
 | `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante…) |
@@ -176,6 +180,30 @@ Index : `ix_audit_logs_occurred_at` (filtre par période), `ix_audit_logs_event_
 Limite connue de la chaîne de hachage sans ancre externe : toute modification du contenu ou
 suppression d'une entrée intermédiaire est détectée, mais la suppression des dernières entrées
 (troncature de la queue) n'est pas détectable par la seule vérification locale.
+
+## Table `permission_matrix_changes`
+
+Historique des modifications de la matrice **Profil → permissions** (ADR 0021, ticket 08). Chaque
+attribution ou retrait d'une permission à un Profil y est consigné avec l'état avant/après, l'auteur
+(sujet Keycloak et identifiant pseudonymisé de la Personne, jamais l'UUID brut) et la date. La
+modification est tracée dans la même transaction dans `audit_logs` (`PERMISSION_MATRIX_UPDATED`).
+
+| Colonne            | Type           | Contraintes                                              | Rôle |
+| ------------------ | -------------- | -------------------------------------------------------- | ---- |
+| `id`               | `uuid`         | `pk_permission_matrix_changes`, défaut `gen_random_uuid()` | Identifiant stable de l'entrée |
+| `sequence`         | `bigint`       | `not null`, `uq_permission_matrix_changes_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant des modifications |
+| `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de la modification (UTC, microseconde) |
+| `actor`            | `varchar(320)` | `not null`, `ck_permission_matrix_changes_actor_not_blank` | Sujet Keycloak de l'auteur |
+| `person_pseudonym` | `varchar(64)`  | `not null`, `ck_permission_matrix_changes_pseudonym_not_blank` | Identifiant pseudonymisé HMAC-SHA256 de la Personne auteur |
+| `profile`          | `varchar(50)`  | `not null`, `ck_permission_matrix_changes_profile`       | Profil concerné |
+| `module`           | `varchar(100)` | `not null`, `ck_permission_matrix_changes_module_not_blank` | Module de la permission |
+| `feature`          | `varchar(100)` | `not null`, `ck_permission_matrix_changes_feature_not_blank` | Fonctionnalité de la permission |
+| `action`           | `varchar(20)`  | `not null`, `ck_permission_matrix_changes_action` (`READ`, `CREATE`, `UPDATE`, `DELETE`, `VALIDATE`, `EXPORT`) | Action de la permission |
+| `granted_before`   | `boolean`      | `not null`, `ck_permission_matrix_changes_state_changed` | État avant la modification |
+| `granted_after`    | `boolean`      | `not null`, `ck_permission_matrix_changes_state_changed` | État après la modification (`granted_before <> granted_after`) |
+
+Index : `ix_permission_matrix_changes_occurred_at` (consultation chronologique),
+`ix_permission_matrix_changes_profile` (filtre par Profil).
 
 ## Données par domaine (à venir)
 

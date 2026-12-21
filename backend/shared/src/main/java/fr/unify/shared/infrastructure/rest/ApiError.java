@@ -20,7 +20,10 @@ public record ApiError(
               "ACCESS_DENIED",
               "ACCOUNT_NOT_FOUND",
               "PERSON_NOT_FOUND",
-              "PERSON_EMAIL_ALREADY_EXISTS"
+              "PERSON_EMAIL_ALREADY_EXISTS",
+              "PROTECTED_PERMISSION",
+              "PERMISSION_ALREADY_GRANTED",
+              "PERMISSION_NOT_GRANTED"
             },
             requiredMode = Schema.RequiredMode.REQUIRED)
         String code,
@@ -57,7 +60,8 @@ public record ApiError(
                 "INVALID_EMAIL",
                 "INVALID_BIRTH_DATE",
                 "OUT_OF_RANGE",
-                "INVALID_PERIOD"
+                "INVALID_PERIOD",
+                "UNKNOWN_PERMISSION"
               },
               requiredMode = Schema.RequiredMode.REQUIRED)
           String code) {}
