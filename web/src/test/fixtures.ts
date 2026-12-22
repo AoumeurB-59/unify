@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { Person, PersonApi, PersonPage } from '../api/persons';
 import type { ProfileApi, UserProfile } from '../api/profile';
 import type { AuthClient, AuthenticatedUser } from '../auth/authClient';
 
@@ -44,4 +45,37 @@ export function makeAuth(overrides: Partial<AuthClient> = {}): AuthClient {
 
 export function makeProfileApi(profile: UserProfile = TEST_PROFILE): ProfileApi {
   return { getMyProfile: vi.fn(() => Promise.resolve(profile)) };
+}
+
+export const TEST_PERSON: Person = {
+  id: '00000000-0000-0000-0000-000000000010',
+  lastName: 'Dupont',
+  firstName: 'Marie',
+  birthDate: '1990-05-12',
+  email: 'marie.dupont@example.test',
+  phone: '+33 6 12 34 56 78',
+};
+
+export function makePerson(overrides: Partial<Person> = {}): Person {
+  return { ...TEST_PERSON, ...overrides };
+}
+
+export function makePersonPage(overrides: Partial<PersonPage> = {}): PersonPage {
+  return {
+    items: [TEST_PERSON],
+    page: 0,
+    size: 20,
+    totalElements: 1,
+    totalPages: 1,
+    ...overrides,
+  };
+}
+
+export function makePersonApi(overrides: Partial<PersonApi> = {}): PersonApi {
+  return {
+    listPersons: vi.fn<PersonApi['listPersons']>().mockResolvedValue(makePersonPage()),
+    getPerson: vi.fn<PersonApi['getPerson']>().mockResolvedValue(TEST_PERSON),
+    createPerson: vi.fn<PersonApi['createPerson']>().mockResolvedValue(TEST_PERSON),
+    ...overrides,
+  };
 }

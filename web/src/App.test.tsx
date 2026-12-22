@@ -3,21 +3,30 @@ import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { PersonApiError, type PersonApi } from './api/persons';
 import { ProfileApiError, type ProfileApi } from './api/profile';
 import type { AuthClient, AuthenticatedUser, RestoredSession } from './auth/authClient';
 import { LANGUAGE_STORAGE_KEY } from './i18n/translations';
 import { THEME_STORAGE_KEY } from './preferences/theme';
 import {
+  TEST_PERSON,
   TEST_PROFILE,
   TEST_USER,
   makeAuth,
+  makePerson,
+  makePersonApi,
+  makePersonPage,
   makeProfile,
   makeProfileApi,
   makeUser,
 } from './test/fixtures';
 
-function renderApp(auth: AuthClient = makeAuth(), profileApi: ProfileApi = makeProfileApi()) {
-  return render(<App auth={auth} profileApi={profileApi} />);
+function renderApp(
+  auth: AuthClient = makeAuth(),
+  profileApi: ProfileApi = makeProfileApi(),
+  personApi: PersonApi = makePersonApi(),
+) {
+  return render(<App auth={auth} profileApi={profileApi} personApi={personApi} />);
 }
 
 function restoredUser(
@@ -318,6 +327,120 @@ describe('profil et navigation', () => {
       /Votre Compte utilisateur est désactivé ou introuvable/,
     );
     expect(screen.queryByRole('button', { name: 'Réessayer' })).not.toBeInTheDocument();
+  });
+});
+
+describe('administration des Personnes', () => {
+  it('permet à l’Administrateur de lister, consulter et créer une Personne', async () => {
+    const user = userEvent.setup();
+    const created = makePerson({
+      id: '00000000-0000-0000-0000-000000000099',
+      lastName: 'Nouveau',
+      firstName: 'Claire',
+      birthDate: '1992-03-04',
+      email: 'claire.nouveau@example.test',
+      phone: null,
+    });
+    const listPersons = vi.fn<PersonApi['listPersons']>().mockResolvedValue(makePersonPage());
+    const getPerson = vi
+      .fn<PersonApi['getPerson']>()
+      .mockImplementation((_, id) => Promise.resolve(id === created.id ? created : TEST_PERSON));
+    const createPerson = vi
+      .fn<PersonApi['createPerson']>()
+      .mockRejectedValueOnce(new PersonApiError(500, null))
+      .mockResolvedValueOnce(created);
+    const personApi = makePersonApi({ listPersons, getPerson, createPerson });
+    renderApp(authenticatedAuth(), makeProfileApi(), personApi);
+
+    await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
+    const personsLink = await screen.findByRole('link', { name: 'Personnes' });
+    await user.click(personsLink);
+
+    expect(window.location.pathname).toBe('/personnes');
+    expect(screen.getByRole('heading', { level: 2, name: 'Personnes' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Personnes' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByText('Dupont')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Voir la fiche de Marie Dupont' }));
+    expect(window.location.pathname).toBe(`/personnes/${TEST_PERSON.id}`);
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Fiche de la Personne' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('+33 6 12 34 56 78')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Personnes' })).toHaveAttribute('aria-current', 'page');
+
+    await user.click(screen.getByRole('button', { name: 'Retour à la liste' }));
+    expect(window.location.pathname).toBe('/personnes');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Personnes' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Créer une Personne' }));
+    expect(window.location.pathname).toBe('/personnes/nouvelle');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Créer une Personne' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Personnes' })).toHaveAttribute('aria-current', 'page');
+
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Nouveau' } });
+    fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: 'Claire' } });
+    fireEvent.change(screen.getByLabelText('Date de naissance'), {
+      target: { value: '1992-03-04' },
+    });
+    fireEvent.change(screen.getByLabelText('E-mail'), {
+      target: { value: 'claire.nouveau@example.test' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Créer la Personne' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Impossible de créer la Personne.');
+
+    await user.click(screen.getByRole('button', { name: 'Créer la Personne' }));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe(`/personnes/${created.id}`);
+    });
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Fiche de la Personne' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Nouveau')).toBeInTheDocument();
+    expect(getPerson).toHaveBeenLastCalledWith(TEST_USER.accessToken, created.id);
+  }, 15_000);
+
+  it('cache le lien et refuse l’écran à un Profil non Administrateur', async () => {
+    const personApi = makePersonApi();
+    window.history.replaceState({}, '', '/personnes');
+    renderApp(
+      authenticatedAuth(),
+      makeProfileApi(makeProfile({ profiles: ['INTERVENANT'] })),
+      personApi,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Accès refusé. Cette section est réservée aux administrateurs.',
+    );
+    expect(screen.queryByRole('link', { name: 'Personnes' })).not.toBeInTheDocument();
+    expect(personApi.listPersons).not.toHaveBeenCalled();
+  });
+
+  it('n’affiche pas le lien Personnes à un Profil non Administrateur', async () => {
+    renderApp(
+      authenticatedAuth(),
+      makeProfileApi(makeProfile({ profiles: ['PERSONNEL_ADMINISTRATIF'] })),
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
+    expect(screen.getByRole('link', { name: 'Tableau de bord' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Personnes' })).not.toBeInTheDocument();
+  });
+
+  it('affiche l’administration des Personnes en arabe RTL', async () => {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'ar');
+    renderApp(authenticatedAuth(), makeProfileApi(), makePersonApi());
+    await screen.findByRole('heading', { level: 2, name: 'لوحة التحكم' });
+
+    fireEvent.click(await screen.findByRole('link', { name: 'الأشخاص' }));
+
+    expect(window.location.pathname).toBe('/personnes');
+    expect(await screen.findByRole('heading', { level: 2, name: 'الأشخاص' })).toBeInTheDocument();
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(await screen.findByRole('table', { name: 'قائمة الأشخاص' })).toBeInTheDocument();
+    expect(screen.getByText('Dupont')).toBeInTheDocument();
   });
 });
 

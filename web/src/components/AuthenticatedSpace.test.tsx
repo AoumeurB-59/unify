@@ -1,9 +1,18 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PersonApi } from '../api/persons';
 import { ProfileApiError, type ProfileApi, type UserProfile } from '../api/profile';
 import type { AuthenticatedUser } from '../auth/authClient';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
-import { TEST_PROFILE, TEST_USER, makeProfile, makeUser } from '../test/fixtures';
+import type { AppRoute } from '../routing';
+import {
+  TEST_PROFILE,
+  TEST_USER,
+  makePersonApi,
+  makeProfile,
+  makeProfileApi,
+  makeUser,
+} from '../test/fixtures';
 import { AuthenticatedSpace } from './AuthenticatedSpace';
 
 type SessionCheck = (() => Promise<AuthenticatedUser | null>) &
@@ -13,13 +22,29 @@ function mockSessionCheck(result: AuthenticatedUser | null = null): SessionCheck
   return vi.fn(() => Promise.resolve(result));
 }
 
-function renderSpace(profileApi: ProfileApi, onSessionCheck: SessionCheck = mockSessionCheck()) {
+interface RenderSpaceOptions {
+  route?: AppRoute;
+  personApi?: PersonApi;
+  onNavigate?: (route: AppRoute) => void;
+}
+
+function renderSpace(
+  profileApi: ProfileApi,
+  onSessionCheck: SessionCheck = mockSessionCheck(),
+  {
+    route = { name: 'dashboard' },
+    personApi = makePersonApi(),
+    onNavigate = vi.fn<(route: AppRoute) => void>(),
+  }: RenderSpaceOptions = {},
+) {
   return render(
     <PreferencesProvider>
       <AuthenticatedSpace
         user={TEST_USER}
         profileApi={profileApi}
-        route="dashboard"
+        personApi={personApi}
+        route={route}
+        onNavigate={onNavigate}
         onSessionCheck={onSessionCheck}
       />
     </PreferencesProvider>,
@@ -111,7 +136,9 @@ describe('AuthenticatedSpace', () => {
         <AuthenticatedSpace
           user={TEST_USER}
           profileApi={{ getMyProfile }}
-          route="profile"
+          personApi={makePersonApi()}
+          route={{ name: 'profile' }}
+          onNavigate={vi.fn()}
           onSessionCheck={mockSessionCheck()}
         />
       </PreferencesProvider>,
@@ -120,5 +147,82 @@ describe('AuthenticatedSpace', () => {
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Mon profil' }),
     ).toBeInTheDocument();
+  });
+
+  it('affiche la liste des Personnes à un Administrateur', async () => {
+    const personApi = makePersonApi();
+    renderSpace(makeProfileApi(), mockSessionCheck(), { route: { name: 'persons' }, personApi });
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Personnes' })).toBeInTheDocument();
+    expect(await screen.findByText('Dupont')).toBeInTheDocument();
+    expect(personApi.listPersons).toHaveBeenCalledWith(TEST_USER.accessToken, {
+      page: 0,
+      size: 20,
+    });
+  });
+
+  it('refuse l’accès aux écrans d’administration des Personnes à un Profil non Administrateur', async () => {
+    const nonAdmin = makeProfile({ profiles: ['ELEVE_ADHERENT'] });
+    const personApi = makePersonApi();
+    for (const route of [
+      { name: 'persons' },
+      { name: 'person-create' },
+      { name: 'person-detail', personId: TEST_PROFILE.personId },
+    ] as const) {
+      const { unmount } = render(
+        <PreferencesProvider>
+          <AuthenticatedSpace
+            user={TEST_USER}
+            profileApi={makeProfileApi(nonAdmin)}
+            personApi={personApi}
+            route={route}
+            onNavigate={vi.fn()}
+            onSessionCheck={mockSessionCheck()}
+          />
+        </PreferencesProvider>,
+      );
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Accès refusé. Cette section est réservée aux administrateurs.',
+      );
+      expect(
+        screen.queryByRole('heading', { level: 2, name: 'Personnes' }),
+      ).not.toBeInTheDocument();
+      expect(personApi.listPersons).not.toHaveBeenCalled();
+      expect(personApi.getPerson).not.toHaveBeenCalled();
+      expect(personApi.createPerson).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  it('relie les écrans Personne à la navigation', async () => {
+    const personApi = makePersonApi();
+    const onNavigate = vi.fn<(route: AppRoute) => void>();
+    const createView = renderSpace(makeProfileApi(), mockSessionCheck(), {
+      route: { name: 'person-create' },
+      personApi,
+      onNavigate,
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Créer une Personne' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+    expect(onNavigate).toHaveBeenCalledWith({ name: 'persons' });
+    createView.unmount();
+
+    const detailView = renderSpace(makeProfileApi(), mockSessionCheck(), {
+      route: { name: 'person-detail', personId: 'person-1' },
+      personApi,
+      onNavigate,
+    });
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Fiche de la Personne' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Dupont')).toBeInTheDocument();
+    expect(personApi.getPerson).toHaveBeenCalledWith(TEST_USER.accessToken, 'person-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Retour à la liste' }));
+    expect(onNavigate).toHaveBeenCalledWith({ name: 'persons' });
+    detailView.unmount();
   });
 });

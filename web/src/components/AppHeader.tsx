@@ -1,8 +1,12 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
-import { pathForRoute, type AppRoute } from '../routing';
+import { isPersonsRoute, pathForRoute, type AppRoute } from '../routing';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
+
+const DASHBOARD_ROUTE: AppRoute = { name: 'dashboard' };
+const PROFILE_ROUTE: AppRoute = { name: 'profile' };
+const PERSONS_ROUTE: AppRoute = { name: 'persons' };
 
 function isPlainLeftClick(event: MouseEvent<HTMLAnchorElement>): boolean {
   return (
@@ -46,6 +50,7 @@ interface AppHeaderProps {
   onNavigate: (route: AppRoute) => void;
   onLogout: () => void;
   userName?: string;
+  canManagePersons: boolean;
 }
 
 export function AppHeader({
@@ -54,6 +59,7 @@ export function AppHeader({
   onNavigate,
   onLogout,
   userName,
+  canManagePersons,
 }: AppHeaderProps) {
   const { t } = useI18n();
 
@@ -65,15 +71,34 @@ export function AppHeader({
         <nav className="app-nav" aria-label={t('nav.main')}>
           <ul>
             <li>
-              <NavLink route="dashboard" current={route === 'dashboard'} onNavigate={onNavigate}>
+              <NavLink
+                route={DASHBOARD_ROUTE}
+                current={route.name === 'dashboard'}
+                onNavigate={onNavigate}
+              >
                 {t('nav.dashboard')}
               </NavLink>
             </li>
             <li>
-              <NavLink route="profile" current={route === 'profile'} onNavigate={onNavigate}>
+              <NavLink
+                route={PROFILE_ROUTE}
+                current={route.name === 'profile'}
+                onNavigate={onNavigate}
+              >
                 {t('nav.profile')}
               </NavLink>
             </li>
+            {canManagePersons && (
+              <li>
+                <NavLink
+                  route={PERSONS_ROUTE}
+                  current={isPersonsRoute(route)}
+                  onNavigate={onNavigate}
+                >
+                  {t('nav.persons')}
+                </NavLink>
+              </li>
+            )}
           </ul>
         </nav>
       )}

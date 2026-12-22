@@ -1,6 +1,7 @@
-import { useCallback, type ReactNode } from 'react';
-import { httpProfileApi, type ProfileApi } from './api/profile';
-import { oidcAuthClient, type AuthClient } from './auth/authClient';
+import { useCallback, useState, type ReactNode } from 'react';
+import { httpPersonApi, type PersonApi } from './api/persons';
+import { httpProfileApi, type ProfileApi, type UserProfile } from './api/profile';
+import { oidcAuthClient, type AuthClient, type AuthenticatedUser } from './auth/authClient';
 import { useAuthSession } from './auth/useAuthSession';
 import { AppHeader } from './components/AppHeader';
 import { AuthenticatedSpace } from './components/AuthenticatedSpace';
@@ -12,6 +13,19 @@ import { useRoute } from './routing';
 export interface AppProps {
   auth?: AuthClient;
   profileApi?: ProfileApi;
+  personApi?: PersonApi;
+}
+
+interface AdminAccess {
+  token: string;
+  allowed: boolean;
+}
+
+function hasAdminAccess(user: AuthenticatedUser | null, access: AdminAccess | null): boolean {
+  if (user === null || access === null) {
+    return false;
+  }
+  return access.token === user.accessToken && access.allowed;
 }
 
 function ActionError({ error }: { error: TranslationKey | null }) {
@@ -50,10 +64,25 @@ function AnonymousScreen({ sessionExpired, actionError, onLogin }: AnonymousScre
   );
 }
 
-function AppContent({ auth, profileApi }: Required<AppProps>) {
+function AppContent({ auth, profileApi, personApi }: Required<AppProps>) {
   const { t, language } = useI18n();
   const { route, navigate } = useRoute();
   const { state, actionError, login, logout, checkSession } = useAuthSession(auth);
+  const [adminAccess, setAdminAccess] = useState<AdminAccess | null>(null);
+  const authenticatedUser = state.status === 'authenticated' ? state.user : null;
+
+  const handleProfileResolved = useCallback(
+    (profile: UserProfile | null) => {
+      if (authenticatedUser === null) {
+        return;
+      }
+      setAdminAccess({
+        token: authenticatedUser.accessToken,
+        allowed: profile?.profiles.includes('ADMINISTRATEUR') ?? false,
+      });
+    },
+    [authenticatedUser],
+  );
 
   function handleLogin() {
     void login(language);
@@ -95,8 +124,11 @@ function AppContent({ auth, profileApi }: Required<AppProps>) {
         <AuthenticatedSpace
           user={state.user}
           profileApi={profileApi}
+          personApi={personApi}
           route={route}
+          onNavigate={navigate}
           onSessionCheck={checkSession}
+          onProfileResolved={handleProfileResolved}
         />
       </>
     );
@@ -115,6 +147,7 @@ function AppContent({ auth, profileApi }: Required<AppProps>) {
         onNavigate={navigate}
         onLogout={handleLogout}
         userName={authenticated ? state.user.name : undefined}
+        canManagePersons={hasAdminAccess(authenticatedUser, adminAccess)}
       />
       <main id="contenu" className="app-main" tabIndex={-1}>
         {content}
@@ -123,10 +156,14 @@ function AppContent({ auth, profileApi }: Required<AppProps>) {
   );
 }
 
-export function App({ auth = oidcAuthClient, profileApi = httpProfileApi }: AppProps) {
+export function App({
+  auth = oidcAuthClient,
+  profileApi = httpProfileApi,
+  personApi = httpPersonApi,
+}: AppProps) {
   return (
     <PreferencesProvider>
-      <AppContent auth={auth} profileApi={profileApi} />
+      <AppContent auth={auth} profileApi={profileApi} personApi={personApi} />
     </PreferencesProvider>
   );
 }

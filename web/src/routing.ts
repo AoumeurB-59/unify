@@ -1,20 +1,62 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type AppRoute = 'dashboard' | 'profile';
+export type AppRoute =
+  | { name: 'dashboard' }
+  | { name: 'profile' }
+  | { name: 'persons' }
+  | { name: 'person-create' }
+  | { name: 'person-detail'; personId: string };
 
-const ROUTE_PATHS: Record<AppRoute, string> = {
-  dashboard: '/',
-  profile: '/profil',
-};
+function normalizePath(pathname: string): string {
+  return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+}
+
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
 
 export function routeFromPath(pathname: string): AppRoute {
-  return pathname === ROUTE_PATHS.profile || pathname === `${ROUTE_PATHS.profile}/`
-    ? 'profile'
-    : 'dashboard';
+  const normalized = normalizePath(pathname);
+  if (normalized === '/profil') {
+    return { name: 'profile' };
+  }
+  if (normalized === '/personnes') {
+    return { name: 'persons' };
+  }
+  if (normalized === '/personnes/nouvelle') {
+    return { name: 'person-create' };
+  }
+  const match = /^\/personnes\/([^/]+)$/.exec(normalized);
+  const personId = match?.[1];
+  if (personId !== undefined) {
+    return { name: 'person-detail', personId: decodeSegment(personId) };
+  }
+  return { name: 'dashboard' };
+}
+
+export function isPersonsRoute(route: AppRoute): boolean {
+  return (
+    route.name === 'persons' || route.name === 'person-create' || route.name === 'person-detail'
+  );
 }
 
 export function pathForRoute(route: AppRoute): string {
-  return ROUTE_PATHS[route];
+  switch (route.name) {
+    case 'dashboard':
+      return '/';
+    case 'profile':
+      return '/profil';
+    case 'persons':
+      return '/personnes';
+    case 'person-create':
+      return '/personnes/nouvelle';
+    case 'person-detail':
+      return `/personnes/${encodeURIComponent(route.personId)}`;
+  }
 }
 
 export function useRoute(): { route: AppRoute; navigate: (route: AppRoute) => void } {
