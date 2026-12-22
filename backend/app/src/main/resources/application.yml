@@ -23,6 +23,8 @@ unify:
   security:
     cors:
       allowed-origins: ${UNIFY_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  auth-events:
+    secret: ${UNIFY_AUTH_EVENTS_SECRET:}
   bootstrap:
     enabled: ${UNIFY_BOOTSTRAP_ENABLED:false}
     email: ${UNIFY_BOOTSTRAP_EMAIL:}

@@ -24,7 +24,9 @@ services:
       - app
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.3
+    build:
+      context: .
+      dockerfile: infra/keycloak/Dockerfile
     command: start-dev --import-realm
     environment:
       KC_DB: postgres
@@ -48,6 +50,8 @@ services:
       WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:5173}
       MOBILE_REDIRECT_URI: ${MOBILE_REDIRECT_URI:-unifymobile://auth/callback}
       KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:?KEYCLOAK_BACKEND_CLIENT_SECRET est requis dans .env}
+      UNIFY_AUTH_EVENTS_ENDPOINT: http://backend:8080/api/v1/internal/auth-events
+      UNIFY_AUTH_EVENTS_SECRET: ${UNIFY_AUTH_EVENTS_SECRET:?UNIFY_AUTH_EVENTS_SECRET est requis dans .env}
     volumes:
       - ./infra/keycloak/realm-unify.json:/opt/keycloak/data/import/realm-unify.json:ro
       - ./infra/keycloak/themes/unify:/opt/keycloak/themes/unify:ro
@@ -107,6 +111,7 @@ services:
       KEYCLOAK_REALM: unify
       KEYCLOAK_ADMIN_CLIENT_ID: unify-backend
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:?KEYCLOAK_BACKEND_CLIENT_SECRET est requis dans .env}
+      UNIFY_AUTH_EVENTS_SECRET: ${UNIFY_AUTH_EVENTS_SECRET:?UNIFY_AUTH_EVENTS_SECRET est requis dans .env}
       UNIFY_CORS_ALLOWED_ORIGINS: ${WEB_BASE_URL:-http://localhost:5173}
     ports:
       - "127.0.0.1:8080:8080"

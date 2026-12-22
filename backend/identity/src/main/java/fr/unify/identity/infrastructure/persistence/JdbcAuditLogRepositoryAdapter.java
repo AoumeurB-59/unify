@@ -11,6 +11,8 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -133,6 +135,38 @@ public class JdbcAuditLogRepositoryAdapter implements AuditLogRepository {
     int totalPages =
         query.size() == 0 ? 0 : (int) ((totalElements + query.size() - 1) / query.size());
     return new AuditPageResult(items, query.page(), query.size(), totalElements, totalPages);
+  }
+
+  @Override
+  public AuditPageResult searchAuthenticationEvents(String personPseudonym, int page, int size) {
+    List<String> authenticationTypes =
+        Arrays.stream(AuditEventType.values())
+            .filter(AuditEventType::isAuthenticationEvent)
+            .map(Enum::name)
+            .toList();
+    String placeholders = String.join(", ", Collections.nCopies(authenticationTypes.size(), "?"));
+    String where = " where person_pseudonym = ? and event_type in (" + placeholders + ")";
+    List<Object> parameters = new ArrayList<>();
+    parameters.add(personPseudonym);
+    parameters.addAll(authenticationTypes);
+    Long total =
+        jdbcTemplate.queryForObject(
+            "select count(*) from audit_logs" + where, Long.class, parameters.toArray());
+    long totalElements = total == null ? 0L : total;
+    List<Object> pageParameters = new ArrayList<>(parameters);
+    pageParameters.add(size);
+    pageParameters.add((long) page * size);
+    List<AuditEntry> items =
+        jdbcTemplate.query(
+            "select "
+                + COLUMNS
+                + " from audit_logs"
+                + where
+                + " order by sequence desc limit ? offset ?",
+            ROW_MAPPER,
+            pageParameters.toArray());
+    int totalPages = size == 0 ? 0 : (int) ((totalElements + size - 1) / size);
+    return new AuditPageResult(items, page, size, totalElements, totalPages);
   }
 
   @Override

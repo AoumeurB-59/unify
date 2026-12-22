@@ -11,6 +11,9 @@ final class FakeAuditLogRepository implements AuditLogRepository {
   private final List<AuditEntry> entries = new ArrayList<>();
   private final AuditPageResult searchResult;
   private AuditLogQuery lastQuery;
+  private String lastAuthenticationPseudonym;
+  private int lastAuthenticationPage;
+  private int lastAuthenticationSize;
   private int lockCount;
 
   FakeAuditLogRepository() {
@@ -31,6 +34,18 @@ final class FakeAuditLogRepository implements AuditLogRepository {
 
   AuditLogQuery lastQuery() {
     return lastQuery;
+  }
+
+  String lastAuthenticationPseudonym() {
+    return lastAuthenticationPseudonym;
+  }
+
+  int lastAuthenticationPage() {
+    return lastAuthenticationPage;
+  }
+
+  int lastAuthenticationSize() {
+    return lastAuthenticationSize;
   }
 
   int lockCount() {
@@ -62,6 +77,24 @@ final class FakeAuditLogRepository implements AuditLogRepository {
       return searchResult;
     }
     return new AuditPageResult(List.of(), query.page(), query.size(), 0, 0);
+  }
+
+  @Override
+  public AuditPageResult searchAuthenticationEvents(String personPseudonym, int page, int size) {
+    lastAuthenticationPseudonym = personPseudonym;
+    lastAuthenticationPage = page;
+    lastAuthenticationSize = size;
+    List<AuditEntry> matching =
+        entries.stream()
+            .filter(entry -> personPseudonym.equals(entry.personPseudonym()))
+            .filter(entry -> entry.eventType().isAuthenticationEvent())
+            .sorted(Comparator.comparingLong(AuditEntry::sequence).reversed())
+            .toList();
+    int from = Math.min(page * size, matching.size());
+    int to = Math.min(from + size, matching.size());
+    List<AuditEntry> items = matching.subList(from, to);
+    int totalPages = size == 0 ? 0 : (int) ((matching.size() + size - 1) / size);
+    return new AuditPageResult(items, page, size, matching.size(), totalPages);
   }
 
   @Override

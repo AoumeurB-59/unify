@@ -59,6 +59,7 @@ class KeycloakRealmConfigurationTest {
   void enablesFrenchAndArabicThemesAndBackupEvents() {
     assertThat(realm.path("eventsEnabled").asBoolean()).isTrue();
     assertThat(realm.path("adminEventsEnabled").asBoolean()).isTrue();
+    assertThat(texts(realm.path("eventsListeners"))).contains("jboss-logging", "unify-auth-events");
     assertThat(realm.path("internationalizationEnabled").asBoolean()).isTrue();
     assertThat(texts(realm.path("supportedLocales"))).containsExactlyInAnyOrder("fr", "ar");
     assertThat(realm.path("loginTheme").asString()).isEqualTo("unify");

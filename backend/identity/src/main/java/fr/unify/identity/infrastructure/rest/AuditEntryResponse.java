@@ -16,7 +16,8 @@ public record AuditEntryResponse(
     @Schema(format = "date-time", requiredMode = Schema.RequiredMode.REQUIRED) Instant occurredAt,
     @Schema(
             description =
-                "Acteur à l'origine de l'événement (sujet Keycloak, system ou anonymous).",
+                "Acteur à l'origine de l'événement (sujet Keycloak, system, anonymous ou"
+                    + " keycloak).",
             requiredMode = Schema.RequiredMode.REQUIRED)
         String actor,
     @Schema(requiredMode = Schema.RequiredMode.REQUIRED) AuditEventType eventType,
