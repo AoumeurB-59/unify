@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
+import type { AuditApi } from '../api/audit';
+import type { LoginHistoryApi } from '../api/loginHistory';
 import type { PermissionMatrixApi } from '../api/permissions';
 import type { PersonApi } from '../api/persons';
 import { ProfileApiError, type ProfileApi, type UserProfile } from '../api/profile';
 import type { AuthenticatedUser } from '../auth/authClient';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/translations';
+import { AuditLogPage } from '../pages/AuditLogPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { PermissionsMatrixPage } from '../pages/PermissionsMatrixPage';
 import { PersonCreatePage } from '../pages/PersonCreatePage';
 import { PersonDetailPage } from '../pages/PersonDetailPage';
 import { PersonsPage } from '../pages/PersonsPage';
 import { ProfilePage } from '../pages/ProfilePage';
-import { isPermissionsRoute, isPersonsRoute, type AppRoute } from '../routing';
+import { isAuditRoute, isPermissionsRoute, isPersonsRoute, type AppRoute } from '../routing';
 
 type ProfileErrorReason = 'session' | 'inactive' | 'retryable';
 
@@ -51,9 +54,16 @@ function AccessDeniedPanel({ messageKey }: { messageKey: TranslationKey }) {
 }
 
 function accessDeniedKey(route: AppRoute): TranslationKey {
+  if (isAuditRoute(route)) {
+    return 'audit.error.accessDenied';
+  }
   return isPermissionsRoute(route)
     ? 'permissions.error.accessDenied'
     : 'persons.error.accessDenied';
+}
+
+function isAdminOnlyRoute(route: AppRoute): boolean {
+  return isPersonsRoute(route) || isPermissionsRoute(route) || isAuditRoute(route);
 }
 
 interface AuthenticatedRouteProps {
@@ -61,6 +71,8 @@ interface AuthenticatedRouteProps {
   route: AppRoute;
   personApi: PersonApi;
   permissionApi: PermissionMatrixApi;
+  auditApi: AuditApi;
+  loginHistoryApi: LoginHistoryApi;
   accessToken: string;
   onNavigate: (route: AppRoute) => void;
 }
@@ -70,18 +82,28 @@ function AuthenticatedRoute({
   route,
   personApi,
   permissionApi,
+  auditApi,
+  loginHistoryApi,
   accessToken,
   onNavigate,
 }: AuthenticatedRouteProps) {
   const isAdmin = profile.profiles.includes('ADMINISTRATEUR');
-  if ((isPersonsRoute(route) || isPermissionsRoute(route)) && !isAdmin) {
+  if (isAdminOnlyRoute(route) && !isAdmin) {
     return <AccessDeniedPanel messageKey={accessDeniedKey(route)} />;
   }
   switch (route.name) {
     case 'profile':
-      return <ProfilePage profile={profile} />;
+      return (
+        <ProfilePage
+          profile={profile}
+          loginHistoryApi={loginHistoryApi}
+          accessToken={accessToken}
+        />
+      );
     case 'permissions':
       return <PermissionsMatrixPage permissionApi={permissionApi} accessToken={accessToken} />;
+    case 'audit':
+      return <AuditLogPage auditApi={auditApi} accessToken={accessToken} />;
     case 'persons':
       return (
         <PersonsPage
@@ -130,6 +152,8 @@ interface AuthenticatedSpaceProps {
   profileApi: ProfileApi;
   personApi: PersonApi;
   permissionApi: PermissionMatrixApi;
+  auditApi: AuditApi;
+  loginHistoryApi: LoginHistoryApi;
   route: AppRoute;
   onNavigate: (route: AppRoute) => void;
   onSessionCheck: () => Promise<AuthenticatedUser | null>;
@@ -141,6 +165,8 @@ export function AuthenticatedSpace({
   profileApi,
   personApi,
   permissionApi,
+  auditApi,
+  loginHistoryApi,
   route,
   onNavigate,
   onSessionCheck,
@@ -231,6 +257,8 @@ export function AuthenticatedSpace({
       route={route}
       personApi={personApi}
       permissionApi={permissionApi}
+      auditApi={auditApi}
+      loginHistoryApi={loginHistoryApi}
       accessToken={user.accessToken}
       onNavigate={onNavigate}
     />

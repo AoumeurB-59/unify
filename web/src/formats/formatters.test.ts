@@ -3,6 +3,7 @@ import {
   REGIONAL_TIME_ZONE_LABEL,
   formatCurrency,
   formatDate,
+  formatDateTime,
   formatIsoDate,
   formatTime,
 } from './formatters';
@@ -33,5 +34,10 @@ describe('formats régionaux français', () => {
   it('formate une date civile ISO sans décalage de fuseau', () => {
     expect(formatIsoDate('1990-05-12')).toBe('12/05/1990');
     expect(formatIsoDate('date-invalide')).toBe('date-invalide');
+  });
+
+  it('formate un instant ISO en date et heure de Paris, sans altérer une valeur invalide', () => {
+    expect(formatDateTime('2026-12-21T10:15:30Z')).toBe('21/12/2026 11:15');
+    expect(formatDateTime('instant-invalide')).toBe('instant-invalide');
   });
 });

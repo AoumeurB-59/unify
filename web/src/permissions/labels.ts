@@ -1,7 +1,5 @@
 import type { PermissionAction, PermissionTarget } from '../api/permissions';
-import type { TranslationKey, TranslationParams } from '../i18n/translations';
-
-export type Translate = (key: TranslationKey, params?: TranslationParams) => string;
+import type { Translate, TranslationKey } from '../i18n/translations';
 
 const MODULE_LABEL_KEYS: Record<string, TranslationKey> = {
   identity: 'permissions.module.identity',

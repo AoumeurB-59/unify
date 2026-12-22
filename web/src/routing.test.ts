@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isPermissionsRoute, isPersonsRoute, pathForRoute, routeFromPath } from './routing';
+import {
+  isAuditRoute,
+  isPermissionsRoute,
+  isPersonsRoute,
+  pathForRoute,
+  routeFromPath,
+} from './routing';
 
 describe('routage de l’espace authentifié', () => {
   it('associe chaque route à son chemin', () => {
@@ -10,6 +16,7 @@ describe('routage de l’espace authentifié', () => {
     expect(pathForRoute({ name: 'person-detail', personId: 'abc-123' })).toBe('/personnes/abc-123');
     expect(pathForRoute({ name: 'person-detail', personId: 'a/b' })).toBe('/personnes/a%2Fb');
     expect(pathForRoute({ name: 'permissions' })).toBe('/permissions');
+    expect(pathForRoute({ name: 'audit' })).toBe('/audit');
   });
 
   it('reconnaît chaque écran, avec ou sans barre finale', () => {
@@ -36,6 +43,8 @@ describe('routage de l’espace authentifié', () => {
     expect(routeFromPath('/personnes/abc/def')).toEqual({ name: 'dashboard' });
     expect(routeFromPath('/permissions')).toEqual({ name: 'permissions' });
     expect(routeFromPath('/permissions/')).toEqual({ name: 'permissions' });
+    expect(routeFromPath('/audit')).toEqual({ name: 'audit' });
+    expect(routeFromPath('/audit/')).toEqual({ name: 'audit' });
   });
 
   it('reconnaît la section d’administration des Personnes', () => {
@@ -52,5 +61,12 @@ describe('routage de l’espace authentifié', () => {
     expect(isPermissionsRoute({ name: 'dashboard' })).toBe(false);
     expect(isPermissionsRoute({ name: 'persons' })).toBe(false);
     expect(isPermissionsRoute({ name: 'profile' })).toBe(false);
+  });
+
+  it('reconnaît la route du journal d’audit', () => {
+    expect(isAuditRoute({ name: 'audit' })).toBe(true);
+    expect(isAuditRoute({ name: 'dashboard' })).toBe(false);
+    expect(isAuditRoute({ name: 'profile' })).toBe(false);
+    expect(isAuditRoute({ name: 'permissions' })).toBe(false);
   });
 });

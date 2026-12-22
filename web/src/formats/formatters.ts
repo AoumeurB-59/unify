@@ -1,5 +1,5 @@
 const REGIONAL_LOCALE = 'fr-FR';
-const REGIONAL_TIME_ZONE = 'Europe/Paris';
+export const REGIONAL_TIME_ZONE = 'Europe/Paris';
 
 function normalizeSpaces(value: string): string {
   return value.replace(/[\u00a0\u202f]/g, ' ');
@@ -41,6 +41,14 @@ export function formatIsoDate(isoDate: string): string {
     return isoDate;
   }
   return `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}/${isoDate.slice(0, 4)}`;
+}
+
+export function formatDateTime(isoDateTime: string): string {
+  const date = new Date(isoDateTime);
+  if (Number.isNaN(date.getTime())) {
+    return isoDateTime;
+  }
+  return `${formatDate(date)} ${formatTime(date)}`;
 }
 
 export const REGIONAL_TIME_ZONE_LABEL = REGIONAL_TIME_ZONE;

@@ -1,4 +1,6 @@
 import { vi } from 'vitest';
+import type { AuditApi, AuditEntry, AuditEntryPage } from '../api/audit';
+import type { LoginHistoryApi, LoginHistoryEntry, LoginHistoryPage } from '../api/loginHistory';
 import type {
   Permission,
   PermissionMatrix,
@@ -228,6 +230,74 @@ export function makePermissionMatrixApi(
     listHistory: vi
       .fn<PermissionMatrixApi['listHistory']>()
       .mockResolvedValue(makePermissionChangePage()),
+    ...overrides,
+  };
+}
+
+export const TEST_AUDIT_ENTRY: AuditEntry = {
+  id: '00000000-0000-0000-0000-000000000201',
+  sequence: 1,
+  occurredAt: '2026-12-21T10:15:30.000Z',
+  actor: 'system',
+  eventType: 'FIRST_ADMINISTRATOR_BOOTSTRAPPED',
+  personPseudonym: '15b683fb496a5d2b5f34824686c1e656446d716a2029b66a707e9ffefad52a37',
+  correlationId: '4bf92f3577b34da6a3ce929d0e0e4736',
+  details: {},
+  previousHash: null,
+  hash: '422fdaed1e3056a773f04eb9d6dd396077af40c8dfb8bd06630a7023d2bf5502',
+};
+
+export function makeAuditEntry(overrides: Partial<AuditEntry> = {}): AuditEntry {
+  return { ...TEST_AUDIT_ENTRY, ...overrides };
+}
+
+export function makeAuditEntryPage(overrides: Partial<AuditEntryPage> = {}): AuditEntryPage {
+  return {
+    items: [TEST_AUDIT_ENTRY],
+    page: 0,
+    size: 20,
+    totalElements: 1,
+    totalPages: 1,
+    ...overrides,
+  };
+}
+
+export function makeAuditApi(overrides: Partial<AuditApi> = {}): AuditApi {
+  return {
+    listAuditEntries: vi.fn<AuditApi['listAuditEntries']>().mockResolvedValue(makeAuditEntryPage()),
+    ...overrides,
+  };
+}
+
+export const TEST_LOGIN_HISTORY_ENTRY: LoginHistoryEntry = {
+  id: '00000000-0000-0000-0000-000000000210',
+  occurredAt: '2026-12-21T10:15:30.000Z',
+  eventType: 'LOGIN_SUCCEEDED',
+  details: { clientId: 'unify-web', ipAddress: '192.0.2.30' },
+};
+
+export function makeLoginHistoryEntry(
+  overrides: Partial<LoginHistoryEntry> = {},
+): LoginHistoryEntry {
+  return { ...TEST_LOGIN_HISTORY_ENTRY, ...overrides };
+}
+
+export function makeLoginHistoryPage(overrides: Partial<LoginHistoryPage> = {}): LoginHistoryPage {
+  return {
+    items: [TEST_LOGIN_HISTORY_ENTRY],
+    page: 0,
+    size: 20,
+    totalElements: 1,
+    totalPages: 1,
+    ...overrides,
+  };
+}
+
+export function makeLoginHistoryApi(overrides: Partial<LoginHistoryApi> = {}): LoginHistoryApi {
+  return {
+    listMyLoginHistory: vi
+      .fn<LoginHistoryApi['listMyLoginHistory']>()
+      .mockResolvedValue(makeLoginHistoryPage()),
     ...overrides,
   };
 }

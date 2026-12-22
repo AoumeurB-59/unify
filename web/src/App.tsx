@@ -1,4 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react';
+import { httpAuditApi, type AuditApi } from './api/audit';
+import { httpLoginHistoryApi, type LoginHistoryApi } from './api/loginHistory';
 import { httpPermissionMatrixApi, type PermissionMatrixApi } from './api/permissions';
 import { httpPersonApi, type PersonApi } from './api/persons';
 import { httpProfileApi, type ProfileApi, type UserProfile } from './api/profile';
@@ -16,6 +18,8 @@ export interface AppProps {
   profileApi?: ProfileApi;
   personApi?: PersonApi;
   permissionApi?: PermissionMatrixApi;
+  auditApi?: AuditApi;
+  loginHistoryApi?: LoginHistoryApi;
 }
 
 interface AdminAccess {
@@ -66,7 +70,14 @@ function AnonymousScreen({ sessionExpired, actionError, onLogin }: AnonymousScre
   );
 }
 
-function AppContent({ auth, profileApi, personApi, permissionApi }: Required<AppProps>) {
+function AppContent({
+  auth,
+  profileApi,
+  personApi,
+  permissionApi,
+  auditApi,
+  loginHistoryApi,
+}: Required<AppProps>) {
   const { t, language } = useI18n();
   const { route, navigate } = useRoute();
   const { state, actionError, login, logout, checkSession } = useAuthSession(auth);
@@ -128,6 +139,8 @@ function AppContent({ auth, profileApi, personApi, permissionApi }: Required<App
           profileApi={profileApi}
           personApi={personApi}
           permissionApi={permissionApi}
+          auditApi={auditApi}
+          loginHistoryApi={loginHistoryApi}
           route={route}
           onNavigate={navigate}
           onSessionCheck={checkSession}
@@ -152,6 +165,7 @@ function AppContent({ auth, profileApi, personApi, permissionApi }: Required<App
         userName={authenticated ? state.user.name : undefined}
         canManagePersons={hasAdminAccess(authenticatedUser, adminAccess)}
         canManagePermissions={hasAdminAccess(authenticatedUser, adminAccess)}
+        canViewAudit={hasAdminAccess(authenticatedUser, adminAccess)}
       />
       <main id="contenu" className="app-main" tabIndex={-1}>
         {content}
@@ -165,6 +179,8 @@ export function App({
   profileApi = httpProfileApi,
   personApi = httpPersonApi,
   permissionApi = httpPermissionMatrixApi,
+  auditApi = httpAuditApi,
+  loginHistoryApi = httpLoginHistoryApi,
 }: AppProps) {
   return (
     <PreferencesProvider>
@@ -173,6 +189,8 @@ export function App({
         profileApi={profileApi}
         personApi={personApi}
         permissionApi={permissionApi}
+        auditApi={auditApi}
+        loginHistoryApi={loginHistoryApi}
       />
     </PreferencesProvider>
   );
