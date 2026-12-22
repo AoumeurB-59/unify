@@ -9,7 +9,7 @@ seront traités au lot déploiement (ADR 0024, 0029, 0034).
 | Service         | Image / build                      | Port(s) hôte         | Health check                                                          |
 | --------------- | ---------------------------------- | -------------------- | --------------------------------------------------------------------- |
 | `postgres`      | `postgres:17-alpine`               | `5432`               | `pg_isready -U $POSTGRES_USER -d $POSTGRES_DB`                        |
-| `keycloak`      | `quay.io/keycloak/keycloak:26.8.3` | `8180` → `8080`      | HTTP `GET /health/ready` sur le port de management interne `9000` ; importe le realm `unify` au démarrage |
+| `keycloak`      | `infra/keycloak/Dockerfile` (base `quay.io/keycloak/keycloak:26.8.3` + SPI `backend/keycloak-spi`) | `8180` → `8080`      | HTTP `GET /health/ready` sur le port de management interne `9000` ; importe le realm `unify` au démarrage |
 | `mailpit`       | `axllent/mailpit:v1.35.1`          | `8025`, `1025`       | HTTP `GET /readyz` sur `http://127.0.0.1:8025`                        |
 | `backend`       | `backend/Dockerfile`               | `8080`               | `wget http://127.0.0.1:8080/actuator/health/readiness`                |
 | `worker`        | `worker/Dockerfile`                | `8081`               | `wget http://127.0.0.1:8081/actuator/health/readiness`                |
@@ -45,6 +45,7 @@ cp .env.example .env
 | `POSTGRES_DB`              | Nom de la base applicative                            | non (défaut `unify`) | `unify` |
 | `APP_DB_PASSWORD`          | Mot de passe du rôle applicatif non superutilisateur `unify_app` (ADR 0030) | **oui** | `change-me-local-dev` |
 | `UNIFY_AUDIT_PSEUDONYM_KEY`| Clé HMAC-SHA256 de pseudonymisation des Personnes dans le journal d'audit (obligatoire, à changer en production ; la modifier change les pseudonymes donc le filtrage par Personne des entrées antérieures) | **oui** | `change-me-local-dev` |
+| `UNIFY_AUTH_EVENTS_SECRET` | Secret de service partagé entre le listener SPI Keycloak et l'endpoint interne des événements d'authentification (ADR 0034, hors code source) | **oui** | `change-me-local-dev` |
 | `KEYCLOAK_ADMIN_USERNAME`  | Administrateur initial de la console Keycloak         | non (défaut `admin`) | `admin` |
 | `KEYCLOAK_ADMIN_PASSWORD`  | Mot de passe de l'administrateur Keycloak initial     | **oui** | `change-me-local-dev`   |
 | `KEYCLOAK_BACKEND_CLIENT_SECRET` | Secret du client de service `unify-backend` (API Admin) | **oui** | `change-me-local-dev` |
@@ -71,6 +72,7 @@ Variables lues par les applications et injectées par Compose (non exposées dan
   `POSTGRES_PASSWORD`) pour que Flyway migre avec le rôle propriétaire superutilisateur tandis que
   l'application utilise le rôle non superutilisateur `unify_app` (ADR 0030),
   `UNIFY_AUDIT_PSEUDONYM_KEY` (pseudonymisation du journal d'audit),
+  `UNIFY_AUTH_EVENTS_SECRET` (secret de service du canal interne des événements d'authentification),
   `OTEL_EXPORTER_OTLP_ENDPOINT`
   (`http://otel-collector:4318`), `KEYCLOAK_ISSUER_URI`
   (`<KEYCLOAK_PUBLIC_URL>/realms/unify`), `KEYCLOAK_JWK_SET_URI`
@@ -87,7 +89,9 @@ Variables lues par les applications et injectées par Compose (non exposées dan
 - `keycloak` : `KC_DB=postgres`, `KC_DB_URL=jdbc:postgresql://postgres:5432/keycloak`, `KC_DB_USERNAME`,
   `KC_DB_PASSWORD` (réutilise les variables PostgreSQL), `KC_BOOTSTRAP_ADMIN_USERNAME/PASSWORD`,
   `KC_HEALTH_ENABLED=true`, `KC_HOSTNAME` (depuis `KEYCLOAK_PUBLIC_URL`), `SMTP_*` (voir tableau
-  ci-dessus), `WEB_BASE_URL`, `MOBILE_REDIRECT_URI`, `KEYCLOAK_BACKEND_CLIENT_SECRET` ; ces
+  ci-dessus), `WEB_BASE_URL`, `MOBILE_REDIRECT_URI`, `KEYCLOAK_BACKEND_CLIENT_SECRET`,
+  `UNIFY_AUTH_EVENTS_ENDPOINT` (`http://backend:8080/api/v1/internal/auth-events`) et
+  `UNIFY_AUTH_EVENTS_SECRET` (secret de service du listener SPI) ; ces
   variables sont résolues par le remplacement `${...}` du JSON du realm à l'import. Le realm,
   le thème et la blacklist sont montés en lecture seule dans
   `/opt/keycloak/data/import`, `/opt/keycloak/themes/unify` et
@@ -169,7 +173,7 @@ Keycloak (`start-dev --import-realm`) lorsque le realm n'existe pas dans la base
 | MFA | TOTP (6 chiffres, 30 s, HmacSHA1), codes de secours générés par l'action `CONFIGURE_TOTP` (`add-recovery-codes=true`) ; flux `unify-browser` acceptant TOTP **ou** code de secours |
 | Thèmes | `loginTheme=unify`, `emailTheme=unify` (nom/logo Unify, français et arabe RTL ; e-mails FR/AR selon la langue de l'utilisateur) |
 | Langues | `fr` (défaut) et `ar` |
-| Événements | `eventsEnabled=true`, `adminEventsEnabled=true`, listener `jboss-logging` en secours (le listener SPI arrive au ticket 12) |
+| Événements | `eventsEnabled=true`, `adminEventsEnabled=true`, listeners `jboss-logging` (secours) et `unify-auth-events` (SPI `backend/keycloak-spi` qui transmet les événements à l'endpoint interne) |
 | Clients | `unify-web` (public, Authorization Code + PKCE S256, redirection `<WEB_BASE_URL>/*`), `unify-mobile` (public, PKCE S256, redirection `<MOBILE_REDIRECT_URI>`), `unify-backend` (confidentiel, service account, rôles `realm-management` `manage-users`, `view-users`, `query-users`, portée `kc-admin-api`) |
 
 URLs utiles :

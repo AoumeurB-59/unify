@@ -167,7 +167,8 @@
   "otpPolicyCodeReusable": false,
   "eventsEnabled": true,
   "eventsListeners": [
-    "jboss-logging"
+    "jboss-logging",
+    "unify-auth-events"
   ],
   "eventsExpiration": 7776000,
   "adminEventsEnabled": true,

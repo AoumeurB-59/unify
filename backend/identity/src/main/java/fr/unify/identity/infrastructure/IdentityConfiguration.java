@@ -17,6 +17,7 @@ import fr.unify.identity.application.IdentityAuthorizationService;
 import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.InviteUserAccountUseCase;
 import fr.unify.identity.application.ListAuditEntriesUseCase;
+import fr.unify.identity.application.ListMyLoginHistoryUseCase;
 import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
 import fr.unify.identity.application.PermissionCatalogPort;
 import fr.unify.identity.application.PermissionMatrixChangeRepository;
@@ -26,6 +27,7 @@ import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
 import fr.unify.identity.application.ReactivateAccountUseCase;
 import fr.unify.identity.application.RecordAuditEntryUseCase;
+import fr.unify.identity.application.RecordAuthenticationEventUseCase;
 import fr.unify.identity.application.RemoveProfileUseCase;
 import fr.unify.identity.application.ResendInvitationUseCase;
 import fr.unify.identity.application.RevokeAccountSessionsUseCase;
@@ -80,6 +82,24 @@ public class IdentityConfiguration {
       AuthorizationPort authorization,
       PersonPseudonymizer pseudonymizer) {
     return new ListAuditEntriesUseCase(repository, authorization, pseudonymizer);
+  }
+
+  @Bean
+  RecordAuthenticationEventUseCase recordAuthenticationEventUseCase(
+      UserAccountRepository accounts, AuditLogRecorder auditLog) {
+    return new RecordAuthenticationEventUseCase(accounts, auditLog);
+  }
+
+  @Bean
+  ListMyLoginHistoryUseCase listMyLoginHistoryUseCase(
+      CurrentSubjectPort currentSubject,
+      UserAccountRepository accounts,
+      PersonPseudonymizer pseudonymizer,
+      AuditLogRepository repository,
+      AuditLogRecorder auditLog,
+      AcceptPendingInvitationUseCase acceptPendingInvitation) {
+    return new ListMyLoginHistoryUseCase(
+        currentSubject, accounts, pseudonymizer, repository, auditLog, acceptPendingInvitation);
   }
 
   @Bean

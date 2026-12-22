@@ -52,7 +52,8 @@ public class RecordAuditEntryUseCase implements AuditLogRecorder {
         event.personId() == null ? null : pseudonymizer.pseudonymize(event.personId());
     // PostgreSQL stocke les horodatages à la microseconde près : on tronque pour que le hachage
     // recalculé après relecture corresponde exactement.
-    Instant occurredAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    Instant sourceInstant = event.occurredAt() == null ? clock.instant() : event.occurredAt();
+    Instant occurredAt = sourceInstant.truncatedTo(ChronoUnit.MICROS);
     AuditEntry entry =
         AuditEntry.create(
             UUID.randomUUID(),

@@ -3,7 +3,7 @@
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
 > État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise) et anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
-> Un `UNIFY_AUDIT_PSEUDONYM_KEY` et un `APP_DB_PASSWORD` non vides sont requis dans `.env` (voir `.env.example`).
+> Un `UNIFY_AUDIT_PSEUDONYM_KEY`, un `APP_DB_PASSWORD` et un `UNIFY_AUTH_EVENTS_SECRET` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
 
@@ -252,6 +252,29 @@ Attendu : `Chaîne d'audit valide : N entrées vérifiées.` ; en cas d'altérat
 Un volume PostgreSQL créé avant le ticket 07 ne contient pas le rôle `unify_app` : réinitialiser
 l'environnement local (`docker compose down -v`, puis `docker compose up -d --build`) ou créer le
 rôle manuellement. Validation manuelle : `docs/operations/ticket-07-validation-manuelle.md`.
+
+### Événements d'authentification Keycloak et historique des connexions (ADR 0030, ADR 0034)
+
+Un **listener SPI Keycloak** du monorepo (`backend/keycloak-spi`, fournisseur `unify-auth-events`,
+embarqué dans l'image Keycloak `infra/keycloak/Dockerfile`) transmet les événements d'authentification
+retenus — connexions réussies et échouées, activation et désactivation du MFA, utilisation d'un code
+de secours et réinitialisation du mot de passe — à l'endpoint interne
+`POST /api/v1/internal/auth-events`. Cet endpoint est protégé par le secret de service
+`UNIFY_AUTH_EVENTS_SECRET` (en-tête `X-Unify-Service-Secret`, fourni par l'environnement et partagé
+entre Keycloak et le backend) ; toute requête sans secret ou avec un mauvais secret est refusée en
+`401`. Les événements sont écrits dans le journal d'audit append-only (acteur `keycloak`, Personne
+référencée pseudonymisée via `sub`) et restent parallèlement activés côté Keycloak
+(`jboss-logging`) en secours.
+
+En développement, le secret circule sur le réseau Docker interne (`http://backend:8080`) ; hors
+développement, il devra être protégé par TLS ou mTLS. L'historique des connexions et le journal
+d'audit étant conservés dans la même table append-only, la purge à 6 mois de l'historique des
+connexions (ADR 0027) relève du ticket 13 et devra préserver l'intégrité de la chaîne de hachage.
+
+| Endpoint                       | Rôle                                                                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/internal/auth-events` | Endpoint interne du listener SPI Keycloak, authentifié par `X-Unify-Service-Secret` ; écrit l'événement dans le journal d'audit |
+| `GET /api/v1/me/login-history`      | Historique paginé des événements d'authentification de l'utilisateur authentifié (périmètre déduit du jeton, aucun autre utilisateur consultable) |
 
 ### Matrice des permissions : modification historisée et auditée (ADR 0021)
 

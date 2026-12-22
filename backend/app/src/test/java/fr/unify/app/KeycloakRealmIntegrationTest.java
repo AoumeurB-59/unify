@@ -113,6 +113,8 @@ class KeycloakRealmIntegrationTest {
         .contains("hashAlgorithm(argon2)")
         .contains("passwordBlacklist(compromised-passwords.txt)");
     assertThat(realm.path("eventsEnabled").asBoolean()).isTrue();
+    assertThat(realm.path("eventsListeners").toString())
+        .contains("jboss-logging", "unify-auth-events");
     assertThat(realm.path("internationalizationEnabled").asBoolean()).isTrue();
     assertThat(realm.path("loginTheme").asString()).isEqualTo("unify");
     assertThat(realm.path("emailTheme").asString()).isEqualTo("unify");

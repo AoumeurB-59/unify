@@ -1,6 +1,6 @@
 package fr.unify.identity.domain;
 
-/** Types d'événements sensibles consignés dans le journal d'audit (ADR 0030). */
+/** Types d'événements sensibles consignés dans le journal d'audit (ADR 0030, ADR 0034). */
 public enum AuditEventType {
   FIRST_ADMINISTRATOR_BOOTSTRAPPED,
   ACCESS_DENIED,
@@ -14,5 +14,25 @@ public enum AuditEventType {
   ACCOUNT_REACTIVATED,
   ACCOUNT_SESSIONS_REVOKED,
   ACCOUNT_DELETED,
-  PERSON_ANONYMIZED
+  PERSON_ANONYMIZED,
+  LOGIN_SUCCEEDED,
+  LOGIN_FAILED,
+  MFA_ENABLED,
+  MFA_DISABLED,
+  RECOVERY_CODE_USED,
+  PASSWORD_RESET;
+
+  /** Indique si le type provient du flux entrant des événements d'authentification Keycloak. */
+  public boolean isAuthenticationEvent() {
+    return switch (this) {
+      case LOGIN_SUCCEEDED,
+          LOGIN_FAILED,
+          MFA_ENABLED,
+          MFA_DISABLED,
+          RECOVERY_CODE_USED,
+          PASSWORD_RESET ->
+          true;
+      default -> false;
+    };
+  }
 }

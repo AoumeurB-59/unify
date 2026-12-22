@@ -38,6 +38,7 @@
 | `V9`    | `V9__add_invitation_audit_events.sql` | Ajout des types d'événements d'audit `INVITATION_SENT`, `INVITATION_RESENT` et `INVITATION_ACCEPTED`. |
 | `V10`   | `V10__add_account_lifecycle_audit_events.sql` | Ajout des types d'événements d'audit du cycle de vie du Compte utilisateur : `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`. |
 | `V11`   | `V11__add_rgpd_audit_events_and_person_permission.sql` | Ajout des types d'événements d'audit `ACCOUNT_DELETED` (suppression définitive d'un Compte utilisateur) et `PERSON_ANONYMIZED` (anonymisation RGPD d'une Personne), et de la permission `person/person/DELETE` au Profil Administrateur. |
+| `V12`   | `V12__add_authentication_audit_events.sql` | Ajout des types d'événements d'authentification Keycloak `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET` et de l'index `ix_audit_logs_person_event_type` (historique des connexions par Personne). |
 
 ### Table technique `flyway_schema_history`
 
@@ -201,8 +202,8 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `id`               | `uuid`         | `pk_audit_logs`, défaut `gen_random_uuid()`               | Identifiant stable de l'entrée |
 | `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
-| `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system` ou `anonymous` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`) | Type d'événement d'audit |
+| `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system`, `anonymous` ou `keycloak` |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`) | Type d'événement d'audit |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
 | `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
 | `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante, `profiles` d'une invitation…) |
@@ -210,7 +211,7 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `entry_hash`       | `char(64)`     | `not null`, `ck_audit_logs_entry_hash_format`             | Hachage SHA-256 canonique de l'entrée (champs + `previous_hash`) |
 
 Index : `ix_audit_logs_occurred_at` (filtre par période), `ix_audit_logs_event_type` (filtre par type),
-`ix_audit_logs_person_pseudonym` (filtre par Personne).
+`ix_audit_logs_person_pseudonym` (filtre par Personne), `ix_audit_logs_person_event_type` (historique des connexions par Personne).
 
 Limite connue de la chaîne de hachage sans ancre externe : toute modification du contenu ou
 suppression d'une entrée intermédiaire est détectée, mais la suppression des dernières entrées

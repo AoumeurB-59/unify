@@ -201,6 +201,34 @@ class JdbcAuditLogRepositoryAdapterTest {
   }
 
   @Test
+  void searchesAuthenticationEventsOfOnePersonNewestFirstWithPagination() {
+    AuditEntry e1 =
+        appendEntry(T0, AuditEventType.LOGIN_SUCCEEDED, "psn-a", Map.of("eventId", "1"), null);
+    AuditEntry e2 =
+        appendEntry(
+            T1, AuditEventType.ACCESS_DENIED, "psn-a", Map.of("reason", "NO_ACCOUNT"), e1.hash());
+    AuditEntry e3 =
+        appendEntry(T2, AuditEventType.LOGIN_FAILED, "psn-a", Map.of("eventId", "2"), e2.hash());
+    AuditEntry e4 =
+        appendEntry(
+            T2.plusSeconds(1),
+            AuditEventType.LOGIN_SUCCEEDED,
+            "psn-b",
+            Map.of("eventId", "3"),
+            e3.hash());
+
+    AuditPageResult firstPage = adapter.searchAuthenticationEvents("psn-a", 0, 1);
+    AuditPageResult secondPage = adapter.searchAuthenticationEvents("psn-a", 1, 1);
+    AuditPageResult other = adapter.searchAuthenticationEvents("psn-b", 0, 10);
+
+    assertThat(firstPage.totalElements()).isEqualTo(2);
+    assertThat(firstPage.totalPages()).isEqualTo(2);
+    assertThat(firstPage.items()).extracting(AuditEntry::sequence).containsExactly(e3.sequence());
+    assertThat(secondPage.items()).extracting(AuditEntry::sequence).containsExactly(e1.sequence());
+    assertThat(other.items()).extracting(AuditEntry::sequence).containsExactly(e4.sequence());
+  }
+
+  @Test
   void acquiresAppendLockAndAllowsSubsequentAppend() {
     adapter.lockForAppend();
 

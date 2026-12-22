@@ -98,6 +98,89 @@ paths:
                 code: ACCOUNT_NOT_FOUND
                 message: Compte utilisateur introuvable.
                 details: []
+  /api/v1/me/login-history:
+    get:
+      tags:
+        - Profil
+      operationId: listMyLoginHistory
+      summary: Consulter l'historique de mes connexions
+      description: |
+        Retourne les événements d'authentification de l'utilisateur authentifié, triés du plus
+        récent au plus ancien : connexions réussies et échouées, activation et désactivation du
+        MFA, utilisation d'un code de secours et réinitialisation du mot de passe. Le périmètre
+        est déduit du jeton ; aucun autre utilisateur n'est consultable.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Numéro de page, à partir de 0.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Taille de page, de 1 à 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Page de l'historique des connexions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginHistoryPageResponse'
+              example:
+                items:
+                  - id: 00000000-0000-0000-0000-000000000010
+                    occurredAt: '2026-12-22T10:15:30.123456Z'
+                    eventType: LOGIN_SUCCEEDED
+                    details:
+                      eventId: 0b0a5abe-3d3e-4e48-8c1d-9c1a6f0d3e11
+                      clientId: unify-web
+                      ipAddress: 192.0.2.30
+                page: 0
+                size: 20
+                totalElements: 1
+                totalPages: 1
+        '400':
+          description: |
+            Paramètres invalides (`VALIDATION_ERROR` avec `details[].code` `OUT_OF_RANGE`) ou
+            requête mal formée (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: page
+                    code: OUT_OF_RANGE
+        '403':
+          description: Compte désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '404':
+          description: Aucun Compte utilisateur pour le sujet authentifié (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCOUNT_NOT_FOUND
+                message: Compte utilisateur introuvable.
+                details: []
   /api/v1/persons:
     post:
       tags:
@@ -1460,6 +1543,56 @@ components:
             Élève / Adhérent.
           items:
             $ref: '#/components/schemas/Profile'
+    LoginHistoryEntryResponse:
+      type: object
+      description: Événement de l'historique des connexions de l'utilisateur authentifié.
+      required:
+        - id
+        - occurredAt
+        - eventType
+        - details
+      properties:
+        id:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        eventType:
+          $ref: '#/components/schemas/AuditEventType'
+        details:
+          type: object
+          description: Détails techniques de l'événement (client, IP, erreur…).
+          additionalProperties:
+            type: string
+    LoginHistoryPageResponse:
+      type: object
+      description: Page de l'historique des connexions de l'utilisateur authentifié.
+      required:
+        - items
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LoginHistoryEntryResponse'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
     AccountStatus:
       type: string
       description: État d'un Compte utilisateur.
@@ -1769,6 +1902,12 @@ components:
         - ACCOUNT_SESSIONS_REVOKED
         - ACCOUNT_DELETED
         - PERSON_ANONYMIZED
+        - LOGIN_SUCCEEDED
+        - LOGIN_FAILED
+        - MFA_ENABLED
+        - MFA_DISABLED
+        - RECOVERY_CODE_USED
+        - PASSWORD_RESET
     AuditEntryResponse:
       type: object
       description: Écriture du journal d'audit append-only.
@@ -1797,7 +1936,7 @@ components:
           format: date-time
         actor:
           type: string
-          description: Sujet Keycloak, `system` ou `anonymous`.
+          description: Sujet Keycloak, `system`, `anonymous` ou `keycloak` (événement d'authentification).
         eventType:
           $ref: '#/components/schemas/AuditEventType'
         personPseudonym:

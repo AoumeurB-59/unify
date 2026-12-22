@@ -22,6 +22,12 @@ public interface AuditLogRepository {
   /** Consulte le journal filtré, trié de la plus récente entrée à la plus ancienne. */
   AuditPageResult search(AuditLogQuery query);
 
+  /**
+   * Consulte l'historique des événements d'authentification d'une Personne pseudonymisée, trié de
+   * la plus récente entrée à la plus ancienne (ADR 0034).
+   */
+  AuditPageResult searchAuthenticationEvents(String personPseudonym, int page, int size);
+
   /** Retourne toutes les entrées triées par séquence croissante pour vérifier la chaîne. */
   List<AuditEntry> findAllOrderedBySequence();
 }
