@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import type { AuditApi } from './api/audit';
+import type { LoginHistoryApi } from './api/loginHistory';
 import type { PermissionMatrixApi } from './api/permissions';
 import { PersonApiError, type PersonApi } from './api/persons';
 import { ProfileApiError, type ProfileApi } from './api/profile';
@@ -13,7 +15,9 @@ import {
   TEST_PERSON,
   TEST_PROFILE,
   TEST_USER,
+  makeAuditApi,
   makeAuth,
+  makeLoginHistoryApi,
   makePerson,
   makePersonApi,
   makePermissionMatrixApi,
@@ -28,9 +32,18 @@ function renderApp(
   profileApi: ProfileApi = makeProfileApi(),
   personApi: PersonApi = makePersonApi(),
   permissionApi: PermissionMatrixApi = makePermissionMatrixApi(),
+  auditApi: AuditApi = makeAuditApi(),
+  loginHistoryApi: LoginHistoryApi = makeLoginHistoryApi(),
 ) {
   return render(
-    <App auth={auth} profileApi={profileApi} personApi={personApi} permissionApi={permissionApi} />,
+    <App
+      auth={auth}
+      profileApi={profileApi}
+      personApi={personApi}
+      permissionApi={permissionApi}
+      auditApi={auditApi}
+      loginHistoryApi={loginHistoryApi}
+    />,
   );
 }
 
@@ -518,6 +531,112 @@ describe('matrice des permissions', () => {
       await screen.findByRole('table', { name: 'مصفوفة الملف الشخصي إلى الصلاحيات' }),
     ).toBeInTheDocument();
     expect(screen.getAllByText('مقفلة').length).toBeGreaterThan(0);
+  }, 15_000);
+});
+
+describe('journal d’audit et historique des connexions', () => {
+  it('permet à l’Administrateur de naviguer vers le journal d’audit', async () => {
+    const user = userEvent.setup();
+    const auditApi = makeAuditApi();
+    renderApp(
+      authenticatedAuth(),
+      makeProfileApi(),
+      makePersonApi(),
+      makePermissionMatrixApi(),
+      auditApi,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
+
+    await user.click(await screen.findByRole('link', { name: 'Journal d’audit' }));
+
+    expect(window.location.pathname).toBe('/audit');
+    expect(screen.getByRole('heading', { level: 2, name: 'Journal d’audit' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Journal d’audit' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(
+      await screen.findByRole('table', { name: 'Écritures du journal d’audit' }),
+    ).toBeInTheDocument();
+    expect(auditApi.listAuditEntries).toHaveBeenCalledWith(TEST_USER.accessToken, {
+      page: 0,
+      size: 20,
+    });
+  }, 15_000);
+
+  it('cache le lien et refuse le journal d’audit à un Profil non Administrateur', async () => {
+    const auditApi = makeAuditApi();
+    const nonAdminProfile = makeProfileApi(makeProfile({ profiles: ['INTERVENANT'] }));
+    const dashboard = renderApp(
+      authenticatedAuth(),
+      nonAdminProfile,
+      makePersonApi(),
+      makePermissionMatrixApi(),
+      auditApi,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
+    expect(screen.queryByRole('link', { name: 'Journal d’audit' })).not.toBeInTheDocument();
+    dashboard.unmount();
+
+    window.history.replaceState({}, '', '/audit');
+    renderApp(
+      authenticatedAuth(),
+      nonAdminProfile,
+      makePersonApi(),
+      makePermissionMatrixApi(),
+      auditApi,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Accès refusé. Le journal d’audit est réservé aux administrateurs.',
+    );
+    expect(screen.queryByRole('link', { name: 'Journal d’audit' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Journal d’audit' }),
+    ).not.toBeInTheDocument();
+    expect(auditApi.listAuditEntries).not.toHaveBeenCalled();
+  });
+
+  it('affiche l’historique de ses propres connexions dans le profil de tout utilisateur authentifié', async () => {
+    const user = userEvent.setup();
+    const loginHistoryApi = makeLoginHistoryApi();
+    renderApp(
+      authenticatedAuth(),
+      makeProfileApi(makeProfile({ profiles: ['ELEVE_ADHERENT'] })),
+      makePersonApi(),
+      makePermissionMatrixApi(),
+      makeAuditApi(),
+      loginHistoryApi,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
+
+    await user.click(screen.getByRole('link', { name: 'Profil' }));
+
+    expect(window.location.pathname).toBe('/profil');
+    const history = await screen.findByRole('region', {
+      name: 'Historique de mes connexions',
+    });
+    expect(
+      within(history).getByRole('table', { name: 'Historique de mes connexions' }),
+    ).toBeInTheDocument();
+    expect(loginHistoryApi.listMyLoginHistory).toHaveBeenCalledWith(TEST_USER.accessToken, {
+      page: 0,
+      size: 20,
+    });
+    expect(screen.queryByRole('link', { name: 'Journal d’audit' })).not.toBeInTheDocument();
+  }, 15_000);
+
+  it('affiche le journal d’audit en arabe RTL pour un Administrateur', async () => {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'ar');
+    window.history.replaceState({}, '', '/audit');
+    renderApp(authenticatedAuth());
+    await screen.findByRole('heading', { level: 2, name: 'سجل التدقيق' });
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(screen.getByRole('link', { name: 'سجل التدقيق' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(await screen.findByRole('table', { name: 'قيود سجل التدقيق' })).toBeInTheDocument();
   }, 15_000);
 });
 

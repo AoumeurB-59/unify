@@ -1,6 +1,12 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
-import { isPermissionsRoute, isPersonsRoute, pathForRoute, type AppRoute } from '../routing';
+import {
+  isAuditRoute,
+  isPermissionsRoute,
+  isPersonsRoute,
+  pathForRoute,
+  type AppRoute,
+} from '../routing';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -8,6 +14,7 @@ const DASHBOARD_ROUTE: AppRoute = { name: 'dashboard' };
 const PROFILE_ROUTE: AppRoute = { name: 'profile' };
 const PERSONS_ROUTE: AppRoute = { name: 'persons' };
 const PERMISSIONS_ROUTE: AppRoute = { name: 'permissions' };
+const AUDIT_ROUTE: AppRoute = { name: 'audit' };
 
 function isPlainLeftClick(event: MouseEvent<HTMLAnchorElement>): boolean {
   return (
@@ -53,6 +60,7 @@ interface AppHeaderProps {
   userName?: string;
   canManagePersons: boolean;
   canManagePermissions: boolean;
+  canViewAudit: boolean;
 }
 
 export function AppHeader({
@@ -63,6 +71,7 @@ export function AppHeader({
   userName,
   canManagePersons,
   canManagePermissions,
+  canViewAudit,
 }: AppHeaderProps) {
   const { t } = useI18n();
 
@@ -110,6 +119,13 @@ export function AppHeader({
                   onNavigate={onNavigate}
                 >
                   {t('nav.permissions')}
+                </NavLink>
+              </li>
+            )}
+            {canViewAudit && (
+              <li>
+                <NavLink route={AUDIT_ROUTE} current={isAuditRoute(route)} onNavigate={onNavigate}>
+                  {t('nav.audit')}
                 </NavLink>
               </li>
             )}

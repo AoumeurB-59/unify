@@ -9,7 +9,7 @@ import {
   type ProfilePermissions,
 } from '../api/permissions';
 import { PROFILE_LABEL_KEYS, type ProfileCode } from '../api/profile';
-import { formatDate, formatTime } from '../formats/formatters';
+import { formatDateTime } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey, TranslationParams } from '../i18n/translations';
 import {
@@ -301,14 +301,6 @@ function ConfirmationDialog({ change, submitting, onConfirm, onCancel }: Confirm
   );
 }
 
-function formatOccurredAt(occurredAt: string): string {
-  const date = new Date(occurredAt);
-  if (Number.isNaN(date.getTime())) {
-    return occurredAt;
-  }
-  return `${formatDate(date)} ${formatTime(date)}`;
-}
-
 interface HistoryTableProps {
   page: PermissionMatrixChangePage;
   onPrevious: () => void;
@@ -339,7 +331,7 @@ function HistoryTable({ page, onPrevious, onNext }: HistoryTableProps) {
             {page.items.map((change) => (
               <tr key={change.id}>
                 <td>
-                  <bdi>{formatOccurredAt(change.occurredAt)}</bdi>
+                  <bdi>{formatDateTime(change.occurredAt)}</bdi>
                 </td>
                 <td>
                   <bdi>{change.actor}</bdi>

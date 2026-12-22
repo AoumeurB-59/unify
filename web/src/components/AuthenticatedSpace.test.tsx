@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuditApi } from '../api/audit';
+import type { LoginHistoryApi } from '../api/loginHistory';
 import type { PermissionMatrixApi } from '../api/permissions';
 import type { PersonApi } from '../api/persons';
 import { ProfileApiError, type ProfileApi, type UserProfile } from '../api/profile';
@@ -9,6 +11,8 @@ import type { AppRoute } from '../routing';
 import {
   TEST_PROFILE,
   TEST_USER,
+  makeAuditApi,
+  makeLoginHistoryApi,
   makePermissionMatrixApi,
   makePersonApi,
   makeProfile,
@@ -28,6 +32,8 @@ interface RenderSpaceOptions {
   route?: AppRoute;
   personApi?: PersonApi;
   permissionApi?: PermissionMatrixApi;
+  auditApi?: AuditApi;
+  loginHistoryApi?: LoginHistoryApi;
   onNavigate?: (route: AppRoute) => void;
 }
 
@@ -38,6 +44,8 @@ function renderSpace(
     route = { name: 'dashboard' },
     personApi = makePersonApi(),
     permissionApi = makePermissionMatrixApi(),
+    auditApi = makeAuditApi(),
+    loginHistoryApi = makeLoginHistoryApi(),
     onNavigate = vi.fn<(route: AppRoute) => void>(),
   }: RenderSpaceOptions = {},
 ) {
@@ -48,6 +56,8 @@ function renderSpace(
         profileApi={profileApi}
         personApi={personApi}
         permissionApi={permissionApi}
+        auditApi={auditApi}
+        loginHistoryApi={loginHistoryApi}
         route={route}
         onNavigate={onNavigate}
         onSessionCheck={onSessionCheck}
@@ -136,6 +146,7 @@ describe('AuthenticatedSpace', () => {
 
   it('affiche la page profil sur la route dédiée', async () => {
     const getMyProfile = vi.fn<ProfileApi['getMyProfile']>().mockResolvedValue(makeProfile());
+    const loginHistoryApi = makeLoginHistoryApi();
     render(
       <PreferencesProvider>
         <AuthenticatedSpace
@@ -143,6 +154,8 @@ describe('AuthenticatedSpace', () => {
           profileApi={{ getMyProfile }}
           personApi={makePersonApi()}
           permissionApi={makePermissionMatrixApi()}
+          auditApi={makeAuditApi()}
+          loginHistoryApi={loginHistoryApi}
           route={{ name: 'profile' }}
           onNavigate={vi.fn()}
           onSessionCheck={mockSessionCheck()}
@@ -153,6 +166,13 @@ describe('AuthenticatedSpace', () => {
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Mon profil' }),
     ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('region', { name: 'Historique de mes connexions' }),
+    ).toBeInTheDocument();
+    expect(loginHistoryApi.listMyLoginHistory).toHaveBeenCalledWith(TEST_USER.accessToken, {
+      page: 0,
+      size: 20,
+    });
   });
 
   it('affiche la liste des Personnes à un Administrateur', async () => {
@@ -184,6 +204,8 @@ describe('AuthenticatedSpace', () => {
             profileApi={makeProfileApi(nonAdmin)}
             personApi={personApi}
             permissionApi={permissionApi}
+            auditApi={makeAuditApi()}
+            loginHistoryApi={makeLoginHistoryApi()}
             route={route}
             onNavigate={vi.fn()}
             onSessionCheck={mockSessionCheck()}
@@ -223,6 +245,39 @@ describe('AuthenticatedSpace', () => {
     ).toBeInTheDocument();
     expect(permissionApi.getMatrix).toHaveBeenCalledWith(TEST_USER.accessToken);
   }, 15_000);
+
+  it('affiche le journal d’audit à un Administrateur', async () => {
+    const auditApi = makeAuditApi();
+    renderSpace(makeProfileApi(), mockSessionCheck(), { route: { name: 'audit' }, auditApi });
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Journal d’audit' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: 'Écritures du journal d’audit' }),
+    ).toBeInTheDocument();
+    expect(auditApi.listAuditEntries).toHaveBeenCalledWith(TEST_USER.accessToken, {
+      page: 0,
+      size: 20,
+    });
+  });
+
+  it('refuse le journal d’audit à un Profil non Administrateur sans appeler l’API', async () => {
+    const nonAdmin = makeProfile({ profiles: ['PERSONNEL_ADMINISTRATIF'] });
+    const auditApi = makeAuditApi();
+    renderSpace(makeProfileApi(nonAdmin), mockSessionCheck(), {
+      route: { name: 'audit' },
+      auditApi,
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Accès refusé. Le journal d’audit est réservé aux administrateurs.',
+    );
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Journal d’audit' }),
+    ).not.toBeInTheDocument();
+    expect(auditApi.listAuditEntries).not.toHaveBeenCalled();
+  });
 
   it('relie les écrans Personne à la navigation', async () => {
     const personApi = makePersonApi();

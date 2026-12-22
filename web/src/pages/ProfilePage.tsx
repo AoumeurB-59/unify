@@ -1,4 +1,6 @@
+import type { LoginHistoryApi } from '../api/loginHistory';
 import type { UserProfile } from '../api/profile';
+import { LoginHistorySection } from '../components/LoginHistorySection';
 import { ProfileBadges } from '../components/ProfileBadges';
 import {
   REGIONAL_TIME_ZONE_LABEL,
@@ -11,7 +13,13 @@ import { useI18n } from '../i18n/I18nProvider';
 
 const REGIONAL_CURRENCY_SAMPLE = 1234.56;
 
-export function ProfilePage({ profile }: { profile: UserProfile }) {
+interface ProfilePageProps {
+  profile: UserProfile;
+  loginHistoryApi: LoginHistoryApi;
+  accessToken: string;
+}
+
+export function ProfilePage({ profile, loginHistoryApi, accessToken }: ProfilePageProps) {
   const { t } = useI18n();
   const now = new Date();
 
@@ -64,6 +72,8 @@ export function ProfilePage({ profile }: { profile: UserProfile }) {
           </dd>
         </dl>
       </section>
+
+      <LoginHistorySection loginHistoryApi={loginHistoryApi} accessToken={accessToken} />
     </div>
   );
 }
