@@ -10,6 +10,9 @@ public interface UserAccountRepository {
 
   UserAccount save(UserAccount account);
 
+  /** Supprime définitivement le Compte utilisateur et ses Profils. */
+  void delete(UserAccount account);
+
   Optional<UserAccount> findBySubject(String subject);
 
   Optional<UserAccount> findByPersonId(UUID personId);

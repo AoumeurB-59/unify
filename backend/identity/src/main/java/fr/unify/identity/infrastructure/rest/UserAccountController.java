@@ -2,6 +2,7 @@ package fr.unify.identity.infrastructure.rest;
 
 import fr.unify.identity.application.AssignProfileUseCase;
 import fr.unify.identity.application.DeactivateAccountUseCase;
+import fr.unify.identity.application.DeleteUserAccountUseCase;
 import fr.unify.identity.application.GetUserAccountUseCase;
 import fr.unify.identity.application.InviteUserAccountUseCase;
 import fr.unify.identity.application.ReactivateAccountUseCase;
@@ -36,7 +37,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(
     name = "Comptes utilisateur",
     description =
-        "Invitation, consultation, gestion des Profils et cycle de vie des Comptes utilisateur.")
+        "Invitation, consultation, gestion des Profils, cycle de vie et suppression RGPD des"
+            + " Comptes utilisateur.")
 @RestController
 @RequestMapping("/api/v1/persons/{personId}/account")
 public class UserAccountController {
@@ -49,6 +51,7 @@ public class UserAccountController {
   private final DeactivateAccountUseCase deactivateAccount;
   private final ReactivateAccountUseCase reactivateAccount;
   private final RevokeAccountSessionsUseCase revokeAccountSessions;
+  private final DeleteUserAccountUseCase deleteAccount;
 
   public UserAccountController(
       InviteUserAccountUseCase inviteAccount,
@@ -58,7 +61,8 @@ public class UserAccountController {
       RemoveProfileUseCase removeProfile,
       DeactivateAccountUseCase deactivateAccount,
       ReactivateAccountUseCase reactivateAccount,
-      RevokeAccountSessionsUseCase revokeAccountSessions) {
+      RevokeAccountSessionsUseCase revokeAccountSessions,
+      DeleteUserAccountUseCase deleteAccount) {
     this.inviteAccount = Objects.requireNonNull(inviteAccount, "inviteAccount");
     this.resendInvitation = Objects.requireNonNull(resendInvitation, "resendInvitation");
     this.getAccount = Objects.requireNonNull(getAccount, "getAccount");
@@ -68,6 +72,7 @@ public class UserAccountController {
     this.reactivateAccount = Objects.requireNonNull(reactivateAccount, "reactivateAccount");
     this.revokeAccountSessions =
         Objects.requireNonNull(revokeAccountSessions, "revokeAccountSessions");
+    this.deleteAccount = Objects.requireNonNull(deleteAccount, "deleteAccount");
   }
 
   @Operation(
@@ -399,5 +404,40 @@ public class UserAccountController {
   public void revokeSessions(
       @Parameter(description = "Identifiant UUID de la Personne.") @PathVariable UUID personId) {
     revokeAccountSessions.revokeSessions(personId);
+  }
+
+  @Operation(
+      operationId = "deleteUserAccount",
+      summary = "Supprimer définitivement le Compte utilisateur d'une Personne",
+      description =
+          "Supprime définitivement l'utilisateur dans Keycloak via l'API Admin puis le Compte"
+              + " utilisateur et ses Profils dans l'application : l'accès est définitivement"
+              + " supprimé. La suppression est tracée dans le journal d'audit append-only"
+              + " (`ACCOUNT_DELETED`), qui conserve la référence pseudonymisée de la Personne."
+              + " Exige la permission `identity/account/DELETE`.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "204", description = "Compte utilisateur définitivement supprimé"),
+    @ApiResponse(
+        responseCode = "403",
+        description =
+            "Permission `identity/account/DELETE` absente, Compte utilisateur absent ou désactivé"
+                + " (`ACCESS_DENIED`).",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "503",
+        description =
+            "API Admin Keycloak indisponible ; le Compte utilisateur n'a pas été supprimé"
+                + " (`IDENTITY_PROVIDER_UNAVAILABLE`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class)))
+  })
+  @DeleteMapping
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(
+      @Parameter(description = "Identifiant UUID de la Personne.") @PathVariable UUID personId) {
+    deleteAccount.delete(personId);
   }
 }

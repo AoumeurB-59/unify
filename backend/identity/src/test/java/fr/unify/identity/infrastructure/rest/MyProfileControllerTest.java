@@ -134,6 +134,9 @@ class MyProfileControllerTest {
           }
 
           @Override
+          public void delete(UserAccount account) {}
+
+          @Override
           public Optional<UserAccount> findBySubject(String candidate) {
             return Optional.ofNullable(accountsBySubject.get(candidate));
           }

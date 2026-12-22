@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.LocalDate;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 class PersonTest {
@@ -102,6 +103,38 @@ class PersonTest {
     assertThat(person.birthDate()).isEqualTo(BIRTH_DATE);
     assertThat(person.email()).isEqualTo("marie.dupont@example.test");
     assertThat(person.phone()).isEqualTo("0612345678");
+  }
+
+  @Test
+  void anonymizesIdentityAndContactDataWithoutKeepingOriginalValues() {
+    Person person =
+        Person.create(
+            "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "+33 6 12 34 56 78");
+
+    Person anonymized = person.anonymize();
+
+    assertThat(anonymized.id()).isEqualTo(person.id());
+    assertThat(anonymized.lastName()).isNotBlank().isNotEqualTo("Dupont");
+    assertThat(anonymized.firstName()).isNotBlank().isNotEqualTo("Marie");
+    assertThat(anonymized.birthDate()).isNotEqualTo(BIRTH_DATE);
+    assertThat(anonymized.email())
+        .isNotEqualTo("marie.dupont@example.test")
+        .matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+        .isEqualTo(anonymized.email().toLowerCase(Locale.ROOT));
+    assertThat(anonymized.phone()).isNull();
+  }
+
+  @Test
+  void producesDistinctAnonymousEmailsForEachAnonymization() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    Person first = person.anonymize();
+    Person second = person.anonymize();
+
+    assertThat(first.email()).isNotEqualTo(second.email());
+    assertThat(person.email()).isEqualTo("marie.dupont@example.test");
+    assertThat(person.lastName()).isEqualTo("Dupont");
   }
 
   private static void assertValidation(

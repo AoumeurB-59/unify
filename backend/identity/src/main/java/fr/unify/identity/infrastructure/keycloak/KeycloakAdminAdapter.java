@@ -72,6 +72,58 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
   }
 
   @Override
+  public void deleteUser(String subject) {
+    Objects.requireNonNull(subject, "subject");
+    adminCall(
+        "suppression de l'utilisateur",
+        () -> {
+          try {
+            restClient
+                .delete()
+                .uri(userEndpoint(subject))
+                .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
+                .retrieve()
+                .toBodilessEntity();
+          } catch (RestClientResponseException exception) {
+            // Un utilisateur déjà absent de Keycloak est considéré comme supprimé.
+            if (exception.getStatusCode().value() != 404) {
+              throw exception;
+            }
+          }
+          return null;
+        });
+  }
+
+  @Override
+  public void anonymizeUser(String subject, IdentityProviderUser anonymousIdentity) {
+    Objects.requireNonNull(subject, "subject");
+    Objects.requireNonNull(anonymousIdentity, "anonymousIdentity");
+    adminCall(
+        "anonymisation de l'utilisateur",
+        () -> {
+          try {
+            String authorization = authorizationHeader();
+            String userUrl = userEndpoint(subject);
+            Map<String, Object> user = fetchUserOrNull(userUrl, authorization);
+            if (user == null) {
+              return null;
+            }
+            user.put("username", anonymousIdentity.email());
+            user.put("email", anonymousIdentity.email());
+            user.put("firstName", anonymousIdentity.firstName());
+            user.put("lastName", anonymousIdentity.lastName());
+            updateUser(userUrl, authorization, user);
+          } catch (RestClientResponseException exception) {
+            // Un utilisateur déjà absent de Keycloak n'a plus de données personnelles à effacer.
+            if (exception.getStatusCode().value() != 404) {
+              throw exception;
+            }
+          }
+          return null;
+        });
+  }
+
+  @Override
   public void requireMfa(String subject) {
     adminCall(
         "exigence du MFA",
@@ -111,17 +163,20 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
   }
 
   private Map<String, Object> fetchUser(String userUrl, String authorization, String subject) {
-    Map<String, Object> user =
-        restClient
-            .get()
-            .uri(userUrl)
-            .header(HttpHeaders.AUTHORIZATION, authorization)
-            .retrieve()
-            .body(JSON_OBJECT);
+    Map<String, Object> user = fetchUserOrNull(userUrl, authorization);
     if (user == null) {
       throw new IdentityProviderException("Utilisateur Keycloak introuvable : " + subject);
     }
     return user;
+  }
+
+  private Map<String, Object> fetchUserOrNull(String userUrl, String authorization) {
+    return restClient
+        .get()
+        .uri(userUrl)
+        .header(HttpHeaders.AUTHORIZATION, authorization)
+        .retrieve()
+        .body(JSON_OBJECT);
   }
 
   private void updateUser(String userUrl, String authorization, Map<String, Object> user) {

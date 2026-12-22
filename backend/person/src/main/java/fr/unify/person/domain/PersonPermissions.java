@@ -11,10 +11,16 @@ public final class PersonPermissions {
   public static final Permission CREATE =
       new Permission("person", "person", PermissionAction.CREATE);
 
+  /**
+   * Anonymisation irréversible d'une Personne sur demande RGPD (droit à l'effacement, ADR 0027).
+   */
+  public static final Permission DELETE =
+      new Permission("person", "person", PermissionAction.DELETE);
+
   private PersonPermissions() {}
 
   /** Toutes les permissions déclarées par le module {@code person}. */
   public static Set<Permission> all() {
-    return Set.of(READ, CREATE);
+    return Set.of(READ, CREATE, DELETE);
   }
 }

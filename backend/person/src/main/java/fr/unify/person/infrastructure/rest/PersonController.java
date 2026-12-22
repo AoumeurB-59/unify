@@ -1,5 +1,6 @@
 package fr.unify.person.infrastructure.rest;
 
+import fr.unify.person.application.AnonymizePersonUseCase;
 import fr.unify.person.application.CreatePersonUseCase;
 import fr.unify.person.application.GetPersonUseCase;
 import fr.unify.person.application.ListPersonsUseCase;
@@ -24,7 +25,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Personnes", description = "Création, consultation et recherche des Personnes.")
+@Tag(
+    name = "Personnes",
+    description = "Création, consultation, recherche et anonymisation RGPD des Personnes.")
 @RestController
 @RequestMapping("/api/v1/persons")
 public class PersonController {
@@ -32,14 +35,17 @@ public class PersonController {
   private final CreatePersonUseCase createPerson;
   private final GetPersonUseCase getPerson;
   private final ListPersonsUseCase listPersons;
+  private final AnonymizePersonUseCase anonymizePerson;
 
   public PersonController(
       CreatePersonUseCase createPerson,
       GetPersonUseCase getPerson,
-      ListPersonsUseCase listPersons) {
+      ListPersonsUseCase listPersons,
+      AnonymizePersonUseCase anonymizePerson) {
     this.createPerson = createPerson;
     this.getPerson = getPerson;
     this.listPersons = listPersons;
+    this.anonymizePerson = anonymizePerson;
   }
 
   @Operation(
@@ -156,5 +162,51 @@ public class PersonController {
   public PersonResponse get(
       @Parameter(description = "Identifiant UUID de la Personne.") @PathVariable UUID id) {
     return PersonResponse.from(getPerson.get(id));
+  }
+
+  @Operation(
+      operationId = "anonymizePerson",
+      summary = "Anonymiser irréversiblement les données personnelles d'une Personne",
+      description =
+          "Remplace de façon irréversible l'identité civile et les coordonnées d'une Personne"
+              + " (nom, prénom, date de naissance, e-mail, téléphone) par des valeurs neutres non"
+              + " réidentifiables, sur demande RGPD ; l'identité d'un éventuel Compte utilisateur"
+              + " rattaché est aussi anonymisée dans Keycloak. L'identifiant de la Personne est"
+              + " conservé afin que le journal d'audit (identifiant pseudonymisé) reste lisible."
+              + " L'action est tracée dans le journal d'audit (`PERSON_ANONYMIZED`). Exige la"
+              + " permission `person/person/DELETE` (détenue par le seul Profil Administrateur au"
+              + " lot 1).")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Personne anonymisée ; aucune donnée d'origine n'est conservée",
+        content = @Content(schema = @Schema(implementation = PersonResponse.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "Identifiant mal formé (`INVALID_REQUEST`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description =
+            "Permission `person/person/DELETE` absente, Compte utilisateur absent ou désactivé"
+                + " (`ACCESS_DENIED`).",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Personne introuvable (`PERSON_NOT_FOUND`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "503",
+        description =
+            "API Admin Keycloak indisponible lors de l'anonymisation de l'éventuel Compte"
+                + " utilisateur rattaché ; la Personne n'a pas été anonymisée"
+                + " (`IDENTITY_PROVIDER_UNAVAILABLE`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class)))
+  })
+  @PostMapping("/{id}/anonymize")
+  public PersonResponse anonymize(
+      @Parameter(description = "Identifiant UUID de la Personne à anonymiser.") @PathVariable
+          UUID id) {
+    return PersonResponse.from(anonymizePerson.anonymize(id));
   }
 }

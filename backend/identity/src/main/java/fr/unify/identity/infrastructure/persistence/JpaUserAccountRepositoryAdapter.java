@@ -25,6 +25,12 @@ public class JpaUserAccountRepositoryAdapter implements UserAccountRepository {
   }
 
   @Override
+  public void delete(UserAccount account) {
+    repository.deleteById(account.id());
+    repository.flush();
+  }
+
+  @Override
   public Optional<UserAccount> findBySubject(String subject) {
     return repository.findBySubject(subject).map(UserAccountEntity::toDomain);
   }

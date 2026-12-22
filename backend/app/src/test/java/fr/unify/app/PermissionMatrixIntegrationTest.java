@@ -184,8 +184,8 @@ class PermissionMatrixIntegrationTest {
     assertThat(matrix.path("profiles").size()).isEqualTo(5);
     assertThat(matrix.path("profiles").get(0).path("profile").asString())
         .isEqualTo("ADMINISTRATEUR");
-    assertThat(matrix.path("profiles").get(0).path("permissions").size()).isEqualTo(9);
-    assertThat(matrix.path("profiles").get(0).path("effectivePermissions").size()).isEqualTo(9);
+    assertThat(matrix.path("profiles").get(0).path("permissions").size()).isEqualTo(10);
+    assertThat(matrix.path("profiles").get(0).path("effectivePermissions").size()).isEqualTo(10);
     for (JsonNode profile : matrix.path("profiles")) {
       if (!profile.path("profile").asString().equals("ADMINISTRATEUR")) {
         assertThat(profile.path("permissions").size()).isZero();
@@ -193,7 +193,7 @@ class PermissionMatrixIntegrationTest {
       }
     }
     JsonNode catalog = matrix.path("catalog");
-    assertThat(catalog.size()).isEqualTo(9);
+    assertThat(catalog.size()).isEqualTo(10);
     assertThat(catalog.toString())
         .contains(
             "{\"module\":\"identity\",\"feature\":\"account\",\"action\":\"READ\",\"removable\":false}")
@@ -214,7 +214,7 @@ class PermissionMatrixIntegrationTest {
                 .expectBody(String.class)
                 .returnResult());
     assertThat(effective.path("profile").asString()).isEqualTo("ADMINISTRATEUR");
-    assertThat(effective.path("effectivePermissions").size()).isEqualTo(9);
+    assertThat(effective.path("effectivePermissions").size()).isEqualTo(10);
 
     JsonNode emptyEffective =
         body(
@@ -392,7 +392,7 @@ class PermissionMatrixIntegrationTest {
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 """
-                {"module": "person", "feature": "person", "action": "DELETE"}
+                {"module": "person", "feature": "person", "action": "VALIDATE"}
                 """)
             .exchange()
             .expectStatus()
@@ -486,7 +486,7 @@ class PermissionMatrixIntegrationTest {
             jdbcTemplate.queryForObject(
                 "select count(*) from profile_permissions where profile = 'ADMINISTRATEUR'",
                 Integer.class))
-        .isEqualTo(9);
+        .isEqualTo(10);
     assertThat(auditLogRepository.findAllOrderedBySequence())
         .filteredOn(entry -> entry.sequence() > before)
         .noneMatch(entry -> entry.eventType() == AuditEventType.PERMISSION_MATRIX_UPDATED);
@@ -682,7 +682,8 @@ class PermissionMatrixIntegrationTest {
             new String[] {"identity", "permission-matrix", "READ"},
             new String[] {"identity", "permission-matrix", "UPDATE"},
             new String[] {"person", "person", "READ"},
-            new String[] {"person", "person", "CREATE"});
+            new String[] {"person", "person", "CREATE"},
+            new String[] {"person", "person", "DELETE"});
     for (String[] permission : seed) {
       jdbcTemplate.update(
           "insert into profile_permissions (profile, module, feature, action) values (?, ?, ?, ?)",

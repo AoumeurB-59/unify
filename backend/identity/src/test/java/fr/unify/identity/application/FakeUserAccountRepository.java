@@ -11,6 +11,7 @@ final class FakeUserAccountRepository implements UserAccountRepository {
 
   private final Map<UUID, UserAccount> accounts = new LinkedHashMap<>();
   private int saveCount;
+  private int deleteCount;
   private boolean rejectInvitationTransition;
 
   void add(UserAccount account) {
@@ -26,11 +27,21 @@ final class FakeUserAccountRepository implements UserAccountRepository {
     return saveCount;
   }
 
+  int deleteCount() {
+    return deleteCount;
+  }
+
   @Override
   public UserAccount save(UserAccount account) {
     saveCount++;
     accounts.put(account.id(), account);
     return account;
+  }
+
+  @Override
+  public void delete(UserAccount account) {
+    deleteCount++;
+    accounts.remove(account.id());
   }
 
   @Override

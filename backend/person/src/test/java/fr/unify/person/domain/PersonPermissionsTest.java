@@ -15,13 +15,15 @@ class PersonPermissionsTest {
   }
 
   @Test
-  void exposesReadAndCreatePermissionsOnThePersonFeature() {
+  void exposesReadCreateAndDeletePermissionsOnThePersonFeature() {
     assertThat(PersonPermissions.all())
         .extracting(Permission::feature, Permission::action)
         .containsExactlyInAnyOrder(
             org.assertj.core.groups.Tuple.tuple(
                 "person", fr.unify.shared.domain.PermissionAction.READ),
             org.assertj.core.groups.Tuple.tuple(
-                "person", fr.unify.shared.domain.PermissionAction.CREATE));
+                "person", fr.unify.shared.domain.PermissionAction.CREATE),
+            org.assertj.core.groups.Tuple.tuple(
+                "person", fr.unify.shared.domain.PermissionAction.DELETE));
   }
 }
