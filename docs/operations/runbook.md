@@ -79,13 +79,23 @@ Variables lues par les applications et injectées par Compose (non exposées dan
   (`http://keycloak:8080/realms/unify/protocol/openid-connect/certs`), `KEYCLOAK_ADMIN_URL`
   (`http://keycloak:8080`), `KEYCLOAK_REALM=unify`, `KEYCLOAK_ADMIN_CLIENT_ID=unify-backend`,
   `KEYCLOAK_ADMIN_CLIENT_SECRET` (depuis `KEYCLOAK_BACKEND_CLIENT_SECRET`) et
-  `UNIFY_CORS_ALLOWED_ORIGINS` (depuis `WEB_BASE_URL`) ; le port d'écoute `SERVER_PORT` (défaut
+  `UNIFY_CORS_ALLOWED_ORIGINS` (depuis `WEB_BASE_URL`) et `UNIFY_JOBS_MAX_ATTEMPTS` (défaut `5`,
+  limite de tentatives des jobs écrits dans l'outbox) ; le port d'écoute `SERVER_PORT` (défaut
   `8080`) est défini dans `application.yml`, pas dans Compose.
 - `postgres` : `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` et `APP_DB_PASSWORD` (utilisé
   par `infra/postgres/init/02-app-role.sh` à la première initialisation du volume pour créer le
   rôle `unify_app LOGIN` non superutilisateur).
 - `worker` : `WORKER_SERVER_PORT` (défaut `8081`, injecté par Compose à `8081`),
-  `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://otel-collector:4318`).
+  `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://otel-collector:4318`), `SPRING_DATASOURCE_URL`
+  (`jdbc:postgresql://postgres:5432/<POSTGRES_DB>`), `SPRING_DATASOURCE_USERNAME=unify_app` et
+  `SPRING_DATASOURCE_PASSWORD` (depuis `APP_DB_PASSWORD`) pour consommer la file de jobs PostgreSQL
+  (l'outbox et les jobs sont créés par les migrations Flyway du backend, d'où l'attente de la
+  santé du backend). Variables optionnelles du worker (valeurs par défaut dans `application.yml`) :
+  `UNIFY_JOBS_MAX_ATTEMPTS` (`5`), `UNIFY_WORKER_SCHEDULING_ENABLED` (`true`),
+  `UNIFY_WORKER_POLLING_INTERVAL_MS` (`5000`), `UNIFY_WORKER_PERIODIC_INTERVAL_SECONDS`
+  (`86400`), `UNIFY_WORKER_PERIODIC_ENQUEUE_INTERVAL_MS` (`60000`),
+  `UNIFY_WORKER_JOB_BATCH_SIZE` (`10`), `UNIFY_WORKER_JOB_LOCK_DURATION_SECONDS` (`120`) et
+  `UNIFY_WORKER_JOB_RETRY_DELAY_SECONDS` (`30`).
 - `keycloak` : `KC_DB=postgres`, `KC_DB_URL=jdbc:postgresql://postgres:5432/keycloak`, `KC_DB_USERNAME`,
   `KC_DB_PASSWORD` (réutilise les variables PostgreSQL), `KC_BOOTSTRAP_ADMIN_USERNAME/PASSWORD`,
   `KC_HEALTH_ENABLED=true`, `KC_HOSTNAME` (depuis `KEYCLOAK_PUBLIC_URL`), `SMTP_*` (voir tableau
