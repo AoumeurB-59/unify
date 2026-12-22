@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import fr.unify.identity.application.AuditChainVerification;
+import fr.unify.identity.application.VerifyAuditChainUseCase;
 import fr.unify.person.application.DuplicatePersonEmailException;
 import fr.unify.person.application.PersonRepository;
 import fr.unify.person.domain.Person;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +68,8 @@ class PersonIntegrationTest {
   @Autowired private JdbcTemplate jdbcTemplate;
 
   @Autowired private PersonRepository personRepository;
+
+  @Autowired private VerifyAuditChainUseCase verifyAuditChainUseCase;
 
   private final JsonMapper json = JsonMapper.builder().build();
   private RestTestClient client;
@@ -351,6 +356,14 @@ class PersonIntegrationTest {
                 .path("operationId")
                 .asString())
         .isEqualTo("getPerson");
+    assertThat(
+            document
+                .path("paths")
+                .path("/api/v1/persons/{id}/anonymize")
+                .path("post")
+                .path("operationId")
+                .asString())
+        .isEqualTo("anonymizePerson");
     assertThat(document.path("components").path("schemas").has("PersonResponse")).isTrue();
     assertThat(document.path("components").path("schemas").has("PersonPageResponse")).isTrue();
     assertThat(document.path("components").path("schemas").has("ApiError")).isTrue();
@@ -441,6 +454,118 @@ class PersonIntegrationTest {
 
     assertThat(response.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
     assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
+  }
+
+  @Test
+  void anonymizesPersonIrreversiblyWithAuditReadableByPseudonym() {
+    Person target =
+        personRepository.save(
+            Person.create(
+                "Dupont",
+                "Marie",
+                LocalDate.of(1990, 5, 12),
+                "marie.dupont@example.test",
+                "0612345678"));
+    UUID otherPersonId = createPersonRow("Martin", "Paul", "paul.martin@example.test");
+    UUID otherAccountId = UUID.randomUUID();
+    jdbcTemplate.update(
+        "insert into user_accounts (id, person_id, subject, status, invitation_status)"
+            + " values (?, ?, ?, ?, ?)",
+        otherAccountId,
+        otherPersonId,
+        "unify-intervenant",
+        "ACTIVE",
+        "ACCEPTED");
+    jdbcTemplate.update(
+        "insert into user_account_profiles (user_account_id, profile) values (?, ?)",
+        otherAccountId,
+        "INTERVENANT");
+    jdbcTemplate.update(
+        "insert into user_account_profiles (user_account_id, profile) values (?, ?)",
+        otherAccountId,
+        "ELEVE_ADHERENT");
+
+    EntityExchangeResult<String> forbidden =
+        postAnonymize(target.id(), IDENTITY.tokenFor("unify-intervenant"));
+    assertThat(forbidden.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(body(forbidden).path("code").asString()).isEqualTo("ACCESS_DENIED");
+    assertThat(originalDataStillPresent(target.id())).isTrue();
+
+    List<Map<String, Object>> auditBefore = auditSnapshot();
+    EntityExchangeResult<String> response = postAnonymize(target.id(), IDENTITY.validToken());
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+    JsonNode anonymized = body(response);
+    assertThat(anonymized.path("id").asString()).isEqualTo(target.id().toString());
+    assertThat(anonymized.path("lastName").asString()).isNotBlank().isNotEqualTo("Dupont");
+    assertThat(anonymized.path("firstName").asString()).isNotBlank().isNotEqualTo("Marie");
+    assertThat(anonymized.path("birthDate").asString()).isNotEqualTo("1990-05-12");
+    assertThat(anonymized.path("email").asString())
+        .isNotEqualTo("marie.dupont@example.test")
+        .matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    assertThat(anonymized.path("phone").isNull()).isTrue();
+
+    Map<String, Object> stored =
+        jdbcTemplate.queryForMap(
+            "select last_name, first_name, birth_date, email, phone from persons where id = ?",
+            target.id());
+    assertThat(stored.get("last_name")).isNotEqualTo("Dupont");
+    assertThat(stored.get("first_name")).isNotEqualTo("Marie");
+    assertThat(stored.toString()).doesNotContain("Dupont", "Marie", "1990-05-12", "0612345678");
+    assertThat(stored.get("email")).isEqualTo(anonymized.path("email").asString());
+    assertThat(stored.get("phone")).isNull();
+    assertThat(personRepository.existsByEmail("marie.dupont@example.test")).isFalse();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select email from persons where id = ?", String.class, otherPersonId))
+        .isEqualTo("paul.martin@example.test");
+
+    List<Map<String, Object>> auditAfter = auditSnapshot();
+    assertThat(auditAfter.subList(0, auditBefore.size())).isEqualTo(auditBefore);
+    assertThat(auditAfter).hasSize(auditBefore.size() + 1);
+    Map<String, Object> anonymizeAudit = auditAfter.getLast();
+    assertThat(anonymizeAudit.get("actor")).isEqualTo("unify-user");
+    assertThat(anonymizeAudit.get("event_type")).isEqualTo("PERSON_ANONYMIZED");
+    String pseudonym = (String) anonymizeAudit.get("person_pseudonym");
+    assertThat(pseudonym).isNotBlank().matches("^[0-9a-f]{64}$");
+
+    EntityExchangeResult<String> auditResponse =
+        get("/api/v1/audit-log?personId=" + target.id() + "&eventType=PERSON_ANONYMIZED");
+    assertThat(auditResponse.getStatus()).isEqualTo(HttpStatus.OK);
+    JsonNode auditPage = body(auditResponse);
+    assertThat(auditPage.path("totalElements").asLong()).isEqualTo(1);
+    JsonNode auditEntry = auditPage.path("items").get(0);
+    assertThat(auditEntry.path("eventType").asString()).isEqualTo("PERSON_ANONYMIZED");
+    assertThat(auditEntry.path("personPseudonym").asString()).isEqualTo(pseudonym);
+    assertThat(auditEntry.path("actor").asString()).isEqualTo("unify-user");
+
+    AuditChainVerification verification = verifyAuditChainUseCase.verify();
+    assertThat(verification.valid()).isTrue();
+  }
+
+  private EntityExchangeResult<String> postAnonymize(UUID personId, String token) {
+    return client
+        .post()
+        .uri("/api/v1/persons/{id}/anonymize", personId)
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .exchange()
+        .expectBody(String.class)
+        .returnResult();
+  }
+
+  private boolean originalDataStillPresent(UUID personId) {
+    return Boolean.TRUE.equals(
+        jdbcTemplate.queryForObject(
+            "select count(*) = 1 from persons"
+                + " where id = ? and last_name = 'Dupont' and first_name = 'Marie'"
+                + " and email = 'marie.dupont@example.test' and phone = '0612345678'",
+            Boolean.class,
+            personId));
+  }
+
+  private List<Map<String, Object>> auditSnapshot() {
+    return jdbcTemplate.queryForList(
+        "select sequence, occurred_at, actor, event_type, person_pseudonym, correlation_id,"
+            + " details, previous_hash, entry_hash from audit_logs order by sequence");
   }
 
   private UUID createPersonRow(String lastName, String firstName, String email) {

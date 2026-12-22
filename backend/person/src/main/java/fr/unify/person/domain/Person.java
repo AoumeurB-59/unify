@@ -19,6 +19,14 @@ public final class Person {
   public static final int MAX_EMAIL_LENGTH = 320;
   public static final int MAX_PHONE_LENGTH = 40;
 
+  /** Valeur de remplacement des champs d'identité d'une Personne anonymisée. */
+  public static final String ANONYMIZED_NAME = "Anonymisé";
+
+  /** Date de naissance de remplacement d'une Personne anonymisée (aucune donnée réelle). */
+  public static final LocalDate ANONYMIZED_BIRTH_DATE = LocalDate.of(1900, 1, 1);
+
+  private static final String ANONYMIZED_EMAIL_DOMAIN = "anonyme.invalid";
+
   private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
   private final UUID id;
@@ -87,6 +95,23 @@ public final class Person {
 
   public String phone() {
     return phone;
+  }
+
+  /**
+   * Retourne une copie irréversiblement anonymisée de cette Personne (ADR 0027, ticket 11) :
+   * l'identité civile et les coordonnées sont remplacées par des valeurs neutres non
+   * réidentifiables, sans conserver aucune valeur d'origine. L'identifiant stable est conservé afin
+   * que les rattachements et le journal d'audit (identifiant pseudonymisé) restent lisibles. Un
+   * e-mail unique et aléatoire est généré pour respecter l'unicité des Personnes.
+   */
+  public Person anonymize() {
+    return new Person(
+        id,
+        ANONYMIZED_NAME,
+        ANONYMIZED_NAME,
+        ANONYMIZED_BIRTH_DATE,
+        "anonyme-" + UUID.randomUUID() + "@" + ANONYMIZED_EMAIL_DOMAIN,
+        null);
   }
 
   private static String requiredText(

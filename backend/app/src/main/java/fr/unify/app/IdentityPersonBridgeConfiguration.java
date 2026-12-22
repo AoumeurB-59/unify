@@ -1,23 +1,35 @@
 package fr.unify.app;
 
+import fr.unify.identity.application.AuditEvent;
+import fr.unify.identity.application.AuditLogRecorder;
+import fr.unify.identity.application.CurrentSubjectPort;
+import fr.unify.identity.application.IdentityProviderPort;
+import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.application.InvalidPersonDraftException;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonDraft;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonSummary;
+import fr.unify.identity.application.UserAccountRepository;
+import fr.unify.identity.domain.AuditEventType;
+import fr.unify.person.application.CurrentActorPort;
 import fr.unify.person.application.FindOrCreatePersonUseCase;
+import fr.unify.person.application.LinkedAccountAnonymizationPort;
 import fr.unify.person.application.NewPerson;
+import fr.unify.person.application.PersonAuditPort;
 import fr.unify.person.application.PersonRepository;
 import fr.unify.person.domain.Person;
 import fr.unify.person.domain.PersonValidationException;
 import java.util.List;
+import java.util.Map;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Composition root du monolithe modulaire : relie les ports identité de résolution et de
- * provisionnement d'une Personne au contexte Personne sans créer de dépendance directe entre les
- * deux contextes (ADR 0035).
+ * Composition root du monolithe modulaire : relie les ports des contextes identité et Personne dans
+ * les deux sens (résolution et provisionnement d'une Personne, acteur courant et traçage d'audit,
+ * anonymisation d'un éventuel Compte utilisateur rattaché) sans créer de dépendance directe entre
+ * les deux contextes (ADR 0035).
  */
 @Configuration(proxyBeanMethods = false)
 class IdentityPersonBridgeConfiguration {
@@ -30,6 +42,30 @@ class IdentityPersonBridgeConfiguration {
   @Bean
   PersonProvisioningPort personProvisioningPort(FindOrCreatePersonUseCase findOrCreatePerson) {
     return draft -> findOrCreate(findOrCreatePerson, draft);
+  }
+
+  @Bean
+  CurrentActorPort personCurrentActorPort(CurrentSubjectPort currentSubject) {
+    return currentSubject::currentSubject;
+  }
+
+  @Bean
+  PersonAuditPort personAuditPort(AuditLogRecorder auditLog) {
+    return (actor, personId) ->
+        auditLog.record(
+            new AuditEvent(actor, AuditEventType.PERSON_ANONYMIZED, personId, Map.of()));
+  }
+
+  @Bean
+  LinkedAccountAnonymizationPort linkedAccountAnonymizationPort(
+      UserAccountRepository accounts, IdentityProviderPort identityProvider) {
+    return (personId, anonymousEmail, anonymousName) ->
+        accounts
+            .findByPersonId(personId)
+            .ifPresent(account ->
+                identityProvider.anonymizeUser(
+                    account.subject(),
+                    new IdentityProviderUser(anonymousEmail, anonymousName, anonymousName)));
   }
 
   private static PersonSummary findOrCreate(

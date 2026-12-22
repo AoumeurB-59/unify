@@ -2,6 +2,7 @@ package fr.unify.person.infrastructure.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import fr.unify.person.application.AnonymizePersonUseCase;
 import fr.unify.person.application.CreatePersonUseCase;
 import fr.unify.person.application.GetPersonUseCase;
 import fr.unify.person.application.ListPersonsUseCase;
@@ -11,6 +12,8 @@ import fr.unify.person.domain.Person;
 import fr.unify.shared.application.AccessDeniedException;
 import fr.unify.shared.application.AuthorizationPort;
 import fr.unify.shared.infrastructure.rest.ApiExceptionHandler;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,22 +32,34 @@ import tools.jackson.databind.json.JsonMapper;
 class PersonControllerTest {
 
   private final InMemoryPersonRepository repository = new InMemoryPersonRepository();
+  private final List<UUID> auditedAnonymizations = new ArrayList<>();
   private final JsonMapper json = JsonMapper.builder().build();
   private RestTestClient client;
 
   @BeforeEach
   void setUp() {
-    PersonController controller =
-        new PersonController(
-            new CreatePersonUseCase(repository, permission -> {}),
-            new GetPersonUseCase(repository, permission -> {}),
-            new ListPersonsUseCase(repository, permission -> {}));
+    PersonController controller = controller(permission -> {});
     client =
         RestTestClient.bindToController(controller)
             .configureServer(builder ->
                 builder.setControllerAdvice(
                     new PersonExceptionHandler(), new ApiExceptionHandler()))
             .build();
+  }
+
+  private PersonController controller(AuthorizationPort authorization) {
+    AnonymizePersonUseCase anonymizePerson =
+        new AnonymizePersonUseCase(
+            repository,
+            authorization,
+            () -> Optional.of("subject-admin"),
+            (personId, email, name) -> {},
+            (actor, personId) -> auditedAnonymizations.add(personId));
+    return new PersonController(
+        new CreatePersonUseCase(repository, authorization),
+        new GetPersonUseCase(repository, authorization),
+        new ListPersonsUseCase(repository, authorization),
+        anonymizePerson);
   }
 
   @Test
@@ -220,11 +235,7 @@ class PersonControllerTest {
           throw new AccessDeniedException("Permission refusée");
         };
     RestTestClient deniedClient =
-        RestTestClient.bindToController(
-                new PersonController(
-                    new CreatePersonUseCase(repository, denying),
-                    new GetPersonUseCase(repository, denying),
-                    new ListPersonsUseCase(repository, denying)))
+        RestTestClient.bindToController(controller(denying))
             .configureServer(builder ->
                 builder.setControllerAdvice(
                     new PersonExceptionHandler(), new ApiExceptionHandler()))
@@ -241,6 +252,85 @@ class PersonControllerTest {
             .returnResult();
 
     assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
+  }
+
+  @Test
+  void anonymizesPersonAndReturnsIrreversiblyAnonymizedDetail() {
+    Person person =
+        repository.save(
+            Person.create(
+                "Dupont",
+                "Marie",
+                LocalDate.of(1990, 5, 12),
+                "marie.dupont@example.test",
+                "0612345678"));
+
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/persons/{id}/anonymize", person.id())
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = body(response);
+    assertThat(body.path("id").asString()).isEqualTo(person.id().toString());
+    assertThat(body.path("lastName").asString()).isNotBlank().isNotEqualTo("Dupont");
+    assertThat(body.path("firstName").asString()).isNotBlank().isNotEqualTo("Marie");
+    assertThat(body.path("birthDate").asString()).isNotEqualTo("1990-05-12");
+    assertThat(body.path("email").asString()).isNotEqualTo("marie.dupont@example.test");
+    assertThat(body.path("phone").isNull()).isTrue();
+    assertThat(repository.findById(person.id()).orElseThrow().lastName())
+        .isEqualTo(body.path("lastName").asString());
+    assertThat(auditedAnonymizations).containsExactly(person.id());
+  }
+
+  @Test
+  void mapsAnonymizeDeniedPermissionToForbiddenWithStableCode() {
+    Person person =
+        repository.save(
+            Person.create(
+                "Dupont", "Marie", LocalDate.of(1990, 5, 12), "marie.dupont@example.test", null));
+    RestTestClient deniedClient =
+        RestTestClient.bindToController(
+                controller(permission -> {
+                  throw new AccessDeniedException("Permission refusée");
+                }))
+            .configureServer(builder ->
+                builder.setControllerAdvice(
+                    new PersonExceptionHandler(), new ApiExceptionHandler()))
+            .build();
+
+    EntityExchangeResult<String> response =
+        deniedClient
+            .post()
+            .uri("/api/v1/persons/{id}/anonymize", person.id())
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
+    assertThat(repository.findById(person.id()).orElseThrow().lastName()).isEqualTo("Dupont");
+    assertThat(auditedAnonymizations).isEmpty();
+  }
+
+  @Test
+  void mapsAnonymizeUnknownPersonToNotFound() {
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/persons/{id}/anonymize", UUID.randomUUID())
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(body(response).path("code").asString()).isEqualTo("PERSON_NOT_FOUND");
   }
 
   private JsonNode body(EntityExchangeResult<String> response) {

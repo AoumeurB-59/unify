@@ -12,6 +12,8 @@ final class FakeIdentityProvider implements IdentityProviderPort {
   private final List<String> revokedSubjects = new ArrayList<>();
   private final List<String> disabledSubjects = new ArrayList<>();
   private final List<String> enabledSubjects = new ArrayList<>();
+  private final List<String> deletedSubjects = new ArrayList<>();
+  private final List<AnonymizedUser> anonymizedUsers = new ArrayList<>();
   private Optional<String> existingSubject = Optional.empty();
   private boolean failActivation;
   private boolean failKeycloak;
@@ -26,6 +28,14 @@ final class FakeIdentityProvider implements IdentityProviderPort {
 
   List<String> enabledSubjects() {
     return List.copyOf(enabledSubjects);
+  }
+
+  List<String> deletedSubjects() {
+    return List.copyOf(deletedSubjects);
+  }
+
+  List<AnonymizedUser> anonymizedUsers() {
+    return List.copyOf(anonymizedUsers);
   }
 
   void failKeycloak(boolean fail) {
@@ -77,6 +87,22 @@ final class FakeIdentityProvider implements IdentityProviderPort {
   }
 
   @Override
+  public void deleteUser(String subject) {
+    if (failKeycloak) {
+      throw new IdentityProviderException("API Admin Keycloak indisponible : suppression");
+    }
+    deletedSubjects.add(subject);
+  }
+
+  @Override
+  public void anonymizeUser(String subject, IdentityProviderUser anonymousIdentity) {
+    if (failKeycloak) {
+      throw new IdentityProviderException("API Admin Keycloak indisponible : anonymisation");
+    }
+    anonymizedUsers.add(new AnonymizedUser(subject, anonymousIdentity));
+  }
+
+  @Override
   public void requireMfa(String subject) {
     if (failKeycloak) {
       throw new IdentityProviderException("API Admin Keycloak indisponible : MFA");
@@ -102,4 +128,6 @@ final class FakeIdentityProvider implements IdentityProviderPort {
     }
     activationSubjects.add(subject);
   }
+
+  record AnonymizedUser(String subject, IdentityProviderUser identity) {}
 }

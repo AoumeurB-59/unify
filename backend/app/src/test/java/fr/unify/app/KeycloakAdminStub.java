@@ -28,6 +28,7 @@ final class KeycloakAdminStub implements AutoCloseable {
   private final List<String> activationBodies = new ArrayList<>();
   private final List<String> activationSubjects = new ArrayList<>();
   private final List<String> logoutSubjects = new CopyOnWriteArrayList<>();
+  private final List<String> deletedSubjects = new CopyOnWriteArrayList<>();
   private final AtomicInteger createUserCount = new AtomicInteger();
   private final AtomicInteger activationRequestCount = new AtomicInteger();
   private final AtomicInteger subjectSequence = new AtomicInteger();
@@ -60,6 +61,7 @@ final class KeycloakAdminStub implements AutoCloseable {
     }
     activationSubjects.clear();
     logoutSubjects.clear();
+    deletedSubjects.clear();
     createUserCount.set(0);
     activationRequestCount.set(0);
     subjectSequence.set(0);
@@ -103,6 +105,10 @@ final class KeycloakAdminStub implements AutoCloseable {
     return List.copyOf(logoutSubjects);
   }
 
+  List<String> deletedSubjects() {
+    return List.copyOf(deletedSubjects);
+  }
+
   boolean isEnabled(String subject) {
     UserState state = usersBySubject.get(subject);
     return state != null && state.enabled;
@@ -115,6 +121,26 @@ final class KeycloakAdminStub implements AutoCloseable {
   List<String> requiredActions(String subject) {
     UserState state = usersBySubject.get(subject);
     return state == null ? List.of() : List.copyOf(state.requiredActions);
+  }
+
+  String usernameOf(String subject) {
+    UserState state = usersBySubject.get(subject);
+    return state == null ? null : state.username;
+  }
+
+  String emailOf(String subject) {
+    UserState state = usersBySubject.get(subject);
+    return state == null ? null : state.email;
+  }
+
+  String firstNameOf(String subject) {
+    UserState state = usersBySubject.get(subject);
+    return state == null ? null : state.firstName;
+  }
+
+  String lastNameOf(String subject) {
+    UserState state = usersBySubject.get(subject);
+    return state == null ? null : state.lastName;
   }
 
   private void handle(HttpExchange exchange) throws IOException {
@@ -146,6 +172,14 @@ final class KeycloakAdminStub implements AutoCloseable {
     } else if (method.equals("POST") && path.endsWith("/logout")) {
       logoutSubjects.add(subjectOfParent(path));
       respond(exchange, 204, "");
+    } else if (method.equals("DELETE") && path.startsWith("/admin/realms/unify/users/")) {
+      String subject = subjectOf(path);
+      deletedSubjects.add(subject);
+      UserState removed = usersBySubject.remove(subject);
+      if (removed != null) {
+        subjectByEmail.values().removeIf(subject::equals);
+      }
+      respond(exchange, 204, "");
     } else {
       respond(exchange, 404, "");
     }
@@ -170,7 +204,15 @@ final class KeycloakAdminStub implements AutoCloseable {
     subjectByEmail.put(email, subject);
     List<String> actions = new ArrayList<>();
     payload.path("requiredActions").forEach(node -> actions.add(node.asString()));
-    usersBySubject.put(subject, new UserState(subject, email, actions));
+    usersBySubject.put(
+        subject,
+        new UserState(
+            subject,
+            payload.path("username").asString(email),
+            email,
+            payload.path("firstName").asString(""),
+            payload.path("lastName").asString(""),
+            actions));
     exchange.getResponseHeaders().add("Location", baseUrl + "/admin/realms/unify/users/" + subject);
     respond(exchange, 201, "");
   }
@@ -190,8 +232,14 @@ final class KeycloakAdminStub implements AutoCloseable {
         200,
         "{\"id\":\""
             + subject
+            + "\",\"username\":\""
+            + state.username
             + "\",\"email\":\""
             + state.email
+            + "\",\"firstName\":\""
+            + state.firstName
+            + "\",\"lastName\":\""
+            + state.lastName
             + "\",\"enabled\":"
             + state.enabled
             + ",\"requiredActions\":"
@@ -211,6 +259,20 @@ final class KeycloakAdminStub implements AutoCloseable {
       }
       if (payload.has("enabled")) {
         state.enabled = payload.path("enabled").asBoolean();
+      }
+      if (payload.has("username")) {
+        state.username = payload.path("username").asString();
+      }
+      if (payload.has("email")) {
+        subjectByEmail.values().removeIf(existingSubject -> existingSubject.equals(subject));
+        state.email = payload.path("email").asString();
+        subjectByEmail.put(state.email, subject);
+      }
+      if (payload.has("firstName")) {
+        state.firstName = payload.path("firstName").asString();
+      }
+      if (payload.has("lastName")) {
+        state.lastName = payload.path("lastName").asString();
       }
     }
     respond(exchange, 204, "");
@@ -270,13 +332,25 @@ final class KeycloakAdminStub implements AutoCloseable {
 
   private static final class UserState {
     private final String id;
-    private final String email;
+    private volatile String username;
+    private volatile String email;
+    private volatile String firstName;
+    private volatile String lastName;
     private volatile List<String> requiredActions;
     private volatile boolean enabled = true;
 
-    private UserState(String id, String email, List<String> requiredActions) {
+    private UserState(
+        String id,
+        String username,
+        String email,
+        String firstName,
+        String lastName,
+        List<String> requiredActions) {
       this.id = id;
+      this.username = username;
       this.email = email;
+      this.firstName = firstName;
+      this.lastName = lastName;
       this.requiredActions = new ArrayList<>(requiredActions);
     }
   }

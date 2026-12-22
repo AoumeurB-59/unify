@@ -80,6 +80,9 @@ class PermissionMatrixControllerTest {
           }
 
           @Override
+          public void delete(UserAccount account) {}
+
+          @Override
           public Optional<UserAccount> findBySubject(String candidate) {
             return SUBJECT.equals(candidate) ? Optional.of(admin) : Optional.empty();
           }

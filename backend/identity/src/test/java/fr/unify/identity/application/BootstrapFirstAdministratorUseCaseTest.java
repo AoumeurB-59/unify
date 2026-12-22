@@ -223,6 +223,16 @@ class BootstrapFirstAdministratorUseCaseTest {
     }
 
     @Override
+    public void deleteUser(String subject) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void anonymizeUser(String subject, IdentityProviderUser anonymousIdentity) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void requireMfa(String subject) {
       mfaSubjects.add(subject);
     }

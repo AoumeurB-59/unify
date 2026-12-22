@@ -1,9 +1,13 @@
 package fr.unify.person.infrastructure;
 
+import fr.unify.person.application.AnonymizePersonUseCase;
 import fr.unify.person.application.CreatePersonUseCase;
+import fr.unify.person.application.CurrentActorPort;
 import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.GetPersonUseCase;
+import fr.unify.person.application.LinkedAccountAnonymizationPort;
 import fr.unify.person.application.ListPersonsUseCase;
+import fr.unify.person.application.PersonAuditPort;
 import fr.unify.person.application.PersonRepository;
 import fr.unify.shared.application.AuthorizationPort;
 import org.springframework.context.annotation.Bean;
@@ -16,6 +20,17 @@ public class PersonConfiguration {
   CreatePersonUseCase createPersonUseCase(
       PersonRepository repository, AuthorizationPort authorization) {
     return new CreatePersonUseCase(repository, authorization);
+  }
+
+  @Bean
+  AnonymizePersonUseCase anonymizePersonUseCase(
+      PersonRepository repository,
+      AuthorizationPort authorization,
+      CurrentActorPort currentActor,
+      LinkedAccountAnonymizationPort linkedAccounts,
+      PersonAuditPort audit) {
+    return new AnonymizePersonUseCase(
+        repository, authorization, currentActor, linkedAccounts, audit);
   }
 
   @Bean

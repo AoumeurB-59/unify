@@ -22,6 +22,19 @@ public interface IdentityProviderPort {
   /** Réactive l'utilisateur dans Keycloak afin de rétablir sa connexion. */
   void enableUser(String subject);
 
+  /**
+   * Supprime définitivement l'utilisateur dans Keycloak : son authentification et ses sessions ne
+   * sont plus possibles. Un utilisateur déjà absent est considéré comme supprimé.
+   */
+  void deleteUser(String subject);
+
+  /**
+   * Remplace l'identité personnelle (nom d'utilisateur, e-mail, nom, prénom) de l'utilisateur
+   * Keycloak par des valeurs anonymes non réidentifiables. Un utilisateur déjà absent est laissé
+   * sans effet.
+   */
+  void anonymizeUser(String subject, IdentityProviderUser anonymousIdentity);
+
   /** Exige l'enrôlement MFA TOTP du sujet Keycloak donné à sa prochaine connexion. */
   void requireMfa(String subject);
 

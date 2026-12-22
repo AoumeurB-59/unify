@@ -3,6 +3,7 @@ package fr.unify.identity.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import fr.unify.identity.domain.AccountStatus;
@@ -86,6 +87,16 @@ class JpaUserAccountRepositoryAdapterTest {
     when(springRepository.existsByPersonId(PERSON_ID)).thenReturn(true);
 
     assertThat(adapter.existsByPersonId(PERSON_ID)).isTrue();
+  }
+
+  @Test
+  void deletesAccountById() {
+    UserAccount account = UserAccount.create(PERSON_ID, "subject-42", Set.of());
+
+    adapter.delete(account);
+
+    verify(springRepository).deleteById(account.id());
+    verify(springRepository).flush();
   }
 
   @Test

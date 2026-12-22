@@ -6,6 +6,7 @@ import fr.unify.identity.application.AssignProfileUseCase;
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.DeactivateAccountUseCase;
+import fr.unify.identity.application.DeleteUserAccountUseCase;
 import fr.unify.identity.application.GetUserAccountUseCase;
 import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.IdentityProviderPort;
@@ -61,6 +62,7 @@ class UserAccountControllerTest {
   private final List<String> revokedSubjects = new ArrayList<>();
   private final List<String> disabledSubjects = new ArrayList<>();
   private final List<String> enabledSubjects = new ArrayList<>();
+  private final List<String> deletedSubjects = new ArrayList<>();
   private boolean deny;
   private boolean keycloakUnavailable;
   private RestTestClient client;
@@ -74,6 +76,11 @@ class UserAccountControllerTest {
           public UserAccount save(UserAccount account) {
             stored.put(account.id(), account);
             return account;
+          }
+
+          @Override
+          public void delete(UserAccount account) {
+            stored.remove(account.id());
           }
 
           @Override
@@ -134,6 +141,21 @@ class UserAccountControllerTest {
               throw new IdentityProviderException("API Admin Keycloak indisponible (HTTP 503)");
             }
             enabledSubjects.add(subject);
+          }
+
+          @Override
+          public void deleteUser(String subject) {
+            if (keycloakUnavailable) {
+              throw new IdentityProviderException("API Admin Keycloak indisponible (HTTP 503)");
+            }
+            deletedSubjects.add(subject);
+          }
+
+          @Override
+          public void anonymizeUser(String subject, IdentityProviderUser anonymousIdentity) {
+            if (keycloakUnavailable) {
+              throw new IdentityProviderException("API Admin Keycloak indisponible (HTTP 503)");
+            }
           }
 
           @Override
@@ -211,6 +233,9 @@ class UserAccountControllerTest {
     RevokeAccountSessionsUseCase revokeSessions =
         new RevokeAccountSessionsUseCase(
             accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+    DeleteUserAccountUseCase deleteAccount =
+        new DeleteUserAccountUseCase(
+            accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
     client =
         RestTestClient.bindToController(
                 new UserAccountController(
@@ -221,7 +246,8 @@ class UserAccountControllerTest {
                     removeProfile,
                     deactivateAccount,
                     reactivateAccount,
-                    revokeSessions))
+                    revokeSessions,
+                    deleteAccount))
             .configureServer(builder ->
                 builder.setControllerAdvice(
                     new IdentityExceptionHandler(), new ApiExceptionHandler()))
@@ -664,6 +690,69 @@ class UserAccountControllerTest {
         .singleElement()
         .extracting(AuditEvent::eventType)
         .isEqualTo(AuditEventType.ACCOUNT_SESSIONS_REVOKED);
+  }
+
+  @Test
+  void deletesAccountInKeycloakAndApplicationAndAuditsIt() {
+    storeAccount(Profile.INTERVENANT);
+
+    client
+        .delete()
+        .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+
+    assertThat(deletedSubjects).containsExactly("subject-invite");
+    assertThat(stored).isEmpty();
+    assertThat(auditEvents)
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.eventType()).isEqualTo(AuditEventType.ACCOUNT_DELETED);
+          assertThat(event.actor()).isEqualTo(ADMIN_SUBJECT);
+          assertThat(event.personId()).isEqualTo(PERSON_ID);
+        });
+  }
+
+  @Test
+  void mapsDeleteErrorsForMissingAccountDeniedPermissionAndKeycloakOutage() {
+    storeAccount(Profile.INTERVENANT);
+
+    assertErrorCode(
+        client
+            .delete()
+            .uri("/api/v1/persons/{personId}/account", OTHER_PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult(),
+        "ACCOUNT_NOT_FOUND");
+
+    deny = true;
+    client
+        .delete()
+        .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+        .exchange()
+        .expectStatus()
+        .isForbidden();
+    assertThat(stored).hasSize(1);
+    deny = false;
+
+    keycloakUnavailable = true;
+    assertErrorCode(
+        client
+            .delete()
+            .uri("/api/v1/persons/{personId}/account", PERSON_ID)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
+            .expectBody(String.class)
+            .returnResult(),
+        "IDENTITY_PROVIDER_UNAVAILABLE");
+    assertThat(stored).hasSize(1);
+    assertThat(deletedSubjects).isEmpty();
+    assertThat(auditEvents).isEmpty();
   }
 
   @Test

@@ -27,9 +27,9 @@ tags:
   - name: Profil
     description: Profil de l'utilisateur authentifié (identité, e-mail, Profils).
   - name: Personnes
-    description: Création, consultation et recherche des Personnes.
+    description: Création, consultation, recherche et anonymisation RGPD des Personnes.
   - name: Comptes utilisateur
-    description: Invitation, consultation, gestion des Profils et cycle de vie des Comptes utilisateur.
+    description: Invitation, consultation, gestion des Profils, cycle de vie et suppression RGPD des Comptes utilisateur.
   - name: Journal d'audit
     description: Consultation du journal d'audit append-only.
   - name: Matrice des permissions
@@ -284,6 +284,85 @@ paths:
                 code: PERSON_NOT_FOUND
                 message: Personne introuvable.
                 details: []
+  /api/v1/persons/{id}/anonymize:
+    post:
+      tags:
+        - Personnes
+      operationId: anonymizePerson
+      summary: Anonymiser irréversiblement les données personnelles d'une Personne
+      description: |
+        Remplace de façon irréversible l'identité civile et les coordonnées d'une Personne (nom,
+        prénom, date de naissance, e-mail, téléphone) par des valeurs neutres non réidentifiables,
+        sur demande RGPD (ADR 0027). Si un Compte utilisateur est rattaché, l'identité personnelle
+        du compte dans Keycloak (nom d'utilisateur, e-mail, nom, prénom) est remplacée par les
+        mêmes valeurs anonymes afin qu'aucune réidentification ne soit possible. L'identifiant de
+        la Personne est conservé afin que le journal d'audit (identifiant pseudonymisé
+        HMAC-SHA256) reste lisible. L'action est tracée dans le journal d'audit
+        (`PERSON_ANONYMIZED`) sans altérer les entrées existantes. Exige la permission
+        `person/person/DELETE` (détenue par le seul Profil Administrateur au lot 1).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne à anonymiser.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Personne anonymisée ; aucune donnée d'origine n'est conservée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonResponse'
+              example:
+                id: 00000000-0000-0000-0000-000000000001
+                lastName: Anonymisé
+                firstName: Anonymisé
+                birthDate: '1900-01-01'
+                email: anonyme-6f1c2a9e-6b0e-4e9a-9f55-0e5a6c6b2f11@anonyme.invalid
+                phone: null
+        '400':
+          description: Identifiant mal formé (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `person/person/DELETE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '404':
+          description: Personne introuvable (`PERSON_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PERSON_NOT_FOUND
+                message: Personne introuvable.
+                details: []
+        '503':
+          description: |
+            API Admin Keycloak indisponible lors de l'anonymisation de l'éventuel Compte
+            utilisateur rattaché ; la Personne n'a pas été anonymisée
+            (`IDENTITY_PROVIDER_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: IDENTITY_PROVIDER_UNAVAILABLE
+                message: Le fournisseur d'identité est indisponible ; la demande n'a pas pu être traitée.
+                details: []
   /api/v1/persons/{personId}/account:
     post:
       tags:
@@ -449,6 +528,63 @@ paths:
               example:
                 code: ACCOUNT_NOT_FOUND
                 message: Compte utilisateur introuvable.
+                details: []
+    delete:
+      tags:
+        - Comptes utilisateur
+      operationId: deleteUserAccount
+      summary: Supprimer définitivement le Compte utilisateur d'une Personne
+      description: |
+        Supprime définitivement l'utilisateur dans Keycloak via l'API Admin puis le Compte
+        utilisateur et ses Profils dans l'application : l'accès est définitivement supprimé. La
+        suppression est tracée dans le journal d'audit append-only (`ACCOUNT_DELETED`), qui conserve
+        la référence pseudonymisée de la Personne, sans altérer les entrées existantes. Si l'API
+        Admin Keycloak est indisponible, aucun état applicatif n'est modifié. Exige la permission
+        `identity/account/DELETE` (détenue par le seul Profil Administrateur au lot 1).
+      parameters:
+        - name: personId
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Compte utilisateur définitivement supprimé
+        '403':
+          description: |
+            Permission `identity/account/DELETE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '404':
+          description: Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCOUNT_NOT_FOUND
+                message: Compte utilisateur introuvable.
+                details: []
+        '503':
+          description: |
+            API Admin Keycloak indisponible ; le Compte utilisateur n'a pas été supprimé
+            (`IDENTITY_PROVIDER_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: IDENTITY_PROVIDER_UNAVAILABLE
+                message: Le fournisseur d'identité est indisponible ; la demande n'a pas pu être traitée.
                 details: []
   /api/v1/persons/{personId}/account/invitation/resend:
     post:
@@ -1631,6 +1767,8 @@ components:
         - ACCOUNT_DISABLED
         - ACCOUNT_REACTIVATED
         - ACCOUNT_SESSIONS_REVOKED
+        - ACCOUNT_DELETED
+        - PERSON_ANONYMIZED
     AuditEntryResponse:
       type: object
       description: Écriture du journal d'audit append-only.

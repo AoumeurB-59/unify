@@ -1,6 +1,7 @@
 package fr.unify.identity.infrastructure.keycloak;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -108,12 +109,94 @@ class KeycloakAdminAdapterTest {
   }
 
   @Test
+  void deletesUserThroughAdminApi() {
+    identityProvider.deleteUser(SUBJECT);
+
+    assertThat(keycloak.requests())
+        .anySatisfy(request -> {
+          assertThat(request.method()).isEqualTo("DELETE");
+          assertThat(request.path()).isEqualTo("/admin/realms/unify/users/" + SUBJECT);
+          assertThat(request.authorization()).isEqualTo("Bearer admin-token");
+        });
+  }
+
+  @Test
+  void treatsAlreadyAbsentUserAsDeleted() {
+    keycloak.deleteStatus(404);
+
+    assertThatCode(() -> identityProvider.deleteUser(SUBJECT)).doesNotThrowAnyException();
+  }
+
+  @Test
+  void wrapsDeleteErrorsInIdentityProviderException() {
+    keycloak.failWithStatus(500);
+
+    assertThatThrownBy(() -> identityProvider.deleteUser(SUBJECT))
+        .isInstanceOf(IdentityProviderException.class)
+        .hasMessageContaining("500");
+  }
+
+  @Test
   void failsClearlyWhenDisablingAnUnknownUser() {
     keycloak.userResponse("null");
 
     assertThatThrownBy(() -> identityProvider.disableUser(SUBJECT))
         .isInstanceOf(IdentityProviderException.class)
         .hasMessageContaining("introuvable");
+  }
+
+  @Test
+  void anonymizesUserIdentityInKeycloak() {
+    identityProvider.anonymizeUser(
+        SUBJECT, new IdentityProviderUser("anonyme-1@anonyme.invalid", "Anonymisé", "Anonymisé"));
+
+    Request put =
+        keycloak.requests().stream()
+            .filter(request -> request.method().equals("PUT"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(put.path()).isEqualTo("/admin/realms/unify/users/" + SUBJECT);
+    assertThat(put.authorization()).isEqualTo("Bearer admin-token");
+    JsonNode body = json.readTree(put.body());
+    assertThat(body.path("username").asString()).isEqualTo("anonyme-1@anonyme.invalid");
+    assertThat(body.path("email").asString()).isEqualTo("anonyme-1@anonyme.invalid");
+    assertThat(body.path("firstName").asString()).isEqualTo("Anonymisé");
+    assertThat(body.path("lastName").asString()).isEqualTo("Anonymisé");
+  }
+
+  @Test
+  void leavesAlreadyAbsentKeycloakUserWithoutEffectOnAnonymization() {
+    keycloak.userResponse("null");
+
+    assertThatCode(() ->
+            identityProvider.anonymizeUser(
+                SUBJECT,
+                new IdentityProviderUser("anonyme-1@anonyme.invalid", "Anonymisé", "Anonymisé")))
+        .doesNotThrowAnyException();
+    assertThat(keycloak.requests()).noneMatch(request -> request.method().equals("PUT"));
+  }
+
+  @Test
+  void treatsMissingKeycloakUserOnAnonymizationAsAlreadyErased() {
+    keycloak.failWithStatus(404);
+
+    assertThatCode(() ->
+            identityProvider.anonymizeUser(
+                SUBJECT,
+                new IdentityProviderUser("anonyme-1@anonyme.invalid", "Anonymisé", "Anonymisé")))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void wrapsAnonymizationErrorsInIdentityProviderException() {
+    keycloak.failWithStatus(500);
+
+    assertThatThrownBy(() ->
+            identityProvider.anonymizeUser(
+                SUBJECT,
+                new IdentityProviderUser("anonyme-1@anonyme.invalid", "Anonymisé", "Anonymisé")))
+        .isInstanceOf(IdentityProviderException.class)
+        .hasMessageContaining("500");
   }
 
   @Test
@@ -345,6 +428,7 @@ class KeycloakAdminAdapterTest {
     private volatile String userResponse;
     private volatile boolean omitLocationHeader;
     private volatile int failureStatus;
+    private volatile int deleteStatus = 204;
 
     StubKeycloakAdminServer() {
       try {
@@ -392,6 +476,10 @@ class KeycloakAdminAdapterTest {
 
     void failWithStatus(int status) {
       failureStatus = status;
+    }
+
+    void deleteStatus(int status) {
+      deleteStatus = status;
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -444,6 +532,8 @@ class KeycloakAdminAdapterTest {
         }
       } else if (method.equals("PUT") && path.startsWith("/admin/realms/unify/users/")) {
         respond(exchange, 204, "");
+      } else if (method.equals("DELETE") && path.startsWith("/admin/realms/unify/users/")) {
+        respond(exchange, deleteStatus, "");
       } else if (method.equals("POST") && path.endsWith("/logout")) {
         respond(exchange, 204, "");
       } else {

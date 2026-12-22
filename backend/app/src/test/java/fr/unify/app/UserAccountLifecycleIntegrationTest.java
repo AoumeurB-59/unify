@@ -644,6 +644,151 @@ class UserAccountLifecycleIntegrationTest {
   }
 
   @Test
+  void deletesAccountInKeycloakAndApplicationAndKeepsAuditChainReadable() {
+    InvitedAccount target =
+        inviteAndAccept("Lefevre", "Nina", "nina.lefevre@example.test", "[\"INTERVENANT\"]");
+    String adminToken = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    String targetToken = IDENTITY.tokenFor(target.subject());
+
+    client
+        .delete()
+        .uri("/api/v1/persons/{personId}/account", target.personId())
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + targetToken)
+        .exchange()
+        .expectStatus()
+        .isForbidden();
+    assertThat(KEYCLOAK.deletedSubjects()).isEmpty();
+    assertThat(userAccountRepository.findByPersonId(target.personId())).isPresent();
+
+    List<Map<String, Object>> auditBefore = auditSnapshot();
+    long beforeDelete = maxSequence();
+    client
+        .delete()
+        .uri("/api/v1/persons/{personId}/account", target.personId())
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+
+    assertThat(KEYCLOAK.deletedSubjects()).containsExactly(target.subject());
+    assertThat(KEYCLOAK.isEnabled(target.subject())).isFalse();
+    assertThat(userAccountRepository.findByPersonId(target.personId())).isEmpty();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from user_account_profiles p"
+                    + " left join user_accounts a on a.id = p.user_account_id"
+                    + " where a.id is null",
+                Integer.class))
+        .isZero();
+
+    Map<String, Object> deleteAudit = singleEntryAfter(beforeDelete);
+    assertThat(deleteAudit.get("event_type")).isEqualTo("ACCOUNT_DELETED");
+    assertThat(deleteAudit.get("actor")).isEqualTo(ADMIN_SUBJECT);
+    assertThat((String) deleteAudit.get("person_pseudonym")).isNotBlank();
+    assertThat(details(deleteAudit).path("profiles").asString())
+        .isEqualTo("INTERVENANT,ELEVE_ADHERENT");
+    List<Map<String, Object>> auditAfter = auditSnapshot();
+    assertThat(auditAfter.subList(0, auditBefore.size())).isEqualTo(auditBefore);
+    assertThat(auditAfter).hasSize(auditBefore.size() + 1);
+
+    client
+        .get()
+        .uri("/api/v1/persons")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + targetToken)
+        .exchange()
+        .expectStatus()
+        .isForbidden();
+    EntityExchangeResult<String> meAfterDeletion =
+        client
+            .get()
+            .uri("/api/v1/me")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + targetToken)
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(meAfterDeletion).path("code").asString()).isEqualTo("ACCOUNT_NOT_FOUND");
+
+    EntityExchangeResult<String> deleteAgain =
+        client
+            .delete()
+            .uri("/api/v1/persons/{personId}/account", target.personId())
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(deleteAgain).path("code").asString()).isEqualTo("ACCOUNT_NOT_FOUND");
+
+    KEYCLOAK.reset();
+    InvitedAccount other =
+        inviteAndAccept("Girard", "Emilie", "emilie.girard@example.test", "[\"ELEVE_ADHERENT\"]");
+    long beforeOutage = maxSequence();
+    KEYCLOAK.failAdminRequests(503);
+    EntityExchangeResult<String> unavailable =
+        client
+            .delete()
+            .uri("/api/v1/persons/{personId}/account", other.personId())
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(unavailable).path("code").asString())
+        .isEqualTo("IDENTITY_PROVIDER_UNAVAILABLE");
+    assertThat(userAccountRepository.findByPersonId(other.personId())).isPresent();
+    assertThat(maxSequence()).isEqualTo(beforeOutage);
+    KEYCLOAK.reset();
+
+    assertThat(verifyAuditChainUseCase.verify().valid()).isTrue();
+  }
+
+  @Test
+  void anonymizesPersonAndScrubsLinkedKeycloakAccountIdentity() {
+    InvitedAccount target =
+        inviteAndAccept("Roux", "Alice", "alice.roux@example.test", "[\"INTERVENANT\"]");
+    String adminToken = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    long beforeAnonymize = maxSequence();
+
+    JsonNode anonymized =
+        body(
+            client
+                .post()
+                .uri("/api/v1/persons/{id}/anonymize", target.personId())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+
+    String anonymousEmail = anonymized.path("email").asString();
+    assertThat(anonymousEmail)
+        .isNotBlank()
+        .isNotEqualTo("alice.roux@example.test")
+        .matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    assertThat(anonymized.path("lastName").asString()).isNotBlank().isNotEqualTo("Roux");
+    assertThat(anonymized.path("firstName").asString()).isNotBlank().isNotEqualTo("Alice");
+    assertThat(anonymized.path("birthDate").asString()).isNotEqualTo("1992-04-15");
+    assertThat(anonymized.path("phone").isNull()).isTrue();
+    assertThat(personRepository.findById(target.personId()).orElseThrow().email())
+        .isEqualTo(anonymousEmail);
+    assertThat(KEYCLOAK.usernameOf(target.subject())).isEqualTo(anonymousEmail);
+    assertThat(KEYCLOAK.emailOf(target.subject())).isEqualTo(anonymousEmail);
+    assertThat(KEYCLOAK.firstNameOf(target.subject())).isEqualTo("Anonymisé");
+    assertThat(KEYCLOAK.lastNameOf(target.subject())).isEqualTo("Anonymisé");
+
+    Map<String, Object> anonymizeAudit = singleEntryAfter(beforeAnonymize);
+    assertThat(anonymizeAudit.get("event_type")).isEqualTo("PERSON_ANONYMIZED");
+    assertThat(anonymizeAudit.get("actor")).isEqualTo(ADMIN_SUBJECT);
+    assertThat((String) anonymizeAudit.get("person_pseudonym")).isNotBlank();
+    assertThat(verifyAuditChainUseCase.verify().valid()).isTrue();
+  }
+
+  @Test
   void exposesAccountLifecycleOperationsInRuntimeOpenApiDocument() {
     EntityExchangeResult<String> response =
         client
@@ -692,6 +837,13 @@ class UserAccountLifecycleIntegrationTest {
                 .path("operationId")
                 .asString())
         .isEqualTo("revokeUserAccountSessions");
+    assertThat(
+            paths
+                .path("/api/v1/persons/{personId}/account")
+                .path("delete")
+                .path("operationId")
+                .asString())
+        .isEqualTo("deleteUserAccount");
     assertThat(document.path("components").path("schemas").has("AssignProfileRequest")).isTrue();
     assertThat(document.path("components").path("schemas").has("UserAccountResponse")).isTrue();
   }
@@ -734,6 +886,12 @@ class UserAccountLifecycleIntegrationTest {
         jdbcTemplate.queryForObject(
             "select coalesce(max(sequence), 0) from audit_logs", Long.class);
     return sequence == null ? 0L : sequence;
+  }
+
+  private List<Map<String, Object>> auditSnapshot() {
+    return jdbcTemplate.queryForList(
+        "select sequence, occurred_at, actor, event_type, person_pseudonym, correlation_id,"
+            + " details, previous_hash, entry_hash from audit_logs order by sequence");
   }
 
   private Map<String, Object> singleEntryAfter(long sequence) {

@@ -37,6 +37,7 @@
 | `V8`    | `V8__seed_permission_matrix_permissions.sql` | Ajout de `identity/permission-matrix/{READ,UPDATE}` au Profil Administrateur. |
 | `V9`    | `V9__add_invitation_audit_events.sql` | Ajout des types d'événements d'audit `INVITATION_SENT`, `INVITATION_RESENT` et `INVITATION_ACCEPTED`. |
 | `V10`   | `V10__add_account_lifecycle_audit_events.sql` | Ajout des types d'événements d'audit du cycle de vie du Compte utilisateur : `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`. |
+| `V11`   | `V11__add_rgpd_audit_events_and_person_permission.sql` | Ajout des types d'événements d'audit `ACCOUNT_DELETED` (suppression définitive d'un Compte utilisateur) et `PERSON_ANONYMIZED` (anonymisation RGPD d'une Personne), et de la permission `person/person/DELETE` au Profil Administrateur. |
 
 ### Table technique `flyway_schema_history`
 
@@ -107,6 +108,14 @@ indépendamment d'un **Compte utilisateur** (ticket 05).
 Index : `ix_persons_last_name_first_name` sur `(last_name, first_name)` pour le tri par défaut des
 listes paginées.
 
+**Anonymisation RGPD** (ticket 11, ADR 0027) : sur demande, l'identité civile et les coordonnées
+sont remplacées de façon irréversible par des valeurs neutres (`Anonymisé`, date de naissance
+`1900-01-01`, téléphone `NULL`, e-mail aléatoire unique `anonyme-<uuid>@anonyme.invalid`) ; seule la
+clé `id` est conservée pour les rattachements et la corrélation avec le journal d'audit
+(`PERSON_ANONYMIZED`, référence pseudonymisée HMAC-SHA256). Si un Compte utilisateur est rattaché,
+l'identité personnelle du compte dans Keycloak (nom d'utilisateur, e-mail, nom, prénom) est remplacée
+par les mêmes valeurs anonymes. Aucune valeur d'origine n'est conservée.
+
 ## Table `user_accounts`
 
 **Compte utilisateur** (ADR 0021, ADR 0022) : rattaché à une **Personne** (au plus un compte par
@@ -135,6 +144,11 @@ rétablit `status = 'ACTIVE'` dans Keycloak puis en base. La révocation des ses
 par l'API Admin Keycloak sans modifier la ligne du compte. Ces actions, ainsi que l'attribution et
 le retrait des Profils, sont tracées dans `audit_logs` (`ACCOUNT_PROFILES_CHANGED`,
 `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`).
+
+**Suppression RGPD** (ticket 11) : l'utilisateur Keycloak est d'abord supprimé via l'API Admin puis
+la ligne `user_accounts` (et ses Profils par `ON DELETE CASCADE`) est supprimée ; l'action est tracée
+dans `audit_logs` (`ACCOUNT_DELETED`). La Personne et le journal d'audit (référence pseudonymisée) ne
+sont pas supprimés.
 
 ## Table `user_account_profiles`
 
@@ -168,7 +182,7 @@ et qu'aucune permission fantôme n'existe.
 
 Seed du lot 1 : le seul Profil `ADMINISTRATEUR` détient
 `identity/account/{READ,CREATE,UPDATE,DELETE}`, `identity/audit/READ`,
-`identity/permission-matrix/{READ,UPDATE}` et `person/person/{READ,CREATE}` ; aucun autre Profil
+`identity/permission-matrix/{READ,UPDATE}` et `person/person/{READ,CREATE,DELETE}` ; aucun autre Profil
 ne détient de permission. Les permissions du module `identity` sont protégées : elles ne peuvent
 pas être retirées de la matrice via l'API (ticket 08).
 
@@ -188,7 +202,7 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
 | `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system` ou `anonymous` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`) | Type d'événement d'audit |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`) | Type d'événement d'audit |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
 | `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
 | `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante, `profiles` d'une invitation…) |

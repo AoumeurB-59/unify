@@ -9,6 +9,7 @@ import fr.unify.identity.application.CorrelationIdPort;
 import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.DeactivateAccountUseCase;
+import fr.unify.identity.application.DeleteUserAccountUseCase;
 import fr.unify.identity.application.GetMyProfileUseCase;
 import fr.unify.identity.application.GetPermissionMatrixUseCase;
 import fr.unify.identity.application.GetUserAccountUseCase;
@@ -146,6 +147,17 @@ public class IdentityConfiguration {
       CurrentSubjectPort currentSubject,
       AuditLogRecorder auditLog) {
     return new DeactivateAccountUseCase(
+        accounts, identityProvider, authorization, currentSubject, auditLog);
+  }
+
+  @Bean
+  DeleteUserAccountUseCase deleteUserAccountUseCase(
+      UserAccountRepository accounts,
+      IdentityProviderPort identityProvider,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new DeleteUserAccountUseCase(
         accounts, identityProvider, authorization, currentSubject, auditLog);
   }
 
