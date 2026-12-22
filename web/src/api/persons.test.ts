@@ -174,6 +174,31 @@ describe('HttpPersonApi', () => {
     );
   });
 
+  it('anonymise une Personne sur demande RGPD', async () => {
+    const anonymized = {
+      ...PERSON,
+      lastName: 'Anonymisé',
+      firstName: 'Anonymisé',
+      birthDate: '1900-01-01',
+      email: 'anonyme-123@anonyme.invalid',
+      phone: null,
+    };
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(anonymized));
+    const api = new HttpPersonApi('http://api.example.test', fetchImpl);
+
+    await expect(api.anonymizePerson('jeton-123', 'id/a')).resolves.toEqual(anonymized);
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://api.example.test/api/v1/persons/id%2Fa/anonymize',
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: 'Bearer jeton-123',
+        },
+      },
+    );
+  });
+
   it('expose le code stable, le statut et les détails des erreurs métier', async () => {
     const fetchImpl = vi
       .fn<FetchLike>()

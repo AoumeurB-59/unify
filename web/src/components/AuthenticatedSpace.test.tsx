@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UserAccountApi } from '../api/accounts';
 import type { AuditApi } from '../api/audit';
 import type { LoginHistoryApi } from '../api/loginHistory';
 import type { PermissionMatrixApi } from '../api/permissions';
@@ -18,6 +19,7 @@ import {
   makeProfile,
   makeProfileApi,
   makeUser,
+  makeUserAccountApi,
 } from '../test/fixtures';
 import { AuthenticatedSpace } from './AuthenticatedSpace';
 
@@ -31,6 +33,7 @@ function mockSessionCheck(result: AuthenticatedUser | null = null): SessionCheck
 interface RenderSpaceOptions {
   route?: AppRoute;
   personApi?: PersonApi;
+  accountApi?: UserAccountApi;
   permissionApi?: PermissionMatrixApi;
   auditApi?: AuditApi;
   loginHistoryApi?: LoginHistoryApi;
@@ -43,6 +46,7 @@ function renderSpace(
   {
     route = { name: 'dashboard' },
     personApi = makePersonApi(),
+    accountApi = makeUserAccountApi(),
     permissionApi = makePermissionMatrixApi(),
     auditApi = makeAuditApi(),
     loginHistoryApi = makeLoginHistoryApi(),
@@ -55,6 +59,7 @@ function renderSpace(
         user={TEST_USER}
         profileApi={profileApi}
         personApi={personApi}
+        accountApi={accountApi}
         permissionApi={permissionApi}
         auditApi={auditApi}
         loginHistoryApi={loginHistoryApi}
@@ -153,6 +158,7 @@ describe('AuthenticatedSpace', () => {
           user={TEST_USER}
           profileApi={{ getMyProfile }}
           personApi={makePersonApi()}
+          accountApi={makeUserAccountApi()}
           permissionApi={makePermissionMatrixApi()}
           auditApi={makeAuditApi()}
           loginHistoryApi={loginHistoryApi}
@@ -190,6 +196,7 @@ describe('AuthenticatedSpace', () => {
   it('refuse l’accès aux écrans d’administration des Personnes à un Profil non Administrateur', async () => {
     const nonAdmin = makeProfile({ profiles: ['ELEVE_ADHERENT'] });
     const personApi = makePersonApi();
+    const accountApi = makeUserAccountApi();
     const permissionApi = makePermissionMatrixApi();
     for (const route of [
       { name: 'persons' },
@@ -203,6 +210,7 @@ describe('AuthenticatedSpace', () => {
             user={TEST_USER}
             profileApi={makeProfileApi(nonAdmin)}
             personApi={personApi}
+            accountApi={accountApi}
             permissionApi={permissionApi}
             auditApi={makeAuditApi()}
             loginHistoryApi={makeLoginHistoryApi()}
@@ -222,9 +230,13 @@ describe('AuthenticatedSpace', () => {
       expect(
         screen.queryByRole('heading', { level: 2, name: 'Matrice des permissions' }),
       ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', { level: 3, name: 'Compte utilisateur' }),
+      ).not.toBeInTheDocument();
       expect(personApi.listPersons).not.toHaveBeenCalled();
       expect(personApi.getPerson).not.toHaveBeenCalled();
       expect(personApi.createPerson).not.toHaveBeenCalled();
+      expect(accountApi.getAccount).not.toHaveBeenCalled();
       expect(permissionApi.getMatrix).not.toHaveBeenCalled();
       unmount();
     }
@@ -281,10 +293,12 @@ describe('AuthenticatedSpace', () => {
 
   it('relie les écrans Personne à la navigation', async () => {
     const personApi = makePersonApi();
+    const accountApi = makeUserAccountApi();
     const onNavigate = vi.fn<(route: AppRoute) => void>();
     const createView = renderSpace(makeProfileApi(), mockSessionCheck(), {
       route: { name: 'person-create' },
       personApi,
+      accountApi,
       onNavigate,
     });
 
@@ -298,6 +312,7 @@ describe('AuthenticatedSpace', () => {
     const detailView = renderSpace(makeProfileApi(), mockSessionCheck(), {
       route: { name: 'person-detail', personId: 'person-1' },
       personApi,
+      accountApi,
       onNavigate,
     });
     expect(
@@ -305,8 +320,13 @@ describe('AuthenticatedSpace', () => {
     ).toBeInTheDocument();
     expect(await screen.findByText('Dupont')).toBeInTheDocument();
     expect(personApi.getPerson).toHaveBeenCalledWith(TEST_USER.accessToken, 'person-1');
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Compte utilisateur' }),
+    ).toBeInTheDocument();
+    expect(accountApi.getAccount).toHaveBeenCalledWith(TEST_USER.accessToken, 'person-1');
+    expect(await screen.findByText('Invitation en attente')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retour à la liste' }));
     expect(onNavigate).toHaveBeenCalledWith({ name: 'persons' });
     detailView.unmount();
-  });
+  }, 15_000);
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { UserAccountApi } from '../api/accounts';
 import type { AuditApi } from '../api/audit';
 import type { LoginHistoryApi } from '../api/loginHistory';
 import type { PermissionMatrixApi } from '../api/permissions';
@@ -70,6 +71,7 @@ interface AuthenticatedRouteProps {
   profile: UserProfile;
   route: AppRoute;
   personApi: PersonApi;
+  accountApi: UserAccountApi;
   permissionApi: PermissionMatrixApi;
   auditApi: AuditApi;
   loginHistoryApi: LoginHistoryApi;
@@ -81,6 +83,7 @@ function AuthenticatedRoute({
   profile,
   route,
   personApi,
+  accountApi,
   permissionApi,
   auditApi,
   loginHistoryApi,
@@ -135,6 +138,7 @@ function AuthenticatedRoute({
         <PersonDetailPage
           key={route.personId}
           personApi={personApi}
+          accountApi={accountApi}
           accessToken={accessToken}
           personId={route.personId}
           onBack={() => {
@@ -151,6 +155,7 @@ interface AuthenticatedSpaceProps {
   user: AuthenticatedUser;
   profileApi: ProfileApi;
   personApi: PersonApi;
+  accountApi: UserAccountApi;
   permissionApi: PermissionMatrixApi;
   auditApi: AuditApi;
   loginHistoryApi: LoginHistoryApi;
@@ -164,6 +169,7 @@ export function AuthenticatedSpace({
   user,
   profileApi,
   personApi,
+  accountApi,
   permissionApi,
   auditApi,
   loginHistoryApi,
@@ -256,6 +262,7 @@ export function AuthenticatedSpace({
       profile={state.profile}
       route={route}
       personApi={personApi}
+      accountApi={accountApi}
       permissionApi={permissionApi}
       auditApi={auditApi}
       loginHistoryApi={loginHistoryApi}
