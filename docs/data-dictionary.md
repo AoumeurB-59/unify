@@ -1,14 +1,14 @@
 # Dictionnaire de données
 
-> État au ticket 10 (gestion des Profils et cycle de vie du Compte utilisateur). Les autres
-> tables métier (outbox, jobs…) sont ajoutées par les tickets suivants, chacune dans sa propre
-> migration Flyway, et seront documentées ici.
+> État au ticket 13 (outbox, worker et traitements périodiques). Les autres tables métier sont
+> ajoutées par les tickets suivants, chacune dans sa propre migration Flyway, et seront documentées
+> ici.
 
 ## SGBD et schéma
 
 - **SGBD** : PostgreSQL 17 (image `postgres:17-alpine` en développement).
 - **Bases** : une instance PostgreSQL porte deux bases créées au premier démarrage du conteneur :
-  - `unify` (ou la valeur de `POSTGRES_DB`) : base applicative utilisée par le backend (le worker la rejoindra pour les files de jobs asynchrones) ;
+  - `unify` (ou la valeur de `POSTGRES_DB`) : base applicative utilisée par le backend et par le worker (files de jobs asynchrones) ;
   - `keycloak` : base dédiée à Keycloak (ADR 0034), créée par `infra/postgres/init/01-keycloak-database.sql`.
 - **Schéma applicatif** : `public` (schéma par défaut).
 - **Encodage** : UTF-8 ; les dates/heures sont stockées en UTC (`timestamptz` pour les horodatages).
@@ -39,6 +39,7 @@
 | `V10`   | `V10__add_account_lifecycle_audit_events.sql` | Ajout des types d'événements d'audit du cycle de vie du Compte utilisateur : `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`. |
 | `V11`   | `V11__add_rgpd_audit_events_and_person_permission.sql` | Ajout des types d'événements d'audit `ACCOUNT_DELETED` (suppression définitive d'un Compte utilisateur) et `PERSON_ANONYMIZED` (anonymisation RGPD d'une Personne), et de la permission `person/person/DELETE` au Profil Administrateur. |
 | `V12`   | `V12__add_authentication_audit_events.sql` | Ajout des types d'événements d'authentification Keycloak `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET` et de l'index `ix_audit_logs_person_event_type` (historique des connexions par Personne). |
+| `V13`   | `V13__create_jobs_and_retention_tables.sql` | Tables `jobs` (outbox transactionnelle et file de jobs du worker), `connection_history` et `technical_logs` soumises à la rétention de 6 mois. |
 
 ### Table technique `flyway_schema_history`
 
@@ -243,12 +244,76 @@ ajout seul).
 Index : `ix_permission_matrix_changes_occurred_at` (consultation chronologique),
 `ix_permission_matrix_changes_profile` (filtre par Profil).
 
+## Table `jobs`
+
+Outbox transactionnelle et file de jobs du worker Spring Boot séparé (ADR 0019, ADR 0036, ticket
+13). L'adaptateur outbox insère l'événement de domaine dans la même transaction que l'écriture
+métier ; l'unicité de `(type, idempotency_key)` protège contre les doublons. Le worker revendique
+les jobs dus avec `FOR UPDATE SKIP LOCKED`, incrémente `attempts`, pose `lock_expires_at` puis marque
+le job `SUCCEEDED` ou, en cas d'erreur, le remet `PENDING` avec une reprise différée jusqu'à
+`max_attempts`, au-delà duquel il passe `FAILED` avec `last_error`. Les transitions sont
+conditionnées à `status = 'RUNNING'` et au nombre de `attempts` revendiqué : un worker dont le verrou
+a expiré ne peut pas écraser l'état d'une tentative plus récente.
+
+| Colonne            | Type           | Contraintes                                              | Rôle |
+| ------------------ | -------------- | -------------------------------------------------------- | ---- |
+| `id`               | `uuid`         | `pk_jobs`, défaut `gen_random_uuid()`                    | Identifiant du job |
+| `type`             | `varchar(100)` | `not null`, `ck_jobs_type_not_blank`                     | Type de job ou d'événement (`PURGE_RETENTION`, `VERIFY_AUDIT_CHAIN`, …) |
+| `idempotency_key`  | `varchar(255)` | `not null`, `ck_jobs_idempotency_key_not_blank`, `uq_jobs_type_idempotency_key` | Clé d'idempotence anti-doublon |
+| `payload`          | `jsonb`        | `not null`, défaut `'{}'`                                | Charge utile de l'événement |
+| `status`           | `varchar(20)`  | `not null`, `ck_jobs_status` (`PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED`) | Statut courant du job |
+| `attempts`         | `integer`      | `not null`, défaut `0`, `ck_jobs_attempts`               | Tentatives déjà effectuées |
+| `max_attempts`     | `integer`      | `not null`, défaut `5`, `ck_jobs_max_attempts`           | Limite de tentatives |
+| `scheduled_at`     | `timestamptz`  | `not null`, défaut `now()`                               | Date de prochaine exécution (ou de reprise) |
+| `lock_expires_at`  | `timestamptz`  | nullable                                                 | Expiration du verrou d'exécution d'un job `RUNNING` |
+| `created_at`       | `timestamptz`  | `not null`, défaut `now()`                               | Date d'insertion dans l'outbox |
+| `updated_at`       | `timestamptz`  | `not null`, défaut `now()`                               | Date de dernière transition |
+| `completed_at`     | `timestamptz`  | nullable                                                 | Date de succès ou d'échec définitif |
+| `last_error`       | `text`         | nullable                                                 | Dernier message d'erreur |
+
+Index : `ix_jobs_status_scheduled_at` (jobs dus), `ix_jobs_type`.
+
+## Tables `connection_history` et `technical_logs`
+
+Tables soumises à la **rétention de 6 mois** (ADR 0027, ticket 13). Le traitement périodique
+`PURGE_RETENTION` du worker supprime atomiquement les lignes dont `occurred_at` est strictement
+antérieur à six mois et conserve les données récentes. Leur alimentation relève du flux
+d'événements d'authentification (ticket 12, historique des connexions) et de la journalisation
+technique persistée ; le job de purge ne fait que retirer les lignes expirées.
+
+### Table `connection_history`
+
+| Colonne            | Type           | Contraintes                                              | Rôle |
+| ------------------ | -------------- | -------------------------------------------------------- | ---- |
+| `id`               | `uuid`         | `pk_connection_history`, défaut `gen_random_uuid()`       | Identifiant de la connexion |
+| `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement de connexion (UTC) |
+| `actor`            | `varchar(320)` | `not null`, `ck_connection_history_actor_not_blank`      | Acteur (sujet Keycloak `sub`, `system` ou `anonymous`) |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_connection_history_event_type_not_blank` | Type d'événement d'authentification |
+| `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne |
+| `correlation_id`   | `varchar(64)`  | `not null`, `ck_connection_history_correlation_not_blank` | Corrélation de la requête/trace |
+| `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés |
+
+Index : `ix_connection_history_occurred_at`, `ix_connection_history_person_pseudonym`.
+
+### Table `technical_logs`
+
+| Colonne       | Type           | Contraintes                                  | Rôle |
+| ------------- | -------------- | -------------------------------------------- | ---- |
+| `id`          | `uuid`         | `pk_technical_logs`, défaut `gen_random_uuid()` | Identifiant du journal |
+| `occurred_at` | `timestamptz`  | `not null`                                   | Date/heure de l'entrée (UTC) |
+| `level`       | `varchar(16)`  | `not null`, `ck_technical_logs_level` (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`) | Niveau de gravité |
+| `logger`      | `varchar(255)` | `not null`, `ck_technical_logs_logger_not_blank` | Nom du journaliseur |
+| `message`     | `text`         | `not null`, `ck_technical_logs_message_not_blank` | Message technique |
+| `trace_id`    | `varchar(64)`  | nullable                                     | Identifiant de trace OpenTelemetry |
+| `details`     | `jsonb`        | `not null`, défaut `'{}'`                    | Détails structurés complémentaires |
+
+Index : `ix_technical_logs_occurred_at`.
+
 ## Données par domaine (à venir)
 
 | Domaine                        | Tables prévues                                         | Ticket |
 | ------------------------------ | ------------------------------------------------------ | ------ |
-| Audit et traçabilité           | Historique des connexions (journal d'audit livré au 07) | 12    |
-| Traitements asynchrones        | Outbox, files de jobs, règles planifiées               | 13     |
+| Audit et traçabilité           | Événements d'authentification Keycloak (journal d'audit) | 12    |
 
 Le détail de chaque table (colonnes, contraintes, index) sera ajouté dans ce document au fil des
 migrations correspondantes.

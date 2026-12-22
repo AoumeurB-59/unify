@@ -2,6 +2,7 @@ package fr.unify.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.SQLException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterAll;
@@ -10,26 +11,46 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.testcontainers.containers.PostgreSQLContainer;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = "unify.worker.scheduling.enabled=false")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class WorkerApplicationTest {
 
   static final OtlpCaptureServer OTLP = new OtlpCaptureServer();
+  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+
+  static {
+    POSTGRES.start();
+    try {
+      TestDatabase.createAppRole(POSTGRES);
+    } catch (SQLException exception) {
+      throw new IllegalStateException("Création du rôle applicatif impossible", exception);
+    }
+    TestDatabase.migrate(POSTGRES);
+  }
 
   @DynamicPropertySource
-  static void otlpProperties(DynamicPropertyRegistry registry) {
+  static void properties(DynamicPropertyRegistry registry) {
     registry.add("management.opentelemetry.otlp.endpoint", OTLP::endpoint);
     registry.add("management.opentelemetry.tracing.export.schedule-delay", () -> "200ms");
     registry.add("management.opentelemetry.logging.export.schedule-delay", () -> "200ms");
     registry.add("management.otlp.metrics.export.step", () -> "1s");
+    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+    registry.add("spring.datasource.username", () -> TestDatabase.APP_USER);
+    registry.add("spring.datasource.password", () -> TestDatabase.APP_PASSWORD);
   }
 
   @AfterAll
-  static void closeOtlpCaptureServer() {
+  static void tearDown() {
+    POSTGRES.stop();
     OTLP.close();
   }
 

@@ -13,6 +13,8 @@ COPY backend/app/pom.xml backend/app/
 COPY backend/keycloak-spi/pom.xml backend/keycloak-spi/
 COPY worker/pom.xml worker/
 
+COPY backend/shared/src backend/shared/src
+COPY backend/identity/src backend/identity/src
 COPY worker/src worker/src
 COPY backend/keycloak-spi/src backend/keycloak-spi/src
 COPY config/checkstyle/checkstyle.xml config/checkstyle/checkstyle.xml
