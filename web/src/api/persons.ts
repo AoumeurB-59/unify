@@ -1,0 +1,227 @@
+import { apiConfig, type FetchLike } from './config';
+
+export type { FetchLike } from './config';
+
+export interface Person {
+  id: string;
+  lastName: string;
+  firstName: string;
+  birthDate: string;
+  email: string;
+  phone: string | null;
+}
+
+export interface PersonPage {
+  items: Person[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface PersonSearchParams {
+  page: number;
+  size: number;
+  search?: string;
+}
+
+export interface CreatePersonInput {
+  lastName: string;
+  firstName: string;
+  birthDate: string;
+  email: string;
+  phone?: string;
+}
+
+export interface PersonFieldErrorDetail {
+  field: string;
+  code: string;
+}
+
+export interface PersonApi {
+  listPersons: (accessToken: string, params?: PersonSearchParams) => Promise<PersonPage>;
+  getPerson: (accessToken: string, id: string) => Promise<Person>;
+  createPerson: (accessToken: string, input: CreatePersonInput) => Promise<Person>;
+}
+
+export const DEFAULT_PERSON_PAGE_SIZE = 20;
+
+export class PersonApiError extends Error {
+  constructor(
+    readonly status: number | null,
+    readonly code: string | null,
+    readonly details: PersonFieldErrorDetail[] = [],
+    message = 'Erreur de l’API Personnes',
+  ) {
+    super(message);
+    this.name = 'PersonApiError';
+  }
+}
+
+function invalidResponse(): PersonApiError {
+  return new PersonApiError(null, null, [], 'Réponse de l’API Personnes invalide');
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function requireString(record: Record<string, unknown>, field: string): string {
+  const value = record[field];
+  if (typeof value !== 'string') {
+    throw invalidResponse();
+  }
+  return value;
+}
+
+function requireNonNegativeInteger(record: Record<string, unknown>, field: string): number {
+  const value = record[field];
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw invalidResponse();
+  }
+  return value;
+}
+
+function parsePhone(record: Record<string, unknown>): string | null {
+  const value = record.phone;
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    throw invalidResponse();
+  }
+  return value;
+}
+
+export function parsePerson(value: unknown): Person {
+  if (!isRecord(value)) {
+    throw invalidResponse();
+  }
+  return {
+    id: requireString(value, 'id'),
+    lastName: requireString(value, 'lastName'),
+    firstName: requireString(value, 'firstName'),
+    birthDate: requireString(value, 'birthDate'),
+    email: requireString(value, 'email'),
+    phone: parsePhone(value),
+  };
+}
+
+export function parsePersonPage(value: unknown): PersonPage {
+  if (!isRecord(value)) {
+    throw invalidResponse();
+  }
+  const items = value.items;
+  if (!Array.isArray(items)) {
+    throw invalidResponse();
+  }
+  return {
+    items: items.map((item: unknown) => parsePerson(item)),
+    page: requireNonNegativeInteger(value, 'page'),
+    size: requireNonNegativeInteger(value, 'size'),
+    totalElements: requireNonNegativeInteger(value, 'totalElements'),
+    totalPages: requireNonNegativeInteger(value, 'totalPages'),
+  };
+}
+
+function parseErrorDetails(value: unknown): PersonFieldErrorDetail[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const details: PersonFieldErrorDetail[] = [];
+  for (const item of value as unknown[]) {
+    if (isRecord(item) && typeof item.field === 'string' && typeof item.code === 'string') {
+      details.push({ field: item.field, code: item.code });
+    }
+  }
+  return details;
+}
+
+async function toApiError(response: Response): Promise<PersonApiError> {
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (isRecord(body) && typeof body.code === 'string') {
+    return new PersonApiError(
+      response.status,
+      body.code,
+      parseErrorDetails(body.details),
+      typeof body.message === 'string' ? body.message : undefined,
+    );
+  }
+  return new PersonApiError(response.status, null);
+}
+
+function buildHeaders(accessToken: string, hasJsonBody = false): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${accessToken}`,
+  };
+  if (hasJsonBody) {
+    headers['Content-Type'] = 'application/json';
+  }
+  return headers;
+}
+
+export class HttpPersonApi implements PersonApi {
+  constructor(
+    private readonly baseUrl: string = apiConfig.baseUrl,
+    private readonly fetchImpl: FetchLike = (input, init) => fetch(input, init),
+  ) {}
+
+  async listPersons(
+    accessToken: string,
+    params: PersonSearchParams = { page: 0, size: DEFAULT_PERSON_PAGE_SIZE },
+  ): Promise<PersonPage> {
+    const query = new URLSearchParams({
+      page: String(params.page),
+      size: String(params.size),
+    });
+    const search = params.search?.trim() ?? '';
+    if (search.length > 0) {
+      query.set('search', search);
+    }
+    const response = await this.fetchImpl(`${this.baseUrl}/api/v1/persons?${query.toString()}`, {
+      method: 'GET',
+      headers: buildHeaders(accessToken),
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    const body: unknown = await response.json();
+    return parsePersonPage(body);
+  }
+
+  async getPerson(accessToken: string, id: string): Promise<Person> {
+    const response = await this.fetchImpl(
+      `${this.baseUrl}/api/v1/persons/${encodeURIComponent(id)}`,
+      {
+        method: 'GET',
+        headers: buildHeaders(accessToken),
+      },
+    );
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    const body: unknown = await response.json();
+    return parsePerson(body);
+  }
+
+  async createPerson(accessToken: string, input: CreatePersonInput): Promise<Person> {
+    const response = await this.fetchImpl(`${this.baseUrl}/api/v1/persons`, {
+      method: 'POST',
+      headers: buildHeaders(accessToken, true),
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    const body: unknown = await response.json();
+    return parsePerson(body);
+  }
+}
+
+export const httpPersonApi: PersonApi = new HttpPersonApi();

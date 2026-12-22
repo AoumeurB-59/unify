@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { validatePersonForm, type PersonFormValues } from './validation';
+
+const VALID_VALUES: PersonFormValues = {
+  lastName: 'Dupont',
+  firstName: 'Marie',
+  birthDate: '1990-05-12',
+  email: 'marie.dupont@example.test',
+  phone: '+33 6 12 34 56 78',
+};
+
+const TODAY = new Date(2026, 11, 22);
+
+describe('validatePersonForm', () => {
+  it('accepte une Personne complète et valide', () => {
+    expect(validatePersonForm(VALID_VALUES, TODAY)).toEqual({});
+  });
+
+  it('accepte un téléphone vide', () => {
+    expect(validatePersonForm({ ...VALID_VALUES, phone: '   ' }, TODAY)).toEqual({});
+  });
+
+  it('exige nom, prénom, date de naissance et e-mail', () => {
+    expect(
+      validatePersonForm(
+        { lastName: ' ', firstName: '', birthDate: '', email: '  ', phone: '' },
+        TODAY,
+      ),
+    ).toEqual({
+      lastName: 'REQUIRED',
+      firstName: 'REQUIRED',
+      birthDate: 'REQUIRED',
+      email: 'REQUIRED',
+    });
+  });
+
+  it('rejette les champs trop longs', () => {
+    expect(
+      validatePersonForm(
+        {
+          lastName: 'a'.repeat(201),
+          firstName: 'b'.repeat(201),
+          birthDate: '1990-05-12',
+          email: `${'c'.repeat(320)}@example.test`,
+          phone: '0'.repeat(41),
+        },
+        TODAY,
+      ),
+    ).toEqual({
+      lastName: 'TOO_LONG',
+      firstName: 'TOO_LONG',
+      email: 'TOO_LONG',
+      phone: 'TOO_LONG',
+    });
+  });
+
+  it('accepte exactement les longueurs maximales', () => {
+    expect(
+      validatePersonForm(
+        {
+          lastName: 'a'.repeat(200),
+          firstName: 'b'.repeat(200),
+          birthDate: '1990-05-12',
+          email: `${'c'.repeat(307)}@example.test`,
+          phone: '0'.repeat(40),
+        },
+        TODAY,
+      ),
+    ).toEqual({});
+  });
+
+  it('rejette une adresse e-mail invalide', () => {
+    expect(validatePersonForm({ ...VALID_VALUES, email: 'pas-un-email' }, TODAY)).toEqual({
+      email: 'INVALID_EMAIL',
+    });
+    expect(validatePersonForm({ ...VALID_VALUES, email: 'marie@example' }, TODAY)).toEqual({
+      email: 'INVALID_EMAIL',
+    });
+    expect(
+      validatePersonForm({ ...VALID_VALUES, email: 'marie dupont@example.test' }, TODAY),
+    ).toEqual({ email: 'INVALID_EMAIL' });
+  });
+
+  it('rejette une date de naissance future ou mal formée', () => {
+    expect(validatePersonForm({ ...VALID_VALUES, birthDate: '2026-12-23' }, TODAY)).toEqual({
+      birthDate: 'INVALID_BIRTH_DATE',
+    });
+    expect(validatePersonForm({ ...VALID_VALUES, birthDate: '2026-02-30' }, TODAY)).toEqual({
+      birthDate: 'INVALID_BIRTH_DATE',
+    });
+    expect(validatePersonForm({ ...VALID_VALUES, birthDate: '12/05/1990' }, TODAY)).toEqual({
+      birthDate: 'INVALID_BIRTH_DATE',
+    });
+  });
+
+  it('accepte la date du jour', () => {
+    expect(validatePersonForm({ ...VALID_VALUES, birthDate: '2026-12-22' }, TODAY)).toEqual({});
+  });
+});

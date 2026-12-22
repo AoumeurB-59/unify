@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PersonApi } from '../api/persons';
 import { ProfileApiError, type ProfileApi, type UserProfile } from '../api/profile';
 import type { AuthenticatedUser } from '../auth/authClient';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/translations';
 import { DashboardPage } from '../pages/DashboardPage';
+import { PersonCreatePage } from '../pages/PersonCreatePage';
+import { PersonDetailPage } from '../pages/PersonDetailPage';
+import { PersonsPage } from '../pages/PersonsPage';
 import { ProfilePage } from '../pages/ProfilePage';
-import type { AppRoute } from '../routing';
+import { isPersonsRoute, type AppRoute } from '../routing';
 
 type ProfileErrorReason = 'session' | 'inactive' | 'retryable';
 
@@ -35,18 +39,97 @@ function errorMessageKey(reason: ProfileErrorReason): TranslationKey {
   return reason === 'inactive' ? 'profile.accountInactive' : 'profile.loadError';
 }
 
+function AccessDeniedPanel() {
+  const { t } = useI18n();
+  return (
+    <section className="status-panel">
+      <p role="alert">{t('persons.error.accessDenied')}</p>
+    </section>
+  );
+}
+
+interface AuthenticatedRouteProps {
+  profile: UserProfile;
+  route: AppRoute;
+  personApi: PersonApi;
+  accessToken: string;
+  onNavigate: (route: AppRoute) => void;
+}
+
+function AuthenticatedRoute({
+  profile,
+  route,
+  personApi,
+  accessToken,
+  onNavigate,
+}: AuthenticatedRouteProps) {
+  if (isPersonsRoute(route) && !profile.profiles.includes('ADMINISTRATEUR')) {
+    return <AccessDeniedPanel />;
+  }
+  switch (route.name) {
+    case 'profile':
+      return <ProfilePage profile={profile} />;
+    case 'persons':
+      return (
+        <PersonsPage
+          personApi={personApi}
+          accessToken={accessToken}
+          onOpenPerson={(personId) => {
+            onNavigate({ name: 'person-detail', personId });
+          }}
+          onCreatePerson={() => {
+            onNavigate({ name: 'person-create' });
+          }}
+        />
+      );
+    case 'person-create':
+      return (
+        <PersonCreatePage
+          personApi={personApi}
+          accessToken={accessToken}
+          onCreated={(person) => {
+            onNavigate({ name: 'person-detail', personId: person.id });
+          }}
+          onCancel={() => {
+            onNavigate({ name: 'persons' });
+          }}
+        />
+      );
+    case 'person-detail':
+      return (
+        <PersonDetailPage
+          key={route.personId}
+          personApi={personApi}
+          accessToken={accessToken}
+          personId={route.personId}
+          onBack={() => {
+            onNavigate({ name: 'persons' });
+          }}
+        />
+      );
+    default:
+      return <DashboardPage profile={profile} />;
+  }
+}
+
 interface AuthenticatedSpaceProps {
   user: AuthenticatedUser;
   profileApi: ProfileApi;
+  personApi: PersonApi;
   route: AppRoute;
+  onNavigate: (route: AppRoute) => void;
   onSessionCheck: () => Promise<AuthenticatedUser | null>;
+  onProfileResolved?: (profile: UserProfile | null) => void;
 }
 
 export function AuthenticatedSpace({
   user,
   profileApi,
+  personApi,
   route,
+  onNavigate,
   onSessionCheck,
+  onProfileResolved,
 }: AuthenticatedSpaceProps) {
   const { t } = useI18n();
   const [state, setState] = useState<ProfileState>({ status: 'loading' });
@@ -58,6 +141,7 @@ export function AuthenticatedSpace({
 
     async function handleUnauthorized(): Promise<void> {
       if (authRetryAttempted.current) {
+        onProfileResolved?.(null);
         setState({ status: 'error', reason: 'session' });
         return;
       }
@@ -67,6 +151,7 @@ export function AuthenticatedSpace({
         return;
       }
       if (refreshed.accessToken === user.accessToken) {
+        onProfileResolved?.(null);
         setState({ status: 'error', reason: 'session' });
       }
     }
@@ -76,6 +161,7 @@ export function AuthenticatedSpace({
         const profile = await profileApi.getMyProfile(user.accessToken);
         authRetryAttempted.current = false;
         if (!cancelled) {
+          onProfileResolved?.(profile);
           setState({ status: 'ready', profile });
         }
       } catch (error) {
@@ -87,6 +173,7 @@ export function AuthenticatedSpace({
           await handleUnauthorized();
           return;
         }
+        onProfileResolved?.(null);
         setState({ status: 'error', reason });
       }
     }
@@ -95,7 +182,7 @@ export function AuthenticatedSpace({
     return () => {
       cancelled = true;
     };
-  }, [attempt, onSessionCheck, profileApi, user.accessToken]);
+  }, [attempt, onProfileResolved, onSessionCheck, profileApi, user.accessToken]);
 
   function handleRetry() {
     setState({ status: 'loading' });
@@ -123,9 +210,13 @@ export function AuthenticatedSpace({
     );
   }
 
-  return route === 'profile' ? (
-    <ProfilePage profile={state.profile} />
-  ) : (
-    <DashboardPage profile={state.profile} />
+  return (
+    <AuthenticatedRoute
+      profile={state.profile}
+      route={route}
+      personApi={personApi}
+      accessToken={user.accessToken}
+      onNavigate={onNavigate}
+    />
   );
 }

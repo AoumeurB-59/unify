@@ -431,14 +431,17 @@ le retour se fait sur `/auth/callback`, puis la session est conservée en `sessi
 déconnexion passe par l'endpoint de fin de session Keycloak. L'expiration du jeton est gérée :
 renouvellement silencieux tenté, sinon retour à l'écran de connexion avec un message dédié.
 
-L'espace authentifié (`/` tableau de bord, `/profil` page profil) appelle l'API via
+L'espace authentifié (`/` tableau de bord, `/profil` page profil, `/personnes` administration des
+Personnes réservée à l'Administrateur) appelle l'API via
 `VITE_API_BASE_URL` (défaut `http://localhost:8080`, surchargeable au build Docker Compose) avec
 le jeton d'accès en `Authorization: Bearer`. Il propose un tableau de bord adapté aux Profils, le
-profil (identité, e-mail, Profils attribués), le choix français/arabe avec RTL complet (direction,
-police Noto Sans Arabic auto-hébergée, mise en page en propriétés logiques, langue transmise à
-Keycloak via `ui_locales`) et le thème clair/sombre (système par défaut, préférence conservée
-dans `localStorage`, retour possible au suivi du système). Les formats régionaux restent français
-quelle que soit la langue : date JJ/MM/AAAA, heure 24 h, devise EUR, fuseau `Europe/Paris`.
+profil (identité, e-mail, Profils attribués), l'administration des Personnes (liste paginée avec
+recherche par nom, prénom ou e-mail, création via un formulaire validé, fiche détaillée), le choix
+français/arabe avec RTL complet (direction, police Noto Sans Arabic auto-hébergée, mise en page en
+propriétés logiques, langue transmise à Keycloak via `ui_locales`) et le thème clair/sombre
+(système par défaut, préférence conservée dans `localStorage`, retour possible au suivi du
+système). Les formats régionaux restent français quelle que soit la langue : date JJ/MM/AAAA,
+heure 24 h, devise EUR, fuseau `Europe/Paris`.
 
 ### Mobile
 
