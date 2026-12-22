@@ -87,8 +87,9 @@ de liaison stable.
 - **Journal d'audit** : table append-only — le rôle applicatif ne dispose ni de `UPDATE` ni de `DELETE`
   (ADR 0030, migration `V5`). L'historique des modifications de la matrice est également en ajout
   seul pour le rôle applicatif (migration `V7`).
-- **Données de démonstration** : uniquement fictives, chargées en développement/test (jamais de
-  données réelles dans le dépôt).
+- **Données de démonstration** : uniquement fictives (domaine réservé `example.test`), chargées au
+  démarrage par le backend sous les profils `dev`/`test` uniquement (jamais en production) et de
+  façon idempotente et rejouable (ticket 19) ; aucune donnée réelle dans le dépôt.
 
 ## Table `persons`
 

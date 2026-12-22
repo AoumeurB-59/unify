@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise) et anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 > Un `UNIFY_AUDIT_PSEUDONYM_KEY`, un `APP_DB_PASSWORD` et un `UNIFY_AUTH_EVENTS_SECRET` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
@@ -216,6 +216,42 @@ L'administrateur ouvre ensuite le lien reçu dans Mailpit, définit son mot de p
 TOTP à la première connexion puis accède aux endpoints réservés à son Profil.
 
 Validation manuelle : `docs/operations/ticket-06-validation-manuelle.md`.
+
+### Données de démonstration (développement et test uniquement, ADR 0032)
+
+En développement et en test, le backend charge au démarrage un jeu de données **entièrement
+fictif** (Personnes, Comptes utilisateur et Profils couvrant les cinq Profils) afin de disposer
+immédiatement d'un compte de chaque type sans jamais mettre de données réelles dans le dépôt. Ce
+chargement est piloté par le profil Spring `dev` ou `test` et la propriété `unify.demo.enabled`
+(`false` par défaut hors profils de démonstration) : il est **impossible en production** (profil
+`prod` ou absent), même si la propriété était activée par erreur. Docker Compose active le profil
+`dev` par défaut pour le backend (`SPRING_PROFILES_ACTIVE=dev`) ; poser `UNIFY_DEMO_ENABLED=false`
+désactive le jeu de données dans ces profils. Les e-mails et téléphones utilisent le domaine
+réservé `example.test` et des numéros fictifs (`+33 6 00 00 00 0X`).
+
+| Compte fictif (e-mail)             | Profils attribués                                    |
+| ---------------------------------- | ---------------------------------------------------- |
+| `admin.demo@example.test`          | `ADMINISTRATEUR`, `ELEVE_ADHERENT` (self-service)    |
+| `personnel.demo@example.test`      | `PERSONNEL_ADMINISTRATIF`, `ELEVE_ADHERENT`          |
+| `intervenant.demo@example.test`    | `INTERVENANT`, `ELEVE_ADHERENT`                      |
+| `eleve.demo@example.test`          | `ELEVE_ADHERENT`                                     |
+| `parent.demo@example.test`         | `PARENT_RESPONSABLE_LEGAL`, `ELEVE_ADHERENT`         |
+
+Le chargement est **idempotent et rejouable** : chaque entrée déjà rattachée à un Compte
+utilisateur est ignorée sans nouvel appel Keycloak ; une reprise après échec réutilise la Personne
+et l'utilisateur Keycloak retrouvés par e-mail avant de créer le Compte manquant. Les comptes
+fictifs suivent exactement le parcours d'invitation : utilisateurs Keycloak créés **sans mot de
+passe** via l'API Admin, MFA TOTP imposé pour `ADMINISTRATEUR` et `PERSONNEL_ADMINISTRATIF`,
+e-mail d'action (`UPDATE_PASSWORD`, `VERIFY_EMAIL`) envoyé dans Mailpit — aucun mot de passe ni
+secret n'est donc codé dans le dépôt. En développement, ouvrir http://localhost:8025, suivre le
+lien d'action du compte fictif choisi, définir son mot de passe, activer le MFA TOTP si requis,
+puis se connecter à la SPA. Si le lien d'action a expiré (12 h) ou si le volume Mailpit a été
+recréé, utiliser « Mot de passe oublié ? » sur l'écran Keycloak pour le compte fictif ou
+réinitialiser l'environnement local (`docker compose down -v`). En mode commande (amorçage du
+premier Administrateur ou vérification de la chaîne d'audit), le chargement de démonstration est
+ignoré ; en production, utiliser la commande d'amorçage du premier Administrateur ci-dessus.
+
+Validation manuelle : `docs/operations/ticket-19-validation-manuelle.md`.
 
 ### Journal d'audit append-only à chaîne de hachage (ADR 0027, ADR 0030)
 
@@ -556,6 +592,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 09 — Invitation et activation d'un Compte utilisateur](docs/operations/ticket-09-validation-manuelle.md)
 - [Validation manuelle du ticket 10 — Gestion des Profils et cycle de vie du Compte utilisateur](docs/operations/ticket-10-validation-manuelle.md)
 - [Validation manuelle du ticket 11 — Suppression de Compte et anonymisation RGPD](docs/operations/ticket-11-validation-manuelle.md)
+- [Validation manuelle du ticket 19 — Jeux de données de démonstration (dev/test)](docs/operations/ticket-19-validation-manuelle.md)
 - [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
 
 ## Sauvegardes

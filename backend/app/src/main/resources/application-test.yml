@@ -1,0 +1,5 @@
+# Profil de test : chargement des jeux de données fictifs de démonstration (ADR 0032).
+# Désactivable par UNIFY_DEMO_ENABLED=false pour les tests qui ne veulent pas de ce jeu de données.
+unify:
+  demo:
+    enabled: ${UNIFY_DEMO_ENABLED:true}

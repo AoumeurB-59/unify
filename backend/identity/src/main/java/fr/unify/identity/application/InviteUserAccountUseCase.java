@@ -1,8 +1,6 @@
 package fr.unify.identity.application;
 
-import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.IdentityPermissions;
-import fr.unify.identity.domain.MfaPolicy;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.application.AuthorizationPort;
@@ -23,10 +21,9 @@ public class InviteUserAccountUseCase {
 
   private final UserAccountRepository accounts;
   private final PersonDirectoryPort persons;
-  private final IdentityProviderPort identityProvider;
   private final AuthorizationPort authorization;
   private final CurrentSubjectPort currentSubject;
-  private final AuditLogRecorder auditLog;
+  private final AccountInvitationProvisioner provisioner;
 
   public InviteUserAccountUseCase(
       UserAccountRepository accounts,
@@ -37,10 +34,13 @@ public class InviteUserAccountUseCase {
       AuditLogRecorder auditLog) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.persons = Objects.requireNonNull(persons, "persons");
-    this.identityProvider = Objects.requireNonNull(identityProvider, "identityProvider");
     this.authorization = Objects.requireNonNull(authorization, "authorization");
     this.currentSubject = Objects.requireNonNull(currentSubject, "currentSubject");
-    this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
+    this.provisioner =
+        new AccountInvitationProvisioner(
+            accounts,
+            Objects.requireNonNull(identityProvider, "identityProvider"),
+            Objects.requireNonNull(auditLog, "auditLog"));
   }
 
   @Transactional
@@ -53,26 +53,8 @@ public class InviteUserAccountUseCase {
     if (accounts.existsByPersonId(personId)) {
       throw new UserAccountAlreadyExistsForPersonException(personId);
     }
-    String subject =
-        identityProvider
-            .findUserByEmail(person.email())
-            .orElseGet(() ->
-                identityProvider.createUser(
-                    new IdentityProviderUser(
-                        person.email(), person.firstName(), person.lastName())));
-    if (accounts.findBySubject(subject).isPresent()) {
-      throw new AccountSubjectConflictException(subject);
-    }
-    UserAccount account = UserAccount.create(personId, subject, profiles);
-    if (MfaPolicy.requiresMfa(account.profiles())) {
-      identityProvider.requireMfa(subject);
-    }
-    identityProvider.sendActivationEmail(subject);
-    UserAccount saved = accounts.save(account);
     String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
-    auditLog.record(AccountAudit.profilesEvent(actor, AuditEventType.ACCOUNT_CREATED, saved));
-    auditLog.record(AccountAudit.profilesEvent(actor, AuditEventType.INVITATION_SENT, saved));
-    return saved;
+    return provisioner.provisionAndInvite(person, profiles, actor);
   }
 
   private static void validateProfiles(Collection<Profile> profiles) {

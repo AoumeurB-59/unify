@@ -1,0 +1,5 @@
+# Profil de développement : chargement des jeux de données fictifs de démonstration (ADR 0032).
+# Jamais chargé en production ; peut être désactivé par UNIFY_DEMO_ENABLED=false.
+unify:
+  demo:
+    enabled: ${UNIFY_DEMO_ENABLED:true}
