@@ -1,12 +1,13 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
-import { isPersonsRoute, pathForRoute, type AppRoute } from '../routing';
+import { isPermissionsRoute, isPersonsRoute, pathForRoute, type AppRoute } from '../routing';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 
 const DASHBOARD_ROUTE: AppRoute = { name: 'dashboard' };
 const PROFILE_ROUTE: AppRoute = { name: 'profile' };
 const PERSONS_ROUTE: AppRoute = { name: 'persons' };
+const PERMISSIONS_ROUTE: AppRoute = { name: 'permissions' };
 
 function isPlainLeftClick(event: MouseEvent<HTMLAnchorElement>): boolean {
   return (
@@ -51,6 +52,7 @@ interface AppHeaderProps {
   onLogout: () => void;
   userName?: string;
   canManagePersons: boolean;
+  canManagePermissions: boolean;
 }
 
 export function AppHeader({
@@ -60,6 +62,7 @@ export function AppHeader({
   onLogout,
   userName,
   canManagePersons,
+  canManagePermissions,
 }: AppHeaderProps) {
   const { t } = useI18n();
 
@@ -96,6 +99,17 @@ export function AppHeader({
                   onNavigate={onNavigate}
                 >
                   {t('nav.persons')}
+                </NavLink>
+              </li>
+            )}
+            {canManagePermissions && (
+              <li>
+                <NavLink
+                  route={PERMISSIONS_ROUTE}
+                  current={isPermissionsRoute(route)}
+                  onNavigate={onNavigate}
+                >
+                  {t('nav.permissions')}
                 </NavLink>
               </li>
             )}

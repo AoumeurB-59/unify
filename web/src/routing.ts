@@ -5,7 +5,8 @@ export type AppRoute =
   | { name: 'profile' }
   | { name: 'persons' }
   | { name: 'person-create' }
-  | { name: 'person-detail'; personId: string };
+  | { name: 'person-detail'; personId: string }
+  | { name: 'permissions' };
 
 function normalizePath(pathname: string): string {
   return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
@@ -30,6 +31,9 @@ export function routeFromPath(pathname: string): AppRoute {
   if (normalized === '/personnes/nouvelle') {
     return { name: 'person-create' };
   }
+  if (normalized === '/permissions') {
+    return { name: 'permissions' };
+  }
   const match = /^\/personnes\/([^/]+)$/.exec(normalized);
   const personId = match?.[1];
   if (personId !== undefined) {
@@ -44,6 +48,10 @@ export function isPersonsRoute(route: AppRoute): boolean {
   );
 }
 
+export function isPermissionsRoute(route: AppRoute): boolean {
+  return route.name === 'permissions';
+}
+
 export function pathForRoute(route: AppRoute): string {
   switch (route.name) {
     case 'dashboard':
@@ -56,6 +64,8 @@ export function pathForRoute(route: AppRoute): string {
       return '/personnes/nouvelle';
     case 'person-detail':
       return `/personnes/${encodeURIComponent(route.personId)}`;
+    case 'permissions':
+      return '/permissions';
   }
 }
 

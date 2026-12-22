@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PermissionMatrixApi } from '../api/permissions';
 import type { PersonApi } from '../api/persons';
 import { ProfileApiError, type ProfileApi, type UserProfile } from '../api/profile';
 import type { AuthenticatedUser } from '../auth/authClient';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/translations';
 import { DashboardPage } from '../pages/DashboardPage';
+import { PermissionsMatrixPage } from '../pages/PermissionsMatrixPage';
 import { PersonCreatePage } from '../pages/PersonCreatePage';
 import { PersonDetailPage } from '../pages/PersonDetailPage';
 import { PersonsPage } from '../pages/PersonsPage';
 import { ProfilePage } from '../pages/ProfilePage';
-import { isPersonsRoute, type AppRoute } from '../routing';
+import { isPermissionsRoute, isPersonsRoute, type AppRoute } from '../routing';
 
 type ProfileErrorReason = 'session' | 'inactive' | 'retryable';
 
@@ -39,19 +41,26 @@ function errorMessageKey(reason: ProfileErrorReason): TranslationKey {
   return reason === 'inactive' ? 'profile.accountInactive' : 'profile.loadError';
 }
 
-function AccessDeniedPanel() {
+function AccessDeniedPanel({ messageKey }: { messageKey: TranslationKey }) {
   const { t } = useI18n();
   return (
     <section className="status-panel">
-      <p role="alert">{t('persons.error.accessDenied')}</p>
+      <p role="alert">{t(messageKey)}</p>
     </section>
   );
+}
+
+function accessDeniedKey(route: AppRoute): TranslationKey {
+  return isPermissionsRoute(route)
+    ? 'permissions.error.accessDenied'
+    : 'persons.error.accessDenied';
 }
 
 interface AuthenticatedRouteProps {
   profile: UserProfile;
   route: AppRoute;
   personApi: PersonApi;
+  permissionApi: PermissionMatrixApi;
   accessToken: string;
   onNavigate: (route: AppRoute) => void;
 }
@@ -60,15 +69,19 @@ function AuthenticatedRoute({
   profile,
   route,
   personApi,
+  permissionApi,
   accessToken,
   onNavigate,
 }: AuthenticatedRouteProps) {
-  if (isPersonsRoute(route) && !profile.profiles.includes('ADMINISTRATEUR')) {
-    return <AccessDeniedPanel />;
+  const isAdmin = profile.profiles.includes('ADMINISTRATEUR');
+  if ((isPersonsRoute(route) || isPermissionsRoute(route)) && !isAdmin) {
+    return <AccessDeniedPanel messageKey={accessDeniedKey(route)} />;
   }
   switch (route.name) {
     case 'profile':
       return <ProfilePage profile={profile} />;
+    case 'permissions':
+      return <PermissionsMatrixPage permissionApi={permissionApi} accessToken={accessToken} />;
     case 'persons':
       return (
         <PersonsPage
@@ -116,6 +129,7 @@ interface AuthenticatedSpaceProps {
   user: AuthenticatedUser;
   profileApi: ProfileApi;
   personApi: PersonApi;
+  permissionApi: PermissionMatrixApi;
   route: AppRoute;
   onNavigate: (route: AppRoute) => void;
   onSessionCheck: () => Promise<AuthenticatedUser | null>;
@@ -126,6 +140,7 @@ export function AuthenticatedSpace({
   user,
   profileApi,
   personApi,
+  permissionApi,
   route,
   onNavigate,
   onSessionCheck,
@@ -215,6 +230,7 @@ export function AuthenticatedSpace({
       profile={state.profile}
       route={route}
       personApi={personApi}
+      permissionApi={permissionApi}
       accessToken={user.accessToken}
       onNavigate={onNavigate}
     />
