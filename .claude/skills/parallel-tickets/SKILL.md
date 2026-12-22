@@ -1,6 +1,6 @@
 ---
 name: parallel-tickets
-description: Traite des tickets du tracker local par paires via des sous-agents en worktrees parallèles, avec branche d'intégration et nettoyage après chaque paire.
+description: Traite des tickets du tracker local par paires via des sous-agents en worktrees parallèles, avec branche d'intégration par paire puis branche finale de consolidation et gestion des conflits.
 disable-model-invocation: true
 argument-hint: "[plage ou liste de tickets, ex. 11-19 ou 11,15,12,13]"
 ---
@@ -64,6 +64,20 @@ Attends la fin des deux sous-agents. Si l'un échoue, ne fusionne rien et rappor
 - `git worktree list` ne doit montrer que le worktree principal.
 - Passe le `**Status:**` de chaque ticket traité à `done` dans `.scratch` (fichier local, non versionné).
 - La nouvelle branche d'intégration est la base de l'itération suivante.
+
+## Branche finale de consolidation
+
+Une fois tous les tickets demandés passés `done` :
+
+1. Crée la branche finale (par défaut `develop`, ou `integration/tickets-<début>-<fin>`) depuis la base initiale du lot.
+2. Intègre chaque branche d'intégration de paire dans l'ordre de traitement : `git merge --no-ff integration/tickets-<a>-<b>`. Si une branche est déjà contenue dans la précédente (cas d'une chaîne), le merge est sans effet ; sinon il faut la fusionner explicitement.
+3. En cas de conflit :
+   - liste les fichiers en conflit (`git diff --name-only --diff-filter=U`) ;
+   - résous chaque conflit en conservant le comportement des deux tickets (jamais `ours` ou `theirs` en aveugle) ;
+   - vérifie les numérotations de migrations Flyway en double : renumérote la migration la plus récente et mets à jour la documentation associée ;
+   - `git add` les fichiers résolus, termine le merge puis relance la vérification complète.
+4. Vérifie que la branche finale contient bien tous les tickets demandés, avec la vérification complète verte (`./mvnw -B verify` ; côté web `npm ci && npm test && npm run typecheck && npm run lint && npm run build`).
+5. Nettoie les éventuels worktrees et branches de travail restants, puis rapporte : branches d'intégration fusionnées, conflits résolus, commits et résultats de tests.
 
 ## Garde-fous
 
