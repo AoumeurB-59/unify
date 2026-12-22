@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PermissionMatrixApi } from '../api/permissions';
 import type { PersonApi } from '../api/persons';
 import { ProfileApiError, type ProfileApi, type UserProfile } from '../api/profile';
 import type { AuthenticatedUser } from '../auth/authClient';
@@ -8,6 +9,7 @@ import type { AppRoute } from '../routing';
 import {
   TEST_PROFILE,
   TEST_USER,
+  makePermissionMatrixApi,
   makePersonApi,
   makeProfile,
   makeProfileApi,
@@ -25,6 +27,7 @@ function mockSessionCheck(result: AuthenticatedUser | null = null): SessionCheck
 interface RenderSpaceOptions {
   route?: AppRoute;
   personApi?: PersonApi;
+  permissionApi?: PermissionMatrixApi;
   onNavigate?: (route: AppRoute) => void;
 }
 
@@ -34,6 +37,7 @@ function renderSpace(
   {
     route = { name: 'dashboard' },
     personApi = makePersonApi(),
+    permissionApi = makePermissionMatrixApi(),
     onNavigate = vi.fn<(route: AppRoute) => void>(),
   }: RenderSpaceOptions = {},
 ) {
@@ -43,6 +47,7 @@ function renderSpace(
         user={TEST_USER}
         profileApi={profileApi}
         personApi={personApi}
+        permissionApi={permissionApi}
         route={route}
         onNavigate={onNavigate}
         onSessionCheck={onSessionCheck}
@@ -137,6 +142,7 @@ describe('AuthenticatedSpace', () => {
           user={TEST_USER}
           profileApi={{ getMyProfile }}
           personApi={makePersonApi()}
+          permissionApi={makePermissionMatrixApi()}
           route={{ name: 'profile' }}
           onNavigate={vi.fn()}
           onSessionCheck={mockSessionCheck()}
@@ -164,10 +170,12 @@ describe('AuthenticatedSpace', () => {
   it('refuse l’accès aux écrans d’administration des Personnes à un Profil non Administrateur', async () => {
     const nonAdmin = makeProfile({ profiles: ['ELEVE_ADHERENT'] });
     const personApi = makePersonApi();
+    const permissionApi = makePermissionMatrixApi();
     for (const route of [
       { name: 'persons' },
       { name: 'person-create' },
       { name: 'person-detail', personId: TEST_PROFILE.personId },
+      { name: 'permissions' },
     ] as const) {
       const { unmount } = render(
         <PreferencesProvider>
@@ -175,6 +183,7 @@ describe('AuthenticatedSpace', () => {
             user={TEST_USER}
             profileApi={makeProfileApi(nonAdmin)}
             personApi={personApi}
+            permissionApi={permissionApi}
             route={route}
             onNavigate={vi.fn()}
             onSessionCheck={mockSessionCheck()}
@@ -188,12 +197,32 @@ describe('AuthenticatedSpace', () => {
       expect(
         screen.queryByRole('heading', { level: 2, name: 'Personnes' }),
       ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', { level: 2, name: 'Matrice des permissions' }),
+      ).not.toBeInTheDocument();
       expect(personApi.listPersons).not.toHaveBeenCalled();
       expect(personApi.getPerson).not.toHaveBeenCalled();
       expect(personApi.createPerson).not.toHaveBeenCalled();
+      expect(permissionApi.getMatrix).not.toHaveBeenCalled();
       unmount();
     }
   });
+
+  it('affiche la matrice des permissions à un Administrateur', async () => {
+    const permissionApi = makePermissionMatrixApi();
+    renderSpace(makeProfileApi(), mockSessionCheck(), {
+      route: { name: 'permissions' },
+      permissionApi,
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Matrice des permissions' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: 'Matrice Profil → permissions' }),
+    ).toBeInTheDocument();
+    expect(permissionApi.getMatrix).toHaveBeenCalledWith(TEST_USER.accessToken);
+  }, 15_000);
 
   it('relie les écrans Personne à la navigation', async () => {
     const personApi = makePersonApi();

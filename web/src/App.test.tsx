@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import type { PermissionMatrixApi } from './api/permissions';
 import { PersonApiError, type PersonApi } from './api/persons';
 import { ProfileApiError, type ProfileApi } from './api/profile';
 import type { AuthClient, AuthenticatedUser, RestoredSession } from './auth/authClient';
@@ -15,6 +16,7 @@ import {
   makeAuth,
   makePerson,
   makePersonApi,
+  makePermissionMatrixApi,
   makePersonPage,
   makeProfile,
   makeProfileApi,
@@ -25,8 +27,11 @@ function renderApp(
   auth: AuthClient = makeAuth(),
   profileApi: ProfileApi = makeProfileApi(),
   personApi: PersonApi = makePersonApi(),
+  permissionApi: PermissionMatrixApi = makePermissionMatrixApi(),
 ) {
-  return render(<App auth={auth} profileApi={profileApi} personApi={personApi} />);
+  return render(
+    <App auth={auth} profileApi={profileApi} personApi={personApi} permissionApi={permissionApi} />,
+  );
 }
 
 function restoredUser(
@@ -442,6 +447,78 @@ describe('administration des Personnes', () => {
     expect(await screen.findByRole('table', { name: 'قائمة الأشخاص' })).toBeInTheDocument();
     expect(screen.getByText('Dupont')).toBeInTheDocument();
   });
+});
+
+describe('matrice des permissions', () => {
+  it('permet à l’Administrateur de naviguer vers la matrice des permissions', async () => {
+    const user = userEvent.setup();
+    const permissionApi = makePermissionMatrixApi();
+    renderApp(authenticatedAuth(), makeProfileApi(), makePersonApi(), permissionApi);
+    await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
+
+    await user.click(await screen.findByRole('link', { name: 'Matrice des permissions' }));
+
+    expect(window.location.pathname).toBe('/permissions');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Matrice des permissions' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Matrice des permissions' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(
+      await screen.findByRole('table', { name: 'Matrice Profil → permissions' }),
+    ).toBeInTheDocument();
+    expect(permissionApi.getMatrix).toHaveBeenCalledWith(TEST_USER.accessToken);
+    expect(permissionApi.listHistory).toHaveBeenCalledWith(TEST_USER.accessToken, {
+      page: 0,
+      size: 20,
+    });
+  }, 15_000);
+
+  it('cache le lien et refuse l’écran à un Profil non Administrateur', async () => {
+    const permissionApi = makePermissionMatrixApi();
+    const nonAdminProfile = makeProfileApi(makeProfile({ profiles: ['INTERVENANT'] }));
+    const dashboard = renderApp(
+      authenticatedAuth(),
+      nonAdminProfile,
+      makePersonApi(),
+      permissionApi,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
+    expect(screen.queryByRole('link', { name: 'Matrice des permissions' })).not.toBeInTheDocument();
+    dashboard.unmount();
+
+    window.history.replaceState({}, '', '/permissions');
+    renderApp(authenticatedAuth(), nonAdminProfile, makePersonApi(), permissionApi);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Accès refusé. Cette section est réservée aux administrateurs.',
+    );
+    expect(screen.queryByRole('link', { name: 'Matrice des permissions' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Matrice des permissions' }),
+    ).not.toBeInTheDocument();
+    expect(permissionApi.getMatrix).not.toHaveBeenCalled();
+  });
+
+  it('affiche la matrice des permissions en arabe RTL', async () => {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'ar');
+    renderApp(authenticatedAuth(), makeProfileApi(), makePersonApi(), makePermissionMatrixApi());
+    await screen.findByRole('heading', { level: 2, name: 'لوحة التحكم' });
+
+    fireEvent.click(await screen.findByRole('link', { name: 'مصفوفة الصلاحيات' }));
+
+    expect(window.location.pathname).toBe('/permissions');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'مصفوفة الصلاحيات' }),
+    ).toBeInTheDocument();
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(
+      await screen.findByRole('table', { name: 'مصفوفة الملف الشخصي إلى الصلاحيات' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('مقفلة').length).toBeGreaterThan(0);
+  }, 15_000);
 });
 
 describe('langue, direction et thème', () => {

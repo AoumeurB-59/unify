@@ -1,4 +1,12 @@
 import { vi } from 'vitest';
+import type {
+  Permission,
+  PermissionMatrix,
+  PermissionMatrixApi,
+  PermissionMatrixChange,
+  PermissionMatrixChangePage,
+  ProfilePermissions,
+} from '../api/permissions';
 import type { Person, PersonApi, PersonPage } from '../api/persons';
 import type { ProfileApi, UserProfile } from '../api/profile';
 import type { AuthClient, AuthenticatedUser } from '../auth/authClient';
@@ -76,6 +84,150 @@ export function makePersonApi(overrides: Partial<PersonApi> = {}): PersonApi {
     listPersons: vi.fn<PersonApi['listPersons']>().mockResolvedValue(makePersonPage()),
     getPerson: vi.fn<PersonApi['getPerson']>().mockResolvedValue(TEST_PERSON),
     createPerson: vi.fn<PersonApi['createPerson']>().mockResolvedValue(TEST_PERSON),
+    ...overrides,
+  };
+}
+
+export const ACCOUNT_READ_PERMISSION: Permission = {
+  module: 'identity',
+  feature: 'account',
+  action: 'READ',
+  removable: false,
+};
+
+export const ACCOUNT_CREATE_PERMISSION: Permission = {
+  module: 'identity',
+  feature: 'account',
+  action: 'CREATE',
+  removable: false,
+};
+
+export const MATRIX_READ_PERMISSION: Permission = {
+  module: 'identity',
+  feature: 'permission-matrix',
+  action: 'READ',
+  removable: false,
+};
+
+export const MATRIX_UPDATE_PERMISSION: Permission = {
+  module: 'identity',
+  feature: 'permission-matrix',
+  action: 'UPDATE',
+  removable: false,
+};
+
+export const PERSON_READ_PERMISSION: Permission = {
+  module: 'person',
+  feature: 'person',
+  action: 'READ',
+  removable: true,
+};
+
+export const PERSON_CREATE_PERMISSION: Permission = {
+  module: 'person',
+  feature: 'person',
+  action: 'CREATE',
+  removable: true,
+};
+
+export const TEST_PERMISSION_CATALOG: Permission[] = [
+  ACCOUNT_READ_PERMISSION,
+  ACCOUNT_CREATE_PERMISSION,
+  MATRIX_READ_PERMISSION,
+  MATRIX_UPDATE_PERMISSION,
+  PERSON_READ_PERMISSION,
+  PERSON_CREATE_PERMISSION,
+];
+
+export const TEST_ADMIN_PERMISSIONS: Permission[] = [
+  ACCOUNT_READ_PERMISSION,
+  ACCOUNT_CREATE_PERMISSION,
+  MATRIX_READ_PERMISSION,
+  MATRIX_UPDATE_PERMISSION,
+  PERSON_READ_PERMISSION,
+];
+
+export function makePermission(overrides: Partial<Permission> = {}): Permission {
+  return { ...PERSON_READ_PERMISSION, ...overrides };
+}
+
+export function makeProfilePermissions(
+  overrides: Partial<ProfilePermissions> = {},
+): ProfilePermissions {
+  return {
+    profile: 'INTERVENANT',
+    permissions: [],
+    effectivePermissions: [],
+    ...overrides,
+  };
+}
+
+export function makePermissionMatrix(overrides: Partial<PermissionMatrix> = {}): PermissionMatrix {
+  const admin = makeProfilePermissions({
+    profile: 'ADMINISTRATEUR',
+    permissions: [...TEST_ADMIN_PERMISSIONS],
+    effectivePermissions: [...TEST_ADMIN_PERMISSIONS],
+  });
+  return {
+    profiles: [
+      admin,
+      makeProfilePermissions({ profile: 'PERSONNEL_ADMINISTRATIF' }),
+      makeProfilePermissions({ profile: 'INTERVENANT' }),
+      makeProfilePermissions({ profile: 'ELEVE_ADHERENT' }),
+      makeProfilePermissions({ profile: 'PARENT_RESPONSABLE_LEGAL' }),
+    ],
+    catalog: TEST_PERMISSION_CATALOG.map((permission) => ({ ...permission })),
+    ...overrides,
+  };
+}
+
+export function makePermissionMatrixChange(
+  overrides: Partial<PermissionMatrixChange> = {},
+): PermissionMatrixChange {
+  return {
+    id: '00000000-0000-0000-0000-000000000101',
+    sequence: 1,
+    occurredAt: '2026-01-15T09:30:00Z',
+    actor: 'subject-admin',
+    personPseudonym: 'pseudonyme-admin',
+    profile: 'INTERVENANT',
+    permission: { ...PERSON_READ_PERMISSION },
+    grantedBefore: false,
+    grantedAfter: true,
+    ...overrides,
+  };
+}
+
+export function makePermissionChangePage(
+  overrides: Partial<PermissionMatrixChangePage> = {},
+): PermissionMatrixChangePage {
+  return {
+    items: [makePermissionMatrixChange()],
+    page: 0,
+    size: 20,
+    totalElements: 1,
+    totalPages: 1,
+    ...overrides,
+  };
+}
+
+export function makePermissionMatrixApi(
+  overrides: Partial<PermissionMatrixApi> = {},
+): PermissionMatrixApi {
+  return {
+    getMatrix: vi.fn<PermissionMatrixApi['getMatrix']>().mockResolvedValue(makePermissionMatrix()),
+    getEffectivePermissions: vi
+      .fn<PermissionMatrixApi['getEffectivePermissions']>()
+      .mockResolvedValue({ profile: 'ADMINISTRATEUR', effectivePermissions: [] }),
+    grantPermission: vi
+      .fn<PermissionMatrixApi['grantPermission']>()
+      .mockResolvedValue(makeProfilePermissions()),
+    revokePermission: vi
+      .fn<PermissionMatrixApi['revokePermission']>()
+      .mockResolvedValue(makeProfilePermissions()),
+    listHistory: vi
+      .fn<PermissionMatrixApi['listHistory']>()
+      .mockResolvedValue(makePermissionChangePage()),
     ...overrides,
   };
 }

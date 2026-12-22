@@ -7,17 +7,17 @@ Unify est une application privée de gestion associative (adhérents, élèves, 
 
 ## Stack
 
-| Composant        | Technologies                                                                 |
-| ---------------- | ---------------------------------------------------------------------------- |
-| Backend          | Java 25, Spring Boot 4.2.1, Maven multi-modules, architecture hexagonale, JPA/Hibernate, Flyway, PostgreSQL 17, springdoc OpenAPI |
-| Worker           | Java 25, Spring Boot 4.2.1 (traitements asynchrones et périodiques, port 8081) |
-| Web              | React 19, TypeScript 5.9, Vite 7, Vitest, ESLint, Prettier, Playwright       |
-| Mobile           | React Native 0.89 + TypeScript (squelette uniquement au lot 1)               |
-| Identité         | Keycloak 26 (auto-hébergé, base PostgreSQL dédiée)                            |
-| E-mails (dev)    | Mailpit (capture SMTP locale, aucun envoi réel)                               |
-| Observabilité    | OpenTelemetry (traces, métriques, logs OTLP), OTel Collector, Grafana 13, Loki 3, Tempo 3, Prometheus 3 |
-| Infra locale     | Docker Compose                                                                |
-| CI               | GitHub Actions (bloquante, seuils qualité ADR 0025)                           |
+| Composant     | Technologies                                                                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Backend       | Java 25, Spring Boot 4.2.1, Maven multi-modules, architecture hexagonale, JPA/Hibernate, Flyway, PostgreSQL 17, springdoc OpenAPI |
+| Worker        | Java 25, Spring Boot 4.2.1 (traitements asynchrones et périodiques, port 8081)                                                    |
+| Web           | React 19, TypeScript 5.9, Vite 7, Vitest, ESLint, Prettier, Playwright                                                            |
+| Mobile        | React Native 0.89 + TypeScript (squelette uniquement au lot 1)                                                                    |
+| Identité      | Keycloak 26 (auto-hébergé, base PostgreSQL dédiée)                                                                                |
+| E-mails (dev) | Mailpit (capture SMTP locale, aucun envoi réel)                                                                                   |
+| Observabilité | OpenTelemetry (traces, métriques, logs OTLP), OTel Collector, Grafana 13, Loki 3, Tempo 3, Prometheus 3                           |
+| Infra locale  | Docker Compose                                                                                                                    |
+| CI            | GitHub Actions (bloquante, seuils qualité ADR 0025)                                                                               |
 
 Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0018 à 0037 pour le lot 1) et le vocabulaire métier dans `GLOSSARY.md`.
 
@@ -43,21 +43,21 @@ d'environnement). Le compte administrateur initial de la console Keycloak est
 `KEYCLOAK_ADMIN_USERNAME` / `KEYCLOAK_ADMIN_PASSWORD` ; les comptes applicatifs sont créés via
 l'API Admin (tickets suivants).
 
-| Service         | URL / port                                                              |
-| --------------- | ----------------------------------------------------------------------- |
-| Web             | http://localhost:5173                                                   |
-| Backend (santé) | http://localhost:8080/api/v1/health                                     |
+| Service         | URL / port                                                                                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web             | http://localhost:5173                                                                                                                                             |
+| Backend (santé) | http://localhost:8080/api/v1/health                                                                                                                               |
 | OpenAPI runtime | http://localhost:8080/v3/api-docs (contrat versionné : `docs/api/openapi.yaml` ; Swagger UI non embarquée, webjar `swagger-ui` 5.36.0 vulnérable CVE-2026-144292) |
-| Worker (santé)  | http://localhost:8081/actuator/health/readiness                         |
-| Keycloak        | http://localhost:8180 (console admin ; realm `unify` : http://localhost:8180/realms/unify) |
-| Compte Keycloak | http://localhost:8180/realms/unify/account/ (profil, langue, MFA, codes de secours) |
-| Mailpit         | http://localhost:8025 (SMTP sur le port 1025)                           |
-| Grafana         | http://localhost:3000 (identifiants `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` dans `.env`) |
-| Prometheus      | http://localhost:9090 (métriques OTLP collectées par l'OTel Collector)  |
-| Tempo           | http://localhost:3200 (traces OTLP)                                     |
-| Loki            | http://localhost:3100 (logs OTLP)                                       |
-| OTel Collector  | `localhost:4317` (gRPC) et `localhost:4318` (HTTP)                       |
-| PostgreSQL      | `localhost:5432` (base applicative + base `keycloak`)                   |
+| Worker (santé)  | http://localhost:8081/actuator/health/readiness                                                                                                                   |
+| Keycloak        | http://localhost:8180 (console admin ; realm `unify` : http://localhost:8180/realms/unify)                                                                        |
+| Compte Keycloak | http://localhost:8180/realms/unify/account/ (profil, langue, MFA, codes de secours)                                                                               |
+| Mailpit         | http://localhost:8025 (SMTP sur le port 1025)                                                                                                                     |
+| Grafana         | http://localhost:3000 (identifiants `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` dans `.env`)                                                                  |
+| Prometheus      | http://localhost:9090 (métriques OTLP collectées par l'OTel Collector)                                                                                            |
+| Tempo           | http://localhost:3200 (traces OTLP)                                                                                                                               |
+| Loki            | http://localhost:3100 (logs OTLP)                                                                                                                                 |
+| OTel Collector  | `localhost:4317` (gRPC) et `localhost:4318` (HTTP)                                                                                                                |
+| PostgreSQL      | `localhost:5432` (base applicative + base `keycloak`)                                                                                                             |
 
 Vérifier l'état de tous les services :
 
@@ -133,11 +133,11 @@ Le module `backend/person` suit l'architecture hexagonale (`domain` pur, `applic
 et cas d'usage, `infrastructure` JPA et REST) ; le schéma est créé par la migration
 `V2__create_person.sql`.
 
-| Endpoint                          | Rôle                                                                 |
-| --------------------------------- | -------------------------------------------------------------------- |
-| `POST /api/v1/persons`            | Créer une Personne (`201` + en-tête `Location`), e-mail normalisé et unique (`409` sinon) |
-| `GET /api/v1/persons`             | Liste paginée (`page`, `size` de 1 à 100) et recherche `search` sur nom, prénom ou e-mail |
-| `GET /api/v1/persons/{id}`        | Fiche détaillée d'une Personne (`404` si introuvable)                |
+| Endpoint                              | Rôle                                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/persons`                | Créer une Personne (`201` + en-tête `Location`), e-mail normalisé et unique (`409` sinon)         |
+| `GET /api/v1/persons`                 | Liste paginée (`page`, `size` de 1 à 100) et recherche `search` sur nom, prénom ou e-mail         |
+| `GET /api/v1/persons/{id}`            | Fiche détaillée d'une Personne (`404` si introuvable)                                             |
 | `POST /api/v1/persons/{id}/anonymize` | Anonymisation irréversible des données personnelles sur demande RGPD (`200`, Personne anonymisée) |
 
 Les endpoints exigent un jeton Keycloak valide (`401` sinon) et la permission `person/person/READ`,
@@ -170,9 +170,9 @@ ils sont vérifiés côté serveur dans chaque cas d'usage (403 explicite `ACCES
 ArchUnit interdit toute dépendance directe entre contextes métier et tout usage d'une permission
 déclarée hors du contexte appelant.
 
-| Endpoint                 | Rôle                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------ |
-| `GET /api/v1/me`         | Profil de l'utilisateur authentifié : identité (nom, prénom, date de naissance), e-mail et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
+| Endpoint         | Rôle                                                                                                                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/me` | Profil de l'utilisateur authentifié : identité (nom, prénom, date de naissance), e-mail et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
 
 Au lot 1, seul le Profil Administrateur détient des permissions (gestion des comptes `identity/account/*`
 et des Personnes `person/person/{READ,CREATE,DELETE}`) ; aucun autre Profil ne peut gérer les comptes ni
@@ -235,9 +235,9 @@ migrations avec le rôle propriétaire (`POSTGRES_USER`). Sur `audit_logs`, `uni
 de `SELECT` et `INSERT` : toute tentative d'`UPDATE`, de `DELETE` ou de `TRUNCATE` échoue au niveau
 des droits PostgreSQL.
 
-| Endpoint                  | Rôle                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------- |
-| `GET /api/v1/audit-log`   | Journal d'audit trié par séquence décroissante, filtres `from`/`to` (période ISO 8601, `from` inclus / `to` exclu), `eventType`, `personId`, pagination `page`/`size` ; exige `identity/audit/READ` (Profil Administrateur) et renvoie `403` sinon |
+| Endpoint                | Rôle                                                                                                                                                                                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/audit-log` | Journal d'audit trié par séquence décroissante, filtres `from`/`to` (période ISO 8601, `from` inclus / `to` exclu), `eventType`, `personId`, pagination `page`/`size` ; exige `identity/audit/READ` (Profil Administrateur) et renvoie `403` sinon |
 
 Vérification de l'intégrité de la chaîne (signale une chaîne valide ou l'entrée altérée, avec code
 de sortie non nul en cas d'altération), en mode commande sans serveur HTTP :
@@ -271,9 +271,9 @@ développement, il devra être protégé par TLS ou mTLS. L'historique des conne
 d'audit étant conservés dans la même table append-only, la purge à 6 mois de l'historique des
 connexions (ADR 0027) relève du ticket 13 et devra préserver l'intégrité de la chaîne de hachage.
 
-| Endpoint                       | Rôle                                                                                                                    |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/v1/internal/auth-events` | Endpoint interne du listener SPI Keycloak, authentifié par `X-Unify-Service-Secret` ; écrit l'événement dans le journal d'audit |
+| Endpoint                            | Rôle                                                                                                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/internal/auth-events` | Endpoint interne du listener SPI Keycloak, authentifié par `X-Unify-Service-Secret` ; écrit l'événement dans le journal d'audit                   |
 | `GET /api/v1/me/login-history`      | Historique paginé des événements d'authentification de l'utilisateur authentifié (périmètre déduit du jeton, aucun autre utilisateur consultable) |
 
 ### Matrice des permissions : modification historisée et auditée (ADR 0021)
@@ -289,13 +289,13 @@ table en ajout seul pour le rôle applicatif `unify_app`) et tracée dans le jou
 (`PERMISSION_MATRIX_UPDATED`) dans la même transaction ; elle prend effet sur le contrôle d'accès
 des appels suivants, sans cache.
 
-| Endpoint                                                                             | Rôle                                                                                          |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `GET /api/v1/permission-matrix`                                                      | Matrice des cinq Profils, droits effectifs et catalogue complet ; exige `identity/permission-matrix/READ` |
-| `GET /api/v1/permission-matrix/profiles/{profile}/effective-permissions`             | Droits effectifs d'un Profil ; exige `identity/permission-matrix/READ`                        |
-| `POST /api/v1/permission-matrix/profiles/{profile}/permissions`                      | Attribue une permission du catalogue à un Profil ; exige `identity/permission-matrix/UPDATE`  |
-| `DELETE /api/v1/permission-matrix/profiles/{profile}/permissions/{module}/{feature}/{action}` | Retire une permission non protégée à un Profil ; exige `identity/permission-matrix/UPDATE`    |
-| `GET /api/v1/permission-matrix/history`                                              | Historique paginé des modifications (avant/après, auteur, date) ; exige `identity/permission-matrix/READ` |
+| Endpoint                                                                                      | Rôle                                                                                                      |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/permission-matrix`                                                               | Matrice des cinq Profils, droits effectifs et catalogue complet ; exige `identity/permission-matrix/READ` |
+| `GET /api/v1/permission-matrix/profiles/{profile}/effective-permissions`                      | Droits effectifs d'un Profil ; exige `identity/permission-matrix/READ`                                    |
+| `POST /api/v1/permission-matrix/profiles/{profile}/permissions`                               | Attribue une permission du catalogue à un Profil ; exige `identity/permission-matrix/UPDATE`              |
+| `DELETE /api/v1/permission-matrix/profiles/{profile}/permissions/{module}/{feature}/{action}` | Retire une permission non protégée à un Profil ; exige `identity/permission-matrix/UPDATE`                |
+| `GET /api/v1/permission-matrix/history`                                                       | Historique paginé des modifications (avant/après, auteur, date) ; exige `identity/permission-matrix/READ` |
 
 Seul le Profil Administrateur détient ces permissions au lot 1 ; tout autre Profil reçoit `403
 ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
@@ -325,11 +325,11 @@ garantit qu'aucun compte incohérent n'est laissé en base si l'API Admin Keyclo
 ou si l'envoi de l'e-mail échoue : l'erreur retournée est `503 IDENTITY_PROVIDER_UNAVAILABLE` avec
 un message explicite.
 
-| Endpoint                                                   | Rôle                                                                                                   |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `POST /api/v1/persons/{personId}/account`                  | Invite un Compte utilisateur avec un ou plusieurs Profils (`201` + `Location`) ; exige `identity/account/CREATE` |
-| `GET /api/v1/persons/{personId}/account`                   | Consulte l'état du Compte utilisateur et de l'invitation (`PENDING`/`ACCEPTED`) ; exige `identity/account/READ` |
-| `POST /api/v1/persons/{personId}/account/invitation/resend` | Renvoie l'e-mail d'action d'une invitation en attente ; exige `identity/account/UPDATE`                 |
+| Endpoint                                                    | Rôle                                                                                                             |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/persons/{personId}/account`                   | Invite un Compte utilisateur avec un ou plusieurs Profils (`201` + `Location`) ; exige `identity/account/CREATE` |
+| `GET /api/v1/persons/{personId}/account`                    | Consulte l'état du Compte utilisateur et de l'invitation (`PENDING`/`ACCEPTED`) ; exige `identity/account/READ`  |
+| `POST /api/v1/persons/{personId}/account/invitation/resend` | Renvoie l'e-mail d'action d'une invitation en attente ; exige `identity/account/UPDATE`                          |
 
 Seul le Profil Administrateur détient ces permissions au lot 1 ; tout autre Profil reçoit `403
 ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
@@ -358,13 +358,13 @@ sens `ASSIGNED`/`REMOVED` et Profils avant/après), désactivation (`ACCOUNT_DIS
 (`ACCOUNT_REACTIVATED`) et révocation de sessions (`ACCOUNT_SESSIONS_REVOKED`) est tracée dans le
 journal d'audit append-only (migration `V10__add_account_lifecycle_audit_events.sql`).
 
-| Endpoint                                                                 | Rôle                                                                                                  |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `POST /api/v1/persons/{personId}/account/profiles`                       | Attribue un Profil supplémentaire (`200`, Compte utilisateur mis à jour) ; exige `identity/account/UPDATE` |
-| `DELETE /api/v1/persons/{personId}/account/profiles/{profile}`           | Retire un Profil (sauf Élève / Adhérent) ; exige `identity/account/UPDATE`                             |
-| `POST /api/v1/persons/{personId}/account/deactivate`                     | Désactive le Compte utilisateur dans Keycloak et l'application ; exige `identity/account/UPDATE`       |
-| `POST /api/v1/persons/{personId}/account/reactivate`                     | Réactive un Compte utilisateur désactivé ; exige `identity/account/UPDATE`                             |
-| `POST /api/v1/persons/{personId}/account/sessions/revoke`                | Révoque les sessions actives via l'API Admin Keycloak (`204`) ; exige `identity/account/UPDATE`        |
+| Endpoint                                                       | Rôle                                                                                                       |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/persons/{personId}/account/profiles`             | Attribue un Profil supplémentaire (`200`, Compte utilisateur mis à jour) ; exige `identity/account/UPDATE` |
+| `DELETE /api/v1/persons/{personId}/account/profiles/{profile}` | Retire un Profil (sauf Élève / Adhérent) ; exige `identity/account/UPDATE`                                 |
+| `POST /api/v1/persons/{personId}/account/deactivate`           | Désactive le Compte utilisateur dans Keycloak et l'application ; exige `identity/account/UPDATE`           |
+| `POST /api/v1/persons/{personId}/account/reactivate`           | Réactive un Compte utilisateur désactivé ; exige `identity/account/UPDATE`                                 |
+| `POST /api/v1/persons/{personId}/account/sessions/revoke`      | Révoque les sessions actives via l'API Admin Keycloak (`204`) ; exige `identity/account/UPDATE`            |
 
 Seul le Profil Administrateur détient `identity/account/UPDATE` au lot 1 ; tout autre Profil reçoit
 `403 ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
@@ -383,10 +383,10 @@ prénom) est également remplacée par ces valeurs anonymes. Chaque action produ
 dans le journal d'audit append-only sans altérer les entrées existantes ; le journal reste lisible
 après anonymisation grâce à l'identifiant pseudonymisé HMAC-SHA256 de la Personne.
 
-| Endpoint                                       | Rôle                                                                                                       |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `DELETE /api/v1/persons/{personId}/account`    | Supprime définitivement le Compte utilisateur dans Keycloak et l'application (`204`) ; exige `identity/account/DELETE` ; trace `ACCOUNT_DELETED` |
-| `POST /api/v1/persons/{id}/anonymize`          | Anonymise irréversiblement une Personne (`200`, Personne anonymisée) ; exige `person/person/DELETE` ; trace `PERSON_ANONYMIZED` |
+| Endpoint                                    | Rôle                                                                                                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DELETE /api/v1/persons/{personId}/account` | Supprime définitivement le Compte utilisateur dans Keycloak et l'application (`204`) ; exige `identity/account/DELETE` ; trace `ACCOUNT_DELETED` |
+| `POST /api/v1/persons/{id}/anonymize`       | Anonymise irréversiblement une Personne (`200`, Personne anonymisée) ; exige `person/person/DELETE` ; trace `PERSON_ANONYMIZED`                  |
 
 Si l'API Admin Keycloak est indisponible lors de la suppression ou lors de l'anonymisation d'une
 Personne rattachée à un Compte utilisateur, aucun état applicatif n'est modifié et l'erreur est
@@ -455,16 +455,19 @@ déconnexion passe par l'endpoint de fin de session Keycloak. L'expiration du je
 renouvellement silencieux tenté, sinon retour à l'écran de connexion avec un message dédié.
 
 L'espace authentifié (`/` tableau de bord, `/profil` page profil, `/personnes` administration des
-Personnes réservée à l'Administrateur) appelle l'API via
+Personnes et `/permissions` matrice des permissions, ces deux dernières réservées à
+l'Administrateur) appelle l'API via
 `VITE_API_BASE_URL` (défaut `http://localhost:8080`, surchargeable au build Docker Compose) avec
 le jeton d'accès en `Authorization: Bearer`. Il propose un tableau de bord adapté aux Profils, le
 profil (identité, e-mail, Profils attribués), l'administration des Personnes (liste paginée avec
-recherche par nom, prénom ou e-mail, création via un formulaire validé, fiche détaillée), le choix
-français/arabe avec RTL complet (direction, police Noto Sans Arabic auto-hébergée, mise en page en
-propriétés logiques, langue transmise à Keycloak via `ui_locales`) et le thème clair/sombre
-(système par défaut, préférence conservée dans `localStorage`, retour possible au suivi du
-système). Les formats régionaux restent français quelle que soit la langue : date JJ/MM/AAAA,
-heure 24 h, devise EUR, fuseau `Europe/Paris`.
+recherche par nom, prénom ou e-mail, création via un formulaire validé, fiche détaillée), la
+matrice des permissions (droits effectifs de chaque Profil, attribution ou retrait avec
+confirmation, permissions du module identité présentées comme verrouillées, historique paginé des
+modifications), le choix français/arabe avec RTL complet (direction, police Noto Sans Arabic
+auto-hébergée, mise en page en propriétés logiques, langue transmise à Keycloak via `ui_locales`)
+et le thème clair/sombre (système par défaut, préférence conservée dans `localStorage`, retour
+possible au suivi du système). Les formats régionaux restent français quelle que soit la langue :
+date JJ/MM/AAAA, heure 24 h, devise EUR, fuseau `Europe/Paris`.
 
 ### Mobile
 
@@ -478,18 +481,18 @@ npm run typecheck
 
 Les seuils sont définis par l'ADR 0025 et appliqués par la CI (`.github/workflows/ci.yml`) :
 
-| Contrôle                        | Outil                                                | Seuil / règle                                         |
-| ------------------------------- | ---------------------------------------------------- | ----------------------------------------------------- |
-| Formatage Java                  | Spotless (google-java-format, fins de ligne UNIX)    | Échec si non conforme                                 |
-| Style Java                      | Checkstyle                                           | 0 violation ; complexité cyclomatique ≤ 10            |
-| Architecture                    | ArchUnit                                             | `domain` sans framework ; `infrastructure → application → domain` ; pas de dépendance croisée entre contextes |
-| Couverture backend              | JaCoCo                                              | ≥ 80 % lignes et ≥ 80 % branches (hors DTO/généré)    |
-| Vulnérabilités backend          | OWASP dependency-check (`-Psecurity`)                | Échec si CVSS ≥ 9                                     |
-| Frontend                        | ESLint (strict type-checked) + Prettier              | 0 erreur ; complexité ≤ 10                            |
-| Couverture frontend             | Vitest + `@vitest/coverage-v8`                       | ≥ 80 % lignes, branches, fonctions, instructions      |
-| Vulnérabilités npm              | `npm audit --audit-level=critical`                   | Échec sur vulnérabilité critique                      |
-| Bout en bout                    | Playwright (Chromium)                                | Scénario de fumée sur le build de production          |
-| Configuration Compose           | `docker compose config --quiet`                      | Configuration valide                                  |
+| Contrôle               | Outil                                             | Seuil / règle                                                                                                 |
+| ---------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Formatage Java         | Spotless (google-java-format, fins de ligne UNIX) | Échec si non conforme                                                                                         |
+| Style Java             | Checkstyle                                        | 0 violation ; complexité cyclomatique ≤ 10                                                                    |
+| Architecture           | ArchUnit                                          | `domain` sans framework ; `infrastructure → application → domain` ; pas de dépendance croisée entre contextes |
+| Couverture backend     | JaCoCo                                            | ≥ 80 % lignes et ≥ 80 % branches (hors DTO/généré)                                                            |
+| Vulnérabilités backend | OWASP dependency-check (`-Psecurity`)             | Échec si CVSS ≥ 9                                                                                             |
+| Frontend               | ESLint (strict type-checked) + Prettier           | 0 erreur ; complexité ≤ 10                                                                                    |
+| Couverture frontend    | Vitest + `@vitest/coverage-v8`                    | ≥ 80 % lignes, branches, fonctions, instructions                                                              |
+| Vulnérabilités npm     | `npm audit --audit-level=critical`                | Échec sur vulnérabilité critique                                                                              |
+| Bout en bout           | Playwright (Chromium)                             | Scénario de fumée sur le build de production                                                                  |
+| Configuration Compose  | `docker compose config --quiet`                   | Configuration valide                                                                                          |
 
 ## Arborescence
 
