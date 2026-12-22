@@ -21,9 +21,10 @@ seront traités au lot déploiement (ADR 0024, 0029, 0034).
 | `grafana`       | `grafana/grafana:13.4.0`           | `3000`               | HTTP `GET /api/health`                                                |
 
 Tous les services partagent le réseau bridge dédié `unify_app` et ont une politique de
-redémarrage `restart: unless-stopped`. Le backend et Keycloak attendent `postgres` en état
-`service_healthy` (`depends_on`) ; Grafana attend `prometheus` (`service_healthy`) puis `tempo` et
-`loki` (`service_started`). Tous les ports publiés sont liés à `127.0.0.1`.
+redémarrage `restart: unless-stopped`. Le backend attend `postgres` puis Keycloak (nécessaire au
+chargement des données de démonstration en développement) en état `service_healthy`, et Keycloak
+attend `postgres` (`service_healthy`) ; Grafana attend `prometheus` (`service_healthy`) puis
+`tempo` et `loki` (`service_started`). Tous les ports publiés sont liés à `127.0.0.1`.
 
 Le backend et le worker sont compilés sur **JDK 25** dans l'image `maven:3.9-eclipse-temurin-25`
 et s'exécutent sur **JRE 25 Alpine** (`eclipse-temurin:25-jre-alpine`) avec l'utilisateur non root
@@ -63,10 +64,13 @@ cp .env.example .env
 | `SMTP_SSL`                 | Connexion SMTP implicite TLS (`true`/`false`)         | non (défaut `false`) | `false` |
 | `GRAFANA_ADMIN_USER`       | Administrateur initial de Grafana                     | non (défaut `admin`) | `admin` |
 | `GRAFANA_ADMIN_PASSWORD`   | Mot de passe de l'administrateur Grafana initial      | **oui** | `change-me-local-dev`   |
+| `SPRING_PROFILES_ACTIVE`   | Profils Spring actifs pour le backend (`dev` par défaut dans Compose ; `prod` en production) | non (défaut `dev`) | `dev` |
+| `UNIFY_DEMO_ENABLED`       | Chargement des données fictives de démonstration sous profils `dev`/`test` uniquement (jamais en production) | non (défaut `true` en dev/test) | `true` |
 
 Variables lues par les applications et injectées par Compose (non exposées dans `.env.example`) :
 
-- `backend` : `SPRING_DATASOURCE_URL` (`jdbc:postgresql://postgres:5432/<POSTGRES_DB>`),
+- `backend` : `SPRING_PROFILES_ACTIVE` (`dev` par défaut dans Compose), `UNIFY_DEMO_ENABLED`
+  (`true` par défaut, effectif uniquement sous profils `dev`/`test`), `SPRING_DATASOURCE_URL` (`jdbc:postgresql://postgres:5432/<POSTGRES_DB>`),
   `SPRING_DATASOURCE_USERNAME=unify_app`, `SPRING_DATASOURCE_PASSWORD` (depuis `APP_DB_PASSWORD`),
   `SPRING_FLYWAY_USER` (depuis `POSTGRES_USER`) et `SPRING_FLYWAY_PASSWORD` (depuis
   `POSTGRES_PASSWORD`) pour que Flyway migre avec le rôle propriétaire superutilisateur tandis que
@@ -260,6 +264,30 @@ Comportement attendu :
   TOTP à la première connexion, puis se connecter à la SPA.
 
 Procédure détaillée et vérifications : `docs/operations/ticket-06-validation-manuelle.md`.
+
+## Données de démonstration (développement et test uniquement)
+
+Avec la pile de développement (`SPRING_PROFILES_ACTIVE=dev` par défaut pour le service `backend`
+dans `compose.yaml`), le backend charge automatiquement au démarrage cinq Personnes et Comptes
+utilisateur fictifs couvrant les cinq Profils, sans aucune donnée personnelle réelle :
+
+| Compte fictif (e-mail)          | Profils                                            |
+| ------------------------------- | -------------------------------------------------- |
+| `admin.demo@example.test`       | `ADMINISTRATEUR`, `ELEVE_ADHERENT`                 |
+| `personnel.demo@example.test`   | `PERSONNEL_ADMINISTRATIF`, `ELEVE_ADHERENT`        |
+| `intervenant.demo@example.test` | `INTERVENANT`, `ELEVE_ADHERENT`                    |
+| `eleve.demo@example.test`       | `ELEVE_ADHERENT`                                   |
+| `parent.demo@example.test`      | `PARENT_RESPONSABLE_LEGAL`, `ELEVE_ADHERENT`       |
+
+Le chargement est idempotent et rejouable (relancer le backend ne crée aucun doublon ni e-mail
+supplémentaire) ; les utilisateurs Keycloak sont créés sans mot de passe et leur e-mail d'action
+est consultable sur http://localhost:8025 (Mailpit). Le MFA TOTP est exigé pour les Profils
+`ADMINISTRATEUR` et `PERSONNEL_ADMINISTRATIF`. En production (profil `prod` ou aucun profil
+`dev`/`test`), ce jeu de données n'est jamais chargé ; `UNIFY_DEMO_ENABLED=false` (dans `.env` ou
+l'environnement du conteneur) permet aussi de le désactiver en développement. Le chargement est
+ignoré en mode commande (amorçage du premier Administrateur ou vérification de la chaîne d'audit).
+Le détail de la validation manuelle figure dans
+`docs/operations/ticket-19-validation-manuelle.md`.
 
 ## Observabilité
 

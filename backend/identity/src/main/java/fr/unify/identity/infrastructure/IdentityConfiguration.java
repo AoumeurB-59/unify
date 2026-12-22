@@ -19,6 +19,7 @@ import fr.unify.identity.application.InviteUserAccountUseCase;
 import fr.unify.identity.application.ListAuditEntriesUseCase;
 import fr.unify.identity.application.ListMyLoginHistoryUseCase;
 import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
+import fr.unify.identity.application.LoadDemoDataUseCase;
 import fr.unify.identity.application.PermissionCatalogPort;
 import fr.unify.identity.application.PermissionMatrixChangeRepository;
 import fr.unify.identity.application.PermissionMatrixRepository;
@@ -230,6 +231,15 @@ public class IdentityConfiguration {
   GetUserAccountUseCase getUserAccountUseCase(
       UserAccountRepository accounts, AuthorizationPort authorization) {
     return new GetUserAccountUseCase(accounts, authorization);
+  }
+
+  @Bean
+  LoadDemoDataUseCase loadDemoDataUseCase(
+      UserAccountRepository accounts,
+      PersonProvisioningPort persons,
+      IdentityProviderPort identityProvider,
+      AuditLogRecorder auditLog) {
+    return new LoadDemoDataUseCase(accounts, persons, identityProvider, auditLog);
   }
 
   @Bean

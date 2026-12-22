@@ -34,6 +34,8 @@ unify:
     first-name: ${UNIFY_BOOTSTRAP_FIRST_NAME:}
     birth-date: ${UNIFY_BOOTSTRAP_BIRTH_DATE:}
     phone: ${UNIFY_BOOTSTRAP_PHONE:}
+  demo:
+    enabled: ${UNIFY_DEMO_ENABLED:false}
   audit:
     pseudonym-key: ${UNIFY_AUDIT_PSEUDONYM_KEY:}
     verify:
