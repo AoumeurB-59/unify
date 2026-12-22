@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { AccountApiError, type UserAccountApi } from './api/accounts';
 import type { AuditApi } from './api/audit';
 import type { LoginHistoryApi } from './api/loginHistory';
 import type { PermissionMatrixApi } from './api/permissions';
@@ -25,6 +26,7 @@ import {
   makeProfile,
   makeProfileApi,
   makeUser,
+  makeUserAccountApi,
 } from './test/fixtures';
 
 function renderApp(
@@ -32,6 +34,7 @@ function renderApp(
   profileApi: ProfileApi = makeProfileApi(),
   personApi: PersonApi = makePersonApi(),
   permissionApi: PermissionMatrixApi = makePermissionMatrixApi(),
+  accountApi: UserAccountApi = makeUserAccountApi(),
   auditApi: AuditApi = makeAuditApi(),
   loginHistoryApi: LoginHistoryApi = makeLoginHistoryApi(),
 ) {
@@ -40,6 +43,7 @@ function renderApp(
       auth={auth}
       profileApi={profileApi}
       personApi={personApi}
+      accountApi={accountApi}
       permissionApi={permissionApi}
       auditApi={auditApi}
       loginHistoryApi={loginHistoryApi}
@@ -423,11 +427,14 @@ describe('administration des Personnes', () => {
 
   it('cache le lien et refuse l’écran à un Profil non Administrateur', async () => {
     const personApi = makePersonApi();
+    const accountApi = makeUserAccountApi();
     window.history.replaceState({}, '', '/personnes');
     renderApp(
       authenticatedAuth(),
       makeProfileApi(makeProfile({ profiles: ['INTERVENANT'] })),
       personApi,
+      makePermissionMatrixApi(),
+      accountApi,
     );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -435,7 +442,85 @@ describe('administration des Personnes', () => {
     );
     expect(screen.queryByRole('link', { name: 'Personnes' })).not.toBeInTheDocument();
     expect(personApi.listPersons).not.toHaveBeenCalled();
+    expect(accountApi.getAccount).not.toHaveBeenCalled();
   });
+
+  it('refuse le détail de la Personne et la gestion des Comptes utilisateur à un Profil non Administrateur', async () => {
+    const personApi = makePersonApi();
+    const accountApi = makeUserAccountApi();
+    window.history.replaceState({}, '', `/personnes/${TEST_PERSON.id}`);
+    renderApp(
+      authenticatedAuth(),
+      makeProfileApi(makeProfile({ profiles: ['PERSONNEL_ADMINISTRATIF'] })),
+      personApi,
+      makePermissionMatrixApi(),
+      accountApi,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Accès refusé. Cette section est réservée aux administrateurs.',
+    );
+    expect(
+      screen.queryByRole('heading', { level: 3, name: 'Compte utilisateur' }),
+    ).not.toBeInTheDocument();
+    expect(personApi.getPerson).not.toHaveBeenCalled();
+    expect(accountApi.getAccount).not.toHaveBeenCalled();
+  });
+
+  it('affiche la gestion du Compte utilisateur sur le détail de la Personne pour un Administrateur', async () => {
+    const accountApi = makeUserAccountApi();
+    window.history.replaceState({}, '', `/personnes/${TEST_PERSON.id}`);
+    renderApp(
+      authenticatedAuth(),
+      makeProfileApi(),
+      makePersonApi(),
+      makePermissionMatrixApi(),
+      accountApi,
+    );
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Fiche de la Personne' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Compte utilisateur' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Invitation en attente')).toBeInTheDocument();
+    expect(accountApi.getAccount).toHaveBeenCalledWith(TEST_USER.accessToken, TEST_PERSON.id);
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Anonymisation RGPD' }),
+    ).toBeInTheDocument();
+  }, 15_000);
+
+  it('invite un Compte utilisateur depuis le détail de la Personne', async () => {
+    const user = userEvent.setup();
+    const accountApi = makeUserAccountApi({
+      getAccount: vi
+        .fn<UserAccountApi['getAccount']>()
+        .mockRejectedValue(new AccountApiError(404, 'ACCOUNT_NOT_FOUND')),
+    });
+    window.history.replaceState({}, '', `/personnes/${TEST_PERSON.id}`);
+    renderApp(
+      authenticatedAuth(),
+      makeProfileApi(),
+      makePersonApi(),
+      makePermissionMatrixApi(),
+      accountApi,
+    );
+
+    expect(
+      await screen.findByRole('heading', { level: 4, name: 'Inviter un Compte utilisateur' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Intervenant' }));
+    await user.click(screen.getByRole('button', { name: 'Envoyer l’invitation' }));
+    await waitFor(() => {
+      expect(accountApi.inviteAccount).toHaveBeenCalledWith(TEST_USER.accessToken, TEST_PERSON.id, [
+        'INTERVENANT',
+        'ELEVE_ADHERENT',
+      ]);
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Invitation envoyée.');
+    expect(screen.getByText('Invitation en attente')).toBeInTheDocument();
+  }, 15_000);
 
   it('n’affiche pas le lien Personnes à un Profil non Administrateur', async () => {
     renderApp(
@@ -543,6 +628,7 @@ describe('journal d’audit et historique des connexions', () => {
       makeProfileApi(),
       makePersonApi(),
       makePermissionMatrixApi(),
+      makeUserAccountApi(),
       auditApi,
     );
     await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
@@ -572,6 +658,7 @@ describe('journal d’audit et historique des connexions', () => {
       nonAdminProfile,
       makePersonApi(),
       makePermissionMatrixApi(),
+      makeUserAccountApi(),
       auditApi,
     );
     await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
@@ -584,6 +671,7 @@ describe('journal d’audit et historique des connexions', () => {
       nonAdminProfile,
       makePersonApi(),
       makePermissionMatrixApi(),
+      makeUserAccountApi(),
       auditApi,
     );
 
@@ -605,6 +693,7 @@ describe('journal d’audit et historique des connexions', () => {
       makeProfileApi(makeProfile({ profiles: ['ELEVE_ADHERENT'] })),
       makePersonApi(),
       makePermissionMatrixApi(),
+      makeUserAccountApi(),
       makeAuditApi(),
       loginHistoryApi,
     );

@@ -1,4 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react';
+import { httpUserAccountApi, type UserAccountApi } from './api/accounts';
 import { httpAuditApi, type AuditApi } from './api/audit';
 import { httpLoginHistoryApi, type LoginHistoryApi } from './api/loginHistory';
 import { httpPermissionMatrixApi, type PermissionMatrixApi } from './api/permissions';
@@ -17,6 +18,7 @@ export interface AppProps {
   auth?: AuthClient;
   profileApi?: ProfileApi;
   personApi?: PersonApi;
+  accountApi?: UserAccountApi;
   permissionApi?: PermissionMatrixApi;
   auditApi?: AuditApi;
   loginHistoryApi?: LoginHistoryApi;
@@ -74,6 +76,7 @@ function AppContent({
   auth,
   profileApi,
   personApi,
+  accountApi,
   permissionApi,
   auditApi,
   loginHistoryApi,
@@ -138,6 +141,7 @@ function AppContent({
           user={state.user}
           profileApi={profileApi}
           personApi={personApi}
+          accountApi={accountApi}
           permissionApi={permissionApi}
           auditApi={auditApi}
           loginHistoryApi={loginHistoryApi}
@@ -178,6 +182,7 @@ export function App({
   auth = oidcAuthClient,
   profileApi = httpProfileApi,
   personApi = httpPersonApi,
+  accountApi = httpUserAccountApi,
   permissionApi = httpPermissionMatrixApi,
   auditApi = httpAuditApi,
   loginHistoryApi = httpLoginHistoryApi,
@@ -188,6 +193,7 @@ export function App({
         auth={auth}
         profileApi={profileApi}
         personApi={personApi}
+        accountApi={accountApi}
         permissionApi={permissionApi}
         auditApi={auditApi}
         loginHistoryApi={loginHistoryApi}

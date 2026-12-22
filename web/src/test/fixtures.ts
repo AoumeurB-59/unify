@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { UserAccount, UserAccountApi } from '../api/accounts';
 import type { AuditApi, AuditEntry, AuditEntryPage } from '../api/audit';
 import type { LoginHistoryApi, LoginHistoryEntry, LoginHistoryPage } from '../api/loginHistory';
 import type {
@@ -86,6 +87,41 @@ export function makePersonApi(overrides: Partial<PersonApi> = {}): PersonApi {
     listPersons: vi.fn<PersonApi['listPersons']>().mockResolvedValue(makePersonPage()),
     getPerson: vi.fn<PersonApi['getPerson']>().mockResolvedValue(TEST_PERSON),
     createPerson: vi.fn<PersonApi['createPerson']>().mockResolvedValue(TEST_PERSON),
+    anonymizePerson: vi.fn<PersonApi['anonymizePerson']>().mockResolvedValue(TEST_PERSON),
+    ...overrides,
+  };
+}
+
+export const TEST_USER_ACCOUNT: UserAccount = {
+  id: '00000000-0000-0000-0000-000000000020',
+  personId: TEST_PERSON.id,
+  status: 'ACTIVE',
+  invitationStatus: 'PENDING',
+  profiles: ['INTERVENANT', 'ELEVE_ADHERENT'],
+  createdAt: '2026-01-15T09:30:00Z',
+};
+
+export function makeUserAccount(overrides: Partial<UserAccount> = {}): UserAccount {
+  return { ...TEST_USER_ACCOUNT, ...overrides };
+}
+
+export function makeUserAccountApi(overrides: Partial<UserAccountApi> = {}): UserAccountApi {
+  return {
+    getAccount: vi.fn<UserAccountApi['getAccount']>().mockResolvedValue(TEST_USER_ACCOUNT),
+    inviteAccount: vi.fn<UserAccountApi['inviteAccount']>().mockResolvedValue(TEST_USER_ACCOUNT),
+    resendInvitation: vi
+      .fn<UserAccountApi['resendInvitation']>()
+      .mockResolvedValue(TEST_USER_ACCOUNT),
+    assignProfile: vi.fn<UserAccountApi['assignProfile']>().mockResolvedValue(TEST_USER_ACCOUNT),
+    removeProfile: vi.fn<UserAccountApi['removeProfile']>().mockResolvedValue(TEST_USER_ACCOUNT),
+    deactivateAccount: vi
+      .fn<UserAccountApi['deactivateAccount']>()
+      .mockResolvedValue(makeUserAccount({ status: 'DISABLED' })),
+    reactivateAccount: vi
+      .fn<UserAccountApi['reactivateAccount']>()
+      .mockResolvedValue(TEST_USER_ACCOUNT),
+    revokeSessions: vi.fn<UserAccountApi['revokeSessions']>().mockResolvedValue(undefined),
+    deleteAccount: vi.fn<UserAccountApi['deleteAccount']>().mockResolvedValue(undefined),
     ...overrides,
   };
 }

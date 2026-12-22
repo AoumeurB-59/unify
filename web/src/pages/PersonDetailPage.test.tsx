@@ -1,10 +1,11 @@
 import userEvent from '@testing-library/user-event';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UserAccountApi } from '../api/accounts';
 import { PersonApiError, type Person, type PersonApi } from '../api/persons';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
-import { TEST_PERSON, makePerson, makePersonApi } from '../test/fixtures';
+import { TEST_PERSON, makePerson, makePersonApi, makeUserAccountApi } from '../test/fixtures';
 import { PersonDetailPage } from './PersonDetailPage';
 
 const ACCESS_TOKEN = 'jeton-test';
@@ -12,12 +13,14 @@ const PERSON_ID = TEST_PERSON.id;
 
 interface RenderOptions {
   api?: PersonApi;
+  accountApi?: UserAccountApi;
   language?: 'fr' | 'ar';
   onBack?: () => void;
 }
 
 function renderDetail({
   api = makePersonApi(),
+  accountApi = makeUserAccountApi(),
   language = 'fr',
   onBack = vi.fn<() => void>(),
 }: RenderOptions = {}) {
@@ -26,13 +29,14 @@ function renderDetail({
     <PreferencesProvider>
       <PersonDetailPage
         personApi={api}
+        accountApi={accountApi}
         accessToken={ACCESS_TOKEN}
         personId={PERSON_ID}
         onBack={onBack}
       />
     </PreferencesProvider>,
   );
-  return { api, onBack };
+  return { api, accountApi, onBack };
 }
 
 beforeEach(() => {
@@ -147,6 +151,62 @@ describe('PersonDetailPage en français', () => {
       'Votre session a expiré. Veuillez vous reconnecter.',
     );
   });
+
+  it('affiche la gestion du Compte utilisateur et l’anonymisation RGPD sous le détail', async () => {
+    const getAccount = vi.fn<UserAccountApi['getAccount']>();
+    getAccount.mockResolvedValue({
+      id: '00000000-0000-0000-0000-000000000020',
+      personId: PERSON_ID,
+      status: 'ACTIVE',
+      invitationStatus: 'PENDING',
+      profiles: ['INTERVENANT', 'ELEVE_ADHERENT'],
+      createdAt: '2026-01-15T09:30:00Z',
+    });
+    renderDetail({ accountApi: makeUserAccountApi({ getAccount }) });
+
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Compte utilisateur' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Anonymisation RGPD' }),
+    ).toBeInTheDocument();
+    expect(getAccount).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID);
+    expect(await screen.findByText('Invitation en attente')).toBeInTheDocument();
+  }, 15_000);
+
+  it('anonymise la Personne après confirmation et actualise le détail', async () => {
+    const user = userEvent.setup();
+    const anonymized = makePerson({
+      lastName: 'Anonymisé',
+      firstName: 'Anonymisé',
+      birthDate: '1900-01-01',
+      email: 'anonyme-123@anonyme.invalid',
+      phone: null,
+    });
+    const anonymizePerson = vi.fn<PersonApi['anonymizePerson']>().mockResolvedValue(anonymized);
+    renderDetail({ api: makePersonApi({ anonymizePerson }) });
+
+    expect(await screen.findByText('Dupont')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Anonymiser la Personne (RGPD)' }));
+    expect(
+      screen.getByRole('dialog', { name: 'Confirmer l’anonymisation RGPD' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirmer' }));
+
+    await waitFor(() => {
+      expect(anonymizePerson).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID);
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Personne anonymisée.');
+    expect(screen.getByText('Nom').nextElementSibling).toHaveTextContent('Anonymisé');
+    expect(screen.getByText('Prénom').nextElementSibling).toHaveTextContent('Anonymisé');
+    expect(screen.getByText('Date de naissance').nextElementSibling).toHaveTextContent(
+      '01/01/1900',
+    );
+    expect(screen.getByText('E-mail').nextElementSibling).toHaveTextContent(
+      'anonyme-123@anonyme.invalid',
+    );
+    expect(screen.getByText('Téléphone').nextElementSibling).toHaveTextContent('Non renseigné');
+  }, 15_000);
 });
 
 describe('PersonDetailPage en arabe', () => {
@@ -173,4 +233,25 @@ describe('PersonDetailPage en arabe', () => {
     expect(screen.getByText('الهاتف').nextElementSibling).toHaveTextContent('غير مُدخل');
     expect(screen.getByRole('button', { name: 'العودة إلى القائمة' })).toBeInTheDocument();
   });
+
+  it('affiche la gestion du Compte utilisateur et l’anonymisation en arabe RTL', async () => {
+    const user = userEvent.setup();
+    renderDetail({
+      accountApi: makeUserAccountApi({
+        getAccount: vi.fn<UserAccountApi['getAccount']>().mockRejectedValue(new Error('réseau')),
+      }),
+      language: 'ar',
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'حساب المستخدم' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'إخفاء الهوية وفقًا للائحة GDPR' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'إخفاء هوية الشخص (GDPR)' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('تعذّر تحميل حساب المستخدم.');
+    await user.click(screen.getByRole('button', { name: 'إخفاء هوية الشخص (GDPR)' }));
+    expect(screen.getByRole('dialog', { name: 'تأكيد إخفاء الهوية' })).toBeInTheDocument();
+  }, 15_000);
 });

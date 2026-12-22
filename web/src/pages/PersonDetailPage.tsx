@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
+import type { UserAccountApi } from '../api/accounts';
 import type { Person, PersonApi } from '../api/persons';
+import { PersonAccountSection } from '../components/PersonAccountSection';
+import { PersonAnonymizeSection } from '../components/PersonAnonymizeSection';
 import { PersonLoadErrorPanel } from '../components/PersonLoadErrorPanel';
 import { formatIsoDate } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
@@ -12,6 +15,7 @@ type DetailState =
 
 interface PersonDetailPageProps {
   personApi: PersonApi;
+  accountApi: UserAccountApi;
   accessToken: string;
   personId: string;
   onBack: () => void;
@@ -43,6 +47,7 @@ function PersonDetails({ person }: { person: Person }) {
 
 export function PersonDetailPage({
   personApi,
+  accountApi,
   accessToken,
   personId,
   onBack,
@@ -91,7 +96,25 @@ export function PersonDetailPage({
   } else if (state.status === 'error') {
     content = <PersonLoadErrorPanel reason={state.reason} scope="detail" onRetry={handleRetry} />;
   } else {
-    content = <PersonDetails person={state.person} />;
+    const person = state.person;
+    content = (
+      <>
+        <PersonDetails person={person} />
+        <PersonAccountSection
+          accountApi={accountApi}
+          accessToken={accessToken}
+          personId={personId}
+        />
+        <PersonAnonymizeSection
+          personApi={personApi}
+          accessToken={accessToken}
+          personId={personId}
+          onAnonymized={(updated) => {
+            setState({ status: 'ready', person: updated });
+          }}
+        />
+      </>
+    );
   }
 
   return (

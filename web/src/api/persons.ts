@@ -42,6 +42,7 @@ export interface PersonApi {
   listPersons: (accessToken: string, params?: PersonSearchParams) => Promise<PersonPage>;
   getPerson: (accessToken: string, id: string) => Promise<Person>;
   createPerson: (accessToken: string, input: CreatePersonInput) => Promise<Person>;
+  anonymizePerson: (accessToken: string, id: string) => Promise<Person>;
 }
 
 export const DEFAULT_PERSON_PAGE_SIZE = 20;
@@ -216,6 +217,21 @@ export class HttpPersonApi implements PersonApi {
       headers: buildHeaders(accessToken, true),
       body: JSON.stringify(input),
     });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    const body: unknown = await response.json();
+    return parsePerson(body);
+  }
+
+  async anonymizePerson(accessToken: string, id: string): Promise<Person> {
+    const response = await this.fetchImpl(
+      `${this.baseUrl}/api/v1/persons/${encodeURIComponent(id)}/anonymize`,
+      {
+        method: 'POST',
+        headers: buildHeaders(accessToken),
+      },
+    );
     if (!response.ok) {
       throw await toApiError(response);
     }
