@@ -29,5 +29,5 @@ Thumbs.db
 .claude/worktrees/
 .scratch/
 
-# Environnement Bruno local (jetons à ne pas versionner)
-bruno/unify-api/environments/local.bru
+# Collection Bruno locale (jetons et requêtes non versionnés)
+bruno/
