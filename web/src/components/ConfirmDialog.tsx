@@ -1,29 +1,13 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
-
-function cycleDialogFocus(
-  dialog: HTMLElement | null,
-  event: KeyboardEvent<HTMLElement>,
-  shiftKey: boolean,
-): void {
-  if (dialog === null) {
-    return;
-  }
-  const focusable = Array.from(
-    dialog.querySelectorAll<HTMLButtonElement>('button:not([disabled])'),
-  );
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (first === undefined || last === undefined) {
-    return;
-  }
-  if (!shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-  } else if (shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  }
-}
+import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export interface ConfirmDialogProps {
   title: string;
@@ -34,6 +18,24 @@ export interface ConfirmDialogProps {
   submitting: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+}
+
+function cycleDialogFocus(event: KeyboardEvent<HTMLDivElement>) {
+  const focusable = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])'),
+  );
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (first === undefined || last === undefined) {
+    return;
+  }
+  if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  } else if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  }
 }
 
 export function ConfirmDialog({
@@ -47,62 +49,59 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const dialogRef = useRef<HTMLElement>(null);
-  const titleId = useId();
-  const descriptionId = useId();
+  const triggerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    triggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     confirmRef.current?.focus();
-    return () => {
-      if (trigger?.isConnected) {
-        trigger.focus();
-      }
-    };
   }, []);
 
-  function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === 'Escape' && !submitting) {
-      event.stopPropagation();
+  function handleOpenChange(open: boolean) {
+    if (!open && !submitting) {
       onCancel();
-    } else if (event.key === 'Tab') {
-      cycleDialogFocus(dialogRef.current, event, event.shiftKey);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Tab') {
+      cycleDialogFocus(event);
     }
   }
 
   return (
-    <div className="dialog-overlay">
-      <section
-        ref={dialogRef}
-        className="dialog"
-        role="dialog"
+    <Dialog open onOpenChange={handleOpenChange} modal={false}>
+      <DialogContent
+        showCloseButton={false}
         aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
+        onInteractOutside={(event) => {
+          event.preventDefault();
+        }}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          confirmRef.current?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (triggerRef.current?.isConnected === true) {
+            triggerRef.current.focus();
+          }
+        }}
         onKeyDown={handleKeyDown}
       >
-        <h3 id={titleId}>{title}</h3>
-        <p id={descriptionId}>{message}</p>
-        <div className="form-actions">
-          <button
-            ref={confirmRef}
-            type="button"
-            className="button"
-            onClick={onConfirm}
-            disabled={submitting}
-          >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{message}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button ref={confirmRef} type="button" onClick={onConfirm} disabled={submitting}>
             {submitting ? submittingLabel : confirmLabel}
-          </button>
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={onCancel}
-            disabled={submitting}
-          >
+          </Button>
+          <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>
             {cancelLabel}
-          </button>
-        </div>
-      </section>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

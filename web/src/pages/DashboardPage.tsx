@@ -10,12 +10,14 @@ export function DashboardPage({ profile }: { profile: UserProfile }) {
   const sections = dashboardSections(profile.profiles);
 
   return (
-    <div className="page">
+    <div className="space-y-5">
       <h2>{t('dashboard.title')}</h2>
-      <p className="lead">{t('dashboard.greeting', { name: profile.firstName })}</p>
-      <p className="muted">{t('dashboard.subtitle')}</p>
+      <p className="text-lg font-semibold">
+        {t('dashboard.greeting', { name: profile.firstName })}
+      </p>
+      <p className="text-sm text-muted-foreground">{t('dashboard.subtitle')}</p>
 
-      <dl className="dashboard-meta">
+      <dl className="my-4 flex flex-wrap gap-x-8 gap-y-2 rounded-xl border border-border bg-card px-4 py-3">
         <div>
           <dt>{t('dashboard.todayLabel')}</dt>
           <dd>
@@ -30,21 +32,21 @@ export function DashboardPage({ profile }: { profile: UserProfile }) {
         </div>
       </dl>
 
-      <section className="page-section" aria-labelledby="dashboard-profiles-title">
+      <section className="mt-7 space-y-3" aria-labelledby="dashboard-profiles-title">
         <h3 id="dashboard-profiles-title">{t('dashboard.profilesTitle')}</h3>
         <ProfileBadges profiles={profile.profiles} label={t('dashboard.profilesTitle')} />
       </section>
 
-      <section className="page-section" aria-labelledby="dashboard-spaces-title">
+      <section className="mt-7 space-y-3" aria-labelledby="dashboard-spaces-title">
         <h3 id="dashboard-spaces-title">{t('dashboard.spacesTitle')}</h3>
         {sections.length === 0 ? (
-          <p className="muted">{t('dashboard.noSpaces')}</p>
+          <p className="text-sm text-muted-foreground">{t('dashboard.noSpaces')}</p>
         ) : (
-          <div className="card-grid">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-4">
             {sections.map((section) => (
               <article
                 key={section.profile}
-                className="card"
+                className="rounded-xl border border-border bg-card p-5"
                 aria-labelledby={`space-${section.profile}`}
               >
                 <h4 id={`space-${section.profile}`}>{t(section.titleKey)}</h4>

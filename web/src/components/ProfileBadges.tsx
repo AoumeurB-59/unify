@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge';
 import { PROFILE_LABEL_KEYS, type ProfileCode } from '../api/profile';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -10,10 +11,10 @@ export function ProfileBadges({ profiles, label }: ProfileBadgesProps) {
   const { t } = useI18n();
 
   return (
-    <ul className="badge-list" aria-label={label}>
+    <ul className="flex flex-wrap gap-2" aria-label={label}>
       {profiles.map((code) => (
-        <li key={code} className="badge">
-          {t(PROFILE_LABEL_KEYS[code])}
+        <li key={code}>
+          <Badge>{t(PROFILE_LABEL_KEYS[code])}</Badge>
         </li>
       ))}
     </ul>

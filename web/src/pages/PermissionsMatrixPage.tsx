@@ -1,3 +1,13 @@
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { buttonVariants } from '@/components/ui/button';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   DEFAULT_HISTORY_PAGE_SIZE,
@@ -55,18 +65,22 @@ interface PermissionsMatrixPageProps {
 function EffectivePermissionsSection({ profiles }: { profiles: ProfilePermissions[] }) {
   const { t } = useI18n();
   return (
-    <section className="page-section" aria-labelledby={EFFECTIVE_TABLE_ID}>
+    <section className="mt-7 space-y-3" aria-labelledby={EFFECTIVE_TABLE_ID}>
       <h3 id={EFFECTIVE_TABLE_ID}>{t('permissions.effectiveTitle')}</h3>
-      <div className="card-grid">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-4">
         {profiles.map((profilePermissions) => {
           const headingId = `permissions-effective-${profilePermissions.profile}`;
           return (
-            <article key={profilePermissions.profile} className="card" aria-labelledby={headingId}>
+            <article
+              key={profilePermissions.profile}
+              className="rounded-xl border border-border bg-card p-5"
+              aria-labelledby={headingId}
+            >
               <h4 id={headingId}>{t(PROFILE_LABEL_KEYS[profilePermissions.profile])}</h4>
               {profilePermissions.effectivePermissions.length === 0 ? (
-                <p className="muted">{t('permissions.noEffective')}</p>
+                <p className="text-sm text-muted-foreground">{t('permissions.noEffective')}</p>
               ) : (
-                <ul className="permission-list">
+                <ul className="flex list-inside list-disc flex-col gap-1.5 ps-4">
                   {profilePermissions.effectivePermissions.map((permission) => (
                     <li key={`${permission.module}/${permission.feature}/${permission.action}`}>
                       {permissionLabel(t, permission)}
@@ -102,11 +116,11 @@ function PermissionCell({
 
   if (!granted) {
     return (
-      <td>
-        <div className="matrix-cell">
+      <TableCell>
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="button button-secondary"
+            className={buttonVariants({ variant: 'secondary' })}
             aria-label={t('permissions.grantAction', {
               permission: label,
               profile: profileLabel,
@@ -118,18 +132,20 @@ function PermissionCell({
             {t('permissions.grant')}
           </button>
         </div>
-      </td>
+      </TableCell>
     );
   }
 
   return (
-    <td>
-      <div className="matrix-cell">
-        <span className="badge">{t('permissions.granted')}</span>
+    <TableCell>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex w-fit items-center rounded-md border border-border border-s-4 border-s-primary bg-secondary px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap">
+          {t('permissions.granted')}
+        </span>
         {permission.removable && (
           <button
             type="button"
-            className="button button-secondary"
+            className={buttonVariants({ variant: 'secondary' })}
             aria-label={t('permissions.revokeAction', {
               permission: label,
               profile: profileLabel,
@@ -142,7 +158,7 @@ function PermissionCell({
           </button>
         )}
       </div>
-    </td>
+    </TableCell>
   );
 }
 
@@ -154,50 +170,50 @@ interface PermissionMatrixTableProps {
 function PermissionMatrixTable({ matrix, onRequestChange }: PermissionMatrixTableProps) {
   const { t } = useI18n();
   if (matrix.catalog.length === 0) {
-    return <p className="muted">{t('permissions.emptyCatalog')}</p>;
+    return <p className="text-sm text-muted-foreground">{t('permissions.emptyCatalog')}</p>;
   }
   return (
-    <div className="table-wrapper">
-      <table className="data-table">
-        <caption>{t('permissions.tableCaption')}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t('permissions.columnPermission')}</th>
-            {matrix.profiles.map((profilePermissions) => (
-              <th key={profilePermissions.profile} scope="col">
-                {t(PROFILE_LABEL_KEYS[profilePermissions.profile])}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {matrix.catalog.map((permission) => {
-            const label = permissionLabel(t, permission);
-            return (
-              <tr key={`${permission.module}/${permission.feature}/${permission.action}`}>
-                <th scope="row">
-                  <div className="matrix-cell">
-                    <span>{label}</span>
-                    {!permission.removable && (
-                      <span className="badge badge-locked">{t('permissions.locked')}</span>
-                    )}
-                  </div>
-                </th>
-                {matrix.profiles.map((profilePermissions) => (
-                  <PermissionCell
-                    key={profilePermissions.profile}
-                    permission={permission}
-                    profile={profilePermissions.profile}
-                    profilePermissions={profilePermissions}
-                    onRequestChange={onRequestChange}
-                  />
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <Table>
+      <TableCaption>{t('permissions.tableCaption')}</TableCaption>
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">{t('permissions.columnPermission')}</TableHead>
+          {matrix.profiles.map((profilePermissions) => (
+            <TableHead key={profilePermissions.profile} scope="col">
+              {t(PROFILE_LABEL_KEYS[profilePermissions.profile])}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {matrix.catalog.map((permission) => {
+          const label = permissionLabel(t, permission);
+          return (
+            <TableRow key={`${permission.module}/${permission.feature}/${permission.action}`}>
+              <TableHead scope="row">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>{label}</span>
+                  {!permission.removable && (
+                    <span className="inline-flex w-fit items-center rounded-md border border-border border-s-4 border-s-destructive bg-secondary px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap">
+                      {t('permissions.locked')}
+                    </span>
+                  )}
+                </div>
+              </TableHead>
+              {matrix.profiles.map((profilePermissions) => (
+                <PermissionCell
+                  key={profilePermissions.profile}
+                  permission={permission}
+                  profile={profilePermissions.profile}
+                  profilePermissions={profilePermissions}
+                  onRequestChange={onRequestChange}
+                />
+              ))}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -265,10 +281,10 @@ function ConfirmationDialog({ change, submitting, onConfirm, onCancel }: Confirm
   }
 
   return (
-    <div className="dialog-overlay">
+    <div className="fixed inset-0 z-20 grid place-items-center bg-black/55 p-4">
       <section
         ref={dialogRef}
-        className="dialog"
+        className="w-full max-w-lg rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg"
         role="dialog"
         aria-modal="true"
         aria-labelledby={DIALOG_TITLE_ID}
@@ -277,11 +293,11 @@ function ConfirmationDialog({ change, submitting, onConfirm, onCancel }: Confirm
       >
         <h3 id={DIALOG_TITLE_ID}>{title}</h3>
         <p id={DIALOG_DESCRIPTION_ID}>{message}</p>
-        <div className="form-actions">
+        <div className="flex flex-wrap gap-3">
           <button
             ref={confirmRef}
             type="button"
-            className="button"
+            className={buttonVariants()}
             onClick={onConfirm}
             disabled={submitting}
           >
@@ -289,7 +305,7 @@ function ConfirmationDialog({ change, submitting, onConfirm, onCancel }: Confirm
           </button>
           <button
             type="button"
-            className="button button-secondary"
+            className={buttonVariants({ variant: 'secondary' })}
             onClick={onCancel}
             disabled={submitting}
           >
@@ -310,53 +326,56 @@ interface HistoryTableProps {
 function HistoryTable({ page, onPrevious, onNext }: HistoryTableProps) {
   const { t } = useI18n();
   if (page.items.length === 0) {
-    return <p className="muted">{t('permissions.historyEmpty')}</p>;
+    return <p className="text-sm text-muted-foreground">{t('permissions.historyEmpty')}</p>;
   }
   return (
     <>
-      <div className="table-wrapper">
-        <table className="data-table">
-          <caption>{t('permissions.historyCaption')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('permissions.historyColumnDate')}</th>
-              <th scope="col">{t('permissions.historyColumnActor')}</th>
-              <th scope="col">{t('permissions.historyColumnProfile')}</th>
-              <th scope="col">{t('permissions.historyColumnPermission')}</th>
-              <th scope="col">{t('permissions.historyColumnBefore')}</th>
-              <th scope="col">{t('permissions.historyColumnAfter')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {page.items.map((change) => (
-              <tr key={change.id}>
-                <td>
-                  <bdi>{formatDateTime(change.occurredAt)}</bdi>
-                </td>
-                <td>
-                  <bdi>{change.actor}</bdi>
-                </td>
-                <td>{t(PROFILE_LABEL_KEYS[change.profile])}</td>
-                <td>{permissionLabel(t, change.permission)}</td>
-                <td>
-                  {t(change.grantedBefore ? 'permissions.granted' : 'permissions.notGranted')}
-                </td>
-                <td>{t(change.grantedAfter ? 'permissions.granted' : 'permissions.notGranted')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <nav className="pagination" aria-label={t('permissions.historyPaginationLabel')}>
+      <Table>
+        <TableCaption>{t('permissions.historyCaption')}</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">{t('permissions.historyColumnDate')}</TableHead>
+            <TableHead scope="col">{t('permissions.historyColumnActor')}</TableHead>
+            <TableHead scope="col">{t('permissions.historyColumnProfile')}</TableHead>
+            <TableHead scope="col">{t('permissions.historyColumnPermission')}</TableHead>
+            <TableHead scope="col">{t('permissions.historyColumnBefore')}</TableHead>
+            <TableHead scope="col">{t('permissions.historyColumnAfter')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {page.items.map((change) => (
+            <TableRow key={change.id}>
+              <TableCell>
+                <bdi>{formatDateTime(change.occurredAt)}</bdi>
+              </TableCell>
+              <TableCell>
+                <bdi>{change.actor}</bdi>
+              </TableCell>
+              <TableCell>{t(PROFILE_LABEL_KEYS[change.profile])}</TableCell>
+              <TableCell>{permissionLabel(t, change.permission)}</TableCell>
+              <TableCell>
+                {t(change.grantedBefore ? 'permissions.granted' : 'permissions.notGranted')}
+              </TableCell>
+              <TableCell>
+                {t(change.grantedAfter ? 'permissions.granted' : 'permissions.notGranted')}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <nav
+        className="mt-4 flex flex-wrap items-center justify-between gap-3"
+        aria-label={t('permissions.historyPaginationLabel')}
+      >
         <button
           type="button"
-          className="button button-secondary"
+          className={buttonVariants({ variant: 'secondary' })}
           onClick={onPrevious}
           disabled={page.page <= 0}
         >
           {t('permissions.historyPrevious')}
         </button>
-        <p className="pagination-status">
+        <p className="m-0 font-semibold text-muted-foreground">
           {t('permissions.historyPaginationStatus', {
             page: page.page + 1,
             totalPages: page.totalPages,
@@ -365,7 +384,7 @@ function HistoryTable({ page, onPrevious, onNext }: HistoryTableProps) {
         </p>
         <button
           type="button"
-          className="button button-secondary"
+          className={buttonVariants({ variant: 'secondary' })}
           onClick={onNext}
           disabled={page.page >= page.totalPages - 1}
         >
@@ -387,13 +406,13 @@ function HistorySection({ state, onRetry, onPrevious, onNext }: HistorySectionPr
   const { t } = useI18n();
   let content;
   if (state.status === 'loading') {
-    content = <p className="muted">{t('permissions.historyLoading')}</p>;
+    content = <p className="text-sm text-muted-foreground">{t('permissions.historyLoading')}</p>;
   } else if (state.status === 'error') {
     content = (
-      <div className="status-panel">
+      <div className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
         <p role="alert">{t(permissionErrorKey(state.reason, 'history'))}</p>
         {state.reason === 'retryable' && (
-          <button type="button" className="button" onClick={onRetry}>
+          <button type="button" className={buttonVariants()} onClick={onRetry}>
             {t('permissions.retry')}
           </button>
         )}
@@ -403,7 +422,7 @@ function HistorySection({ state, onRetry, onPrevious, onNext }: HistorySectionPr
     content = <HistoryTable page={state.page} onPrevious={onPrevious} onNext={onNext} />;
   }
   return (
-    <section className="page-section" aria-labelledby={HISTORY_TABLE_ID}>
+    <section className="mt-7 space-y-3" aria-labelledby={HISTORY_TABLE_ID}>
       <h3 id={HISTORY_TABLE_ID}>{t('permissions.historyTitle')}</h3>
       {content}
     </section>
@@ -554,16 +573,16 @@ export function PermissionsMatrixPage({ permissionApi, accessToken }: Permission
   let content;
   if (matrixState.status === 'loading') {
     content = (
-      <p role="status" className="muted">
+      <p role="status" className="text-sm text-muted-foreground">
         {t('permissions.loading')}
       </p>
     );
   } else if (matrixState.status === 'error') {
     content = (
-      <div className="status-panel">
+      <div className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
         <p role="alert">{t(permissionErrorKey(matrixState.reason))}</p>
         {matrixState.reason === 'retryable' && (
-          <button type="button" className="button" onClick={handleRetryMatrix}>
+          <button type="button" className={buttonVariants()} onClick={handleRetryMatrix}>
             {t('permissions.retry')}
           </button>
         )}
@@ -573,19 +592,25 @@ export function PermissionsMatrixPage({ permissionApi, accessToken }: Permission
     content = (
       <>
         {success !== null && (
-          <p role="status" className="notice">
+          <p
+            role="status"
+            className="mb-4 rounded-md border-s-4 border-primary bg-secondary px-4 py-3 text-sm font-semibold text-foreground"
+          >
             {t(success.key, success.params)}
           </p>
         )}
         {mutationError !== null && (
-          <p role="alert" className="alert">
+          <p
+            role="alert"
+            className="rounded-md border-s-4 border-destructive bg-[var(--color-danger-surface)] px-4 py-3 text-sm text-destructive"
+          >
             {t(mutationError)}
           </p>
         )}
         <EffectivePermissionsSection profiles={matrixState.matrix.profiles} />
-        <section className="page-section" aria-labelledby={MATRIX_TABLE_ID}>
+        <section className="mt-7 space-y-3" aria-labelledby={MATRIX_TABLE_ID}>
           <h3 id={MATRIX_TABLE_ID}>{t('permissions.matrixTitle')}</h3>
-          <p className="muted">{t('permissions.lockedHint')}</p>
+          <p className="text-sm text-muted-foreground">{t('permissions.lockedHint')}</p>
           <PermissionMatrixTable
             matrix={matrixState.matrix}
             onRequestChange={handleRequestChange}
@@ -612,7 +637,7 @@ export function PermissionsMatrixPage({ permissionApi, accessToken }: Permission
   }
 
   return (
-    <div className="page">
+    <div className="space-y-5">
       <h2>{t('permissions.title')}</h2>
       {content}
     </div>

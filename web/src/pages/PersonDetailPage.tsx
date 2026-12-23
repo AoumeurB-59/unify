@@ -1,3 +1,4 @@
+import { buttonVariants } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
 import type { UserAccountApi } from '../api/accounts';
 import type { Person, PersonApi } from '../api/persons';
@@ -24,7 +25,7 @@ interface PersonDetailPageProps {
 function PersonDetails({ person }: { person: Person }) {
   const { t } = useI18n();
   return (
-    <dl className="details-grid">
+    <dl className="grid grid-cols-[minmax(9rem,max-content)_1fr] gap-x-5 gap-y-2 rounded-xl border border-border bg-card p-5">
       <dt>{t('persons.lastName')}</dt>
       <dd>{person.lastName}</dd>
       <dt>{t('persons.firstName')}</dt>
@@ -89,7 +90,7 @@ export function PersonDetailPage({
   let content;
   if (state.status === 'loading') {
     content = (
-      <p role="status" className="muted">
+      <p role="status" className="text-sm text-muted-foreground">
         {t('persons.detailLoading')}
       </p>
     );
@@ -118,10 +119,10 @@ export function PersonDetailPage({
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h2>{t('persons.detailTitle')}</h2>
-        <button type="button" className="button button-secondary" onClick={onBack}>
+        <button type="button" className={buttonVariants({ variant: 'secondary' })} onClick={onBack}>
           {t('persons.backToList')}
         </button>
       </div>

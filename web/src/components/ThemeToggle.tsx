@@ -1,3 +1,4 @@
+import { buttonVariants } from '@/components/ui/button';
 import { useI18n } from '../i18n/I18nProvider';
 import { useTheme } from '../preferences/ThemeProvider';
 
@@ -8,13 +9,17 @@ export function ThemeToggle() {
 
   return (
     <>
-      <button type="button" className="button button-secondary" onClick={toggleTheme}>
+      <button
+        type="button"
+        className={buttonVariants({ variant: 'secondary' })}
+        onClick={toggleTheme}
+      >
         {label}
       </button>
       {preference !== 'system' && (
         <button
           type="button"
-          className="button button-secondary"
+          className={buttonVariants({ variant: 'secondary' })}
           onClick={() => {
             setPreference('system');
           }}

@@ -1,3 +1,4 @@
+import { buttonVariants } from '@/components/ui/button';
 import { useCallback, useState, type ReactNode } from 'react';
 import { httpUserAccountApi, type UserAccountApi } from './api/accounts';
 import { httpAuditApi, type AuditApi } from './api/audit';
@@ -42,7 +43,10 @@ function ActionError({ error }: { error: TranslationKey | null }) {
     return null;
   }
   return (
-    <p role="alert" className="alert">
+    <p
+      role="alert"
+      className="rounded-md border-s-4 border-destructive bg-[var(--color-danger-surface)] px-4 py-3 text-sm text-destructive"
+    >
       {t(error)}
     </p>
   );
@@ -57,15 +61,18 @@ interface AnonymousScreenProps {
 function AnonymousScreen({ sessionExpired, actionError, onLogin }: AnonymousScreenProps) {
   const { t } = useI18n();
   return (
-    <section className="login-panel">
-      <p className="lead">{t('app.tagline')}</p>
+    <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
+      <p className="text-lg font-semibold">{t('app.tagline')}</p>
       {sessionExpired && (
-        <p role="alert" className="alert">
+        <p
+          role="alert"
+          className="rounded-md border-s-4 border-destructive bg-[var(--color-danger-surface)] px-4 py-3 text-sm text-destructive"
+        >
           {t('auth.sessionExpired')}
         </p>
       )}
       <ActionError error={actionError} />
-      <button type="button" className="button" onClick={onLogin}>
+      <button type="button" className={buttonVariants()} onClick={onLogin}>
         {t('auth.login')}
       </button>
     </section>
@@ -111,7 +118,7 @@ function AppContent({
   let content: ReactNode;
   if (state.status === 'loading') {
     content = (
-      <p role="status" className="muted">
+      <p role="status" className="text-sm text-muted-foreground">
         {t('auth.loading')}
       </p>
     );
@@ -125,10 +132,10 @@ function AppContent({
     );
   } else if (state.status === 'error') {
     content = (
-      <section className="status-panel">
+      <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
         <p role="alert">{t('auth.loginError')}</p>
         <ActionError error={actionError} />
-        <button type="button" className="button" onClick={handleLogin}>
+        <button type="button" className={buttonVariants()} onClick={handleLogin}>
           {t('auth.login')}
         </button>
       </section>
@@ -158,7 +165,10 @@ function AppContent({
 
   return (
     <>
-      <a className="skip-link" href="#contenu">
+      <a
+        className="sr-only focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:font-semibold focus:text-primary-foreground"
+        href="#contenu"
+      >
         {t('a11y.skipToContent')}
       </a>
       <AppHeader
@@ -171,7 +181,11 @@ function AppContent({
         canManagePermissions={hasAdminAccess(authenticatedUser, adminAccess)}
         canViewAudit={hasAdminAccess(authenticatedUser, adminAccess)}
       />
-      <main id="contenu" className="app-main" tabIndex={-1}>
+      <main
+        id="contenu"
+        className="mx-auto w-full max-w-5xl px-4 py-8 outline-none md:px-6"
+        tabIndex={-1}
+      >
         {content}
       </main>
     </>

@@ -1,3 +1,4 @@
+import { buttonVariants } from '@/components/ui/button';
 import { useState } from 'react';
 import type { Person, PersonApi } from '../api/persons';
 import { mapAnonymizeError } from '../accounts/errors';
@@ -57,21 +58,27 @@ export function PersonAnonymizeSection({
   }
 
   return (
-    <section className="page-section" aria-labelledby={TITLE_ID}>
+    <section className="mt-7 space-y-3" aria-labelledby={TITLE_ID}>
       <h3 id={TITLE_ID}>{t('accounts.rgpdTitle')}</h3>
-      <p className="muted">{t('accounts.rgpdHint')}</p>
+      <p className="text-sm text-muted-foreground">{t('accounts.rgpdHint')}</p>
       {success && (
-        <p role="status" className="notice">
+        <p
+          role="status"
+          className="mb-4 rounded-md border-s-4 border-primary bg-secondary px-4 py-3 text-sm font-semibold text-foreground"
+        >
           {t('accounts.success.personAnonymized')}
         </p>
       )}
       {error !== null && (
-        <p role="alert" className="alert">
+        <p
+          role="alert"
+          className="rounded-md border-s-4 border-destructive bg-[var(--color-danger-surface)] px-4 py-3 text-sm text-destructive"
+        >
           {t(error)}
         </p>
       )}
       {!success && (
-        <button type="button" className="button" onClick={openDialog}>
+        <button type="button" className={buttonVariants()} onClick={openDialog}>
           {t('accounts.anonymizeButton')}
         </button>
       )}

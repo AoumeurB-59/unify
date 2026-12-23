@@ -1,3 +1,15 @@
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { buttonVariants } from '@/components/ui/button';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import {
   DEFAULT_PERSON_PAGE_SIZE,
@@ -35,63 +47,64 @@ function PersonsTable({ data, onOpenPerson, onPreviousPage, onNextPage }: Person
 
   return (
     <>
-      <div className="table-wrapper">
-        <table className="data-table">
-          <caption>{t('persons.tableCaption')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('persons.columnLastName')}</th>
-              <th scope="col">{t('persons.columnFirstName')}</th>
-              <th scope="col">{t('persons.columnBirthDate')}</th>
-              <th scope="col">{t('persons.columnEmail')}</th>
-              <th scope="col">{t('persons.columnPhone')}</th>
-              <th scope="col">{t('persons.columnActions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((person: Person) => (
-              <tr key={person.id}>
-                <td>{person.lastName}</td>
-                <td>{person.firstName}</td>
-                <td>
-                  <bdi>{formatIsoDate(person.birthDate)}</bdi>
-                </td>
-                <td>
-                  <bdi>{person.email}</bdi>
-                </td>
-                <td>
-                  <bdi>{person.phone ?? t('persons.notProvided')}</bdi>
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    onClick={() => {
-                      onOpenPerson(person.id);
-                    }}
-                    aria-label={t('persons.openDetailFor', {
-                      name: `${person.firstName} ${person.lastName}`,
-                    })}
-                  >
-                    {t('persons.openDetail')}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <TableCaption>{t('persons.tableCaption')}</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">{t('persons.columnLastName')}</TableHead>
+            <TableHead scope="col">{t('persons.columnFirstName')}</TableHead>
+            <TableHead scope="col">{t('persons.columnBirthDate')}</TableHead>
+            <TableHead scope="col">{t('persons.columnEmail')}</TableHead>
+            <TableHead scope="col">{t('persons.columnPhone')}</TableHead>
+            <TableHead scope="col">{t('persons.columnActions')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data.items.map((person: Person) => (
+            <TableRow key={person.id}>
+              <TableCell>{person.lastName}</TableCell>
+              <TableCell>{person.firstName}</TableCell>
+              <TableCell>
+                <bdi>{formatIsoDate(person.birthDate)}</bdi>
+              </TableCell>
+              <TableCell>
+                <bdi>{person.email}</bdi>
+              </TableCell>
+              <TableCell>
+                <bdi>{person.phone ?? t('persons.notProvided')}</bdi>
+              </TableCell>
+              <TableCell>
+                <button
+                  type="button"
+                  className={buttonVariants({ variant: 'secondary' })}
+                  onClick={() => {
+                    onOpenPerson(person.id);
+                  }}
+                  aria-label={t('persons.openDetailFor', {
+                    name: `${person.firstName} ${person.lastName}`,
+                  })}
+                >
+                  {t('persons.openDetail')}
+                </button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
 
-      <nav className="pagination" aria-label={t('persons.paginationLabel')}>
+      <nav
+        className="mt-4 flex flex-wrap items-center justify-between gap-3"
+        aria-label={t('persons.paginationLabel')}
+      >
         <button
           type="button"
-          className="button button-secondary"
+          className={buttonVariants({ variant: 'secondary' })}
           onClick={onPreviousPage}
           disabled={data.page <= 0}
         >
           {t('persons.paginationPrevious')}
         </button>
-        <p className="pagination-status">
+        <p className="m-0 font-semibold text-muted-foreground">
           {t('persons.paginationStatus', {
             page: data.page + 1,
             totalPages: data.totalPages,
@@ -100,7 +113,7 @@ function PersonsTable({ data, onOpenPerson, onPreviousPage, onNextPage }: Person
         </p>
         <button
           type="button"
-          className="button button-secondary"
+          className={buttonVariants({ variant: 'secondary' })}
           onClick={onNextPage}
           disabled={data.page >= data.totalPages - 1}
         >
@@ -132,7 +145,7 @@ function PersonsContent({
 
   if (state.status === 'loading') {
     return (
-      <p role="status" className="muted">
+      <p role="status" className="text-sm text-muted-foreground">
         {t('persons.loading')}
       </p>
     );
@@ -141,7 +154,11 @@ function PersonsContent({
     return <PersonLoadErrorPanel reason={state.reason} scope="list" onRetry={onRetry} />;
   }
   if (state.data.items.length === 0) {
-    return <p className="muted">{t(query.length > 0 ? 'persons.emptySearch' : 'persons.empty')}</p>;
+    return (
+      <p className="text-sm text-muted-foreground">
+        {t(query.length > 0 ? 'persons.emptySearch' : 'persons.empty')}
+      </p>
+    );
   }
   return (
     <PersonsTable
@@ -216,18 +233,22 @@ export function PersonsPage({
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h2>{t('persons.title')}</h2>
-        <button type="button" className="button" onClick={onCreatePerson}>
+        <button type="button" className={buttonVariants()} onClick={onCreatePerson}>
           {t('persons.createButton')}
         </button>
       </div>
 
-      <form className="search-form" role="search" onSubmit={handleSearchSubmit}>
-        <div className="field">
-          <label htmlFor="person-search">{t('persons.searchLabel')}</label>
-          <input
+      <form
+        className="mb-5 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4"
+        role="search"
+        onSubmit={handleSearchSubmit}
+      >
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="person-search">{t('persons.searchLabel')}</Label>
+          <Input
             id="person-search"
             name="search"
             type="search"
@@ -238,7 +259,7 @@ export function PersonsPage({
             }}
           />
         </div>
-        <button type="submit" className="button button-secondary">
+        <button type="submit" className={buttonVariants({ variant: 'secondary' })}>
           {t('persons.searchButton')}
         </button>
       </form>
