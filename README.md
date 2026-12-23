@@ -204,16 +204,19 @@ docker compose run --rm backend \
 
 Les mêmes paramètres sont disponibles par variables d'environnement
 (`UNIFY_BOOTSTRAP_ENABLED`, `UNIFY_BOOTSTRAP_EMAIL`, `UNIFY_BOOTSTRAP_LAST_NAME`,
-`UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE`, `UNIFY_BOOTSTRAP_PHONE`), à passer
-explicitement avec `-e` à `docker compose run` (Compose ne transmet pas automatiquement les
-variables de l'hôte) ou dans l'environnement d'une exécution hors conteneur. Si une Personne ou un
-utilisateur Keycloak existe déjà avec cet e-mail, la commande le réutilise sans créer de doublon
-(reprise après échec côté Keycloak). En mode commande, aucun serveur HTTP n'est démarré : le processus se
-termine après avoir journalisé l'état créé ou déjà initialisé. Les identifiants du client de
-service Keycloak (`KEYCLOAK_ADMIN_CLIENT_ID`, `KEYCLOAK_ADMIN_CLIENT_SECRET`, ce dernier issu de
-`KEYCLOAK_BACKEND_CLIENT_SECRET` dans `.env`) proviennent uniquement de l'environnement.
-L'administrateur ouvre ensuite le lien reçu dans Mailpit, définit son mot de passe, active le MFA
-TOTP à la première connexion puis accède aux endpoints réservés à son Profil.
+`UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE`, `UNIFY_BOOTSTRAP_PHONE`) : `Compose`
+les transmet au service `backend` (`UNIFY_BOOTSTRAP_ENABLED=true`, comme dans `e2e.env`) et
+l'amorçage idempotent s'exécute alors au démarrage du serveur Web. Pour une exécution ponctuelle
+en **mode commande** (aucun serveur HTTP, le processus se termine après avoir journalisé l'état
+créé ou déjà initialisé), passer explicitement l'argument `--unify.bootstrap.enabled=true` (ou la
+propriété système `-Dunify.bootstrap.enabled=true`) : `UNIFY_BOOTSTRAP_ENABLED=true` seul démarre
+le serveur et exécute le runner d'amorçage. Si une Personne ou un utilisateur Keycloak existe déjà
+avec cet e-mail, la commande le réutilise sans créer de doublon (reprise après échec côté
+Keycloak). Les identifiants du client de service Keycloak (`KEYCLOAK_ADMIN_CLIENT_ID`,
+`KEYCLOAK_ADMIN_CLIENT_SECRET`, ce dernier issu de `KEYCLOAK_BACKEND_CLIENT_SECRET` dans `.env`)
+proviennent uniquement de l'environnement. L'administrateur ouvre ensuite le lien reçu dans
+Mailpit, définit son mot de passe, active le MFA TOTP à la première connexion puis accède aux
+endpoints réservés à son Profil.
 
 Validation manuelle : `docs/operations/ticket-06-validation-manuelle.md`.
 
@@ -479,8 +482,52 @@ npm run format:check
 npm run typecheck
 npm run test:coverage  # Vitest + seuils 80 %
 npm run build
-npm run test:e2e       # Playwright (lance le build puis le preview sur le port 4173)
+npm run test:e2e       # Playwright rapide sans Docker : fumée + parcours API interceptée (preview 4173)
+npm run test:e2e:compose # parcours complet sur pile Docker Compose fraîche (à la demande, réinitialise les volumes)
+npm run test:e2e:perf  # mesure Playwright du tableau de bord (< 2 s) après seed et échauffement (à la demande)
 ```
+
+### Parcours E2E sur pile réelle, sécurité et performance
+
+La stratégie de tests étagée est décrite dans l'ADR 0038 : contrôles rapides bloquants sur chaque
+PR, validations lourdes à la demande (workflows GitHub Actions manuels `e2e-complet` et
+`performance`, analyse de dépendances backend planifiée/manuelle).
+
+- **E2E réel (à la demande)** : `npm run test:e2e:compose` (dans `web/`) ou workflow manuel
+  `e2e-complet` (`workflow_dispatch`) réinitialise la pile avec `e2e.env`
+  (valeurs jetables locales, démonstration désactivée, premier Administrateur amorcé
+  `admin.premier@example.test`), démarre les services cœur et exécute
+  `web/e2e/compose/journey.spec.ts` : activation par e-mail (Mailpit), MFA TOTP Keycloak, création
+  d'une Personne, invitation d'un Compte utilisateur, `200`/`403`/`401`, révocation de sessions,
+  journal d'audit, arabe/RTL, historique des connexions via le SPI Keycloak et en-têtes nginx. La
+  fumée `npm run test:e2e` ignore `compose/**` et `perf/**`.
+- **Playwright rapide par PR** : `npm run test:e2e` (job `e2e`) exécute la fumée et des parcours
+  sans Docker avec API interceptée (`page.route`) : écran de connexion vers l'autorisation OIDC,
+  tableau de bord et profil authentifiés, bascule arabe/RTL.
+- **Sécurité API** : les tests d'intégration JUnit de `SecurityIntegrationTest` et le verrouillage
+  anti-force brute sur le Keycloak réel (`KeycloakRealmIntegrationTest`) font partie de
+  `./mvnw -B verify` (en-têtes, CORS, porteur sans état/CSRF, validation des entrées, IDOR) sur une
+  pile Testcontainers mutualisée ; aucun job CI dédié n'est nécessaire.
+- **Performance (ADR 0026, à la demande)** : workflow manuel `performance` (`workflow_dispatch`) ou
+  commandes locales après une pile fraîche et `node perf/seed.mjs` (5 000 Personnes et comptes de
+  test hors code de production) :
+
+  ```bash
+  MSYS_NO_PATHCONV=1 docker run --rm --network unify_app -v "$PWD/perf:/perf:ro" \
+    -e API_URL=http://backend:8080 \
+    -e KEYCLOAK_URL=http://keycloak:8080 \
+    -e WEB_REDIRECT_URI=http://localhost:5173/auth/callback \
+    grafana/k6:2.4.0 run /perf/warmup.js
+  MSYS_NO_PATHCONV=1 docker run --rm --network unify_app -v "$PWD/perf:/perf:ro" \
+    -e API_URL=http://backend:8080 \
+    -e KEYCLOAK_URL=http://keycloak:8080 \
+    -e WEB_REDIRECT_URI=http://localhost:5173/auth/callback \
+    grafana/k6:2.4.0 run /perf/load.js   # seuils bloquants p95 < 300 ms, p99 < 1 s
+  cd web && npm run test:e2e:perf        # tableau de bord affiché en moins de 2 s
+  ```
+
+  Les jetons k6 sont obtenus par le vrai flux OIDC Authorization Code + PKCE. Détail des
+  procédures et de l'interprétation : `docs/operations/runbook.md`.
 
 La SPA utilise `oidc-client-ts` en Authorization Code + PKCE (client public `unify-web`). En
 développement elle cible `http://localhost:8180/realms/unify` ; surchargez au build avec
@@ -515,7 +562,9 @@ npm run typecheck
 
 ## Qualité et seuils bloquants
 
-Les seuils sont définis par l'ADR 0025 et appliqués par la CI (`.github/workflows/ci.yml`) :
+Les seuils sont définis par les ADR 0025 et 0026 et appliqués par la CI (`.github/workflows/ci.yml`)
+et les workflows manuels/planifiés (ADR 0038 : `e2e-complet.yml`, `performance.yml`,
+`dependances.yml`) :
 
 | Contrôle               | Outil                                             | Seuil / règle                                                                                                 |
 | ---------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -523,11 +572,15 @@ Les seuils sont définis par l'ADR 0025 et appliqués par la CI (`.github/workfl
 | Style Java             | Checkstyle                                        | 0 violation ; complexité cyclomatique ≤ 10                                                                    |
 | Architecture           | ArchUnit                                          | `domain` sans framework ; `infrastructure → application → domain` ; pas de dépendance croisée entre contextes |
 | Couverture backend     | JaCoCo                                            | ≥ 80 % lignes et ≥ 80 % branches (hors DTO/généré)                                                            |
-| Vulnérabilités backend | OWASP dependency-check (`-Psecurity`)             | Échec si CVSS ≥ 9                                                                                             |
+| Vulnérabilités backend | OWASP dependency-check (`-Psecurity`)             | Échec si CVSS ≥ 9 — workflow planifié + manuel `dependances` (hors PR)                                         |
 | Frontend               | ESLint (strict type-checked) + Prettier           | 0 erreur ; complexité ≤ 10                                                                                    |
 | Couverture frontend    | Vitest + `@vitest/coverage-v8`                    | ≥ 80 % lignes, branches, fonctions, instructions                                                              |
 | Vulnérabilités npm     | `npm audit --audit-level=critical`                | Échec sur vulnérabilité critique                                                                              |
-| Bout en bout           | Playwright (Chromium)                             | Scénario de fumée sur le build de production                                                                  |
+| Bout en bout (fumée)   | Playwright (Chromium)                             | Scénario de fumée + parcours rapides avec API interceptée sur le build de production (job `e2e`)              |
+| Bout en bout réel      | Playwright + Docker Compose (`e2e-complet`)       | Parcours complet bloquant sur pile fraîche — workflow manuel `workflow_dispatch`                              |
+| Sécurité API           | JUnit d'intégration (`./mvnw -B verify`)          | En-têtes, CORS, porteur/CSRF, anti-force brute Keycloak réel, validation des entrées, IDOR                   |
+| Performance API        | k6 (`grafana/k6:2.4.0`, `perf/`)                  | p95 < 300 ms et p99 < 1 s par endpoint critique (ADR 0026) — workflow manuel `performance`                    |
+| Performance Web        | Playwright (`test:e2e:perf`)                      | Tableau de bord affiché en moins de 2 s sur pile réelle — workflow manuel `performance`                       |
 | Configuration Compose  | `docker compose config --quiet`                   | Configuration valide                                                                                          |
 
 ## Arborescence
@@ -549,16 +602,18 @@ Les seuils sont définis par l'ADR 0025 et appliqués par la CI (`.github/workfl
 │   ├── postgres/     # scripts d'initialisation PostgreSQL (base Keycloak)
 │   └── web/          # configuration nginx (SPA, en-têtes de sécurité, /healthz)
 ├── config/checkstyle # règles Checkstyle partagées
+├── perf/             # seed de performance (5 000 Personnes) et scripts k6 (warmup, charge)
 ├── docs/
-│   ├── adr/          # décisions d'architecture (ADR 0001 à 0037)
+│   ├── adr/          # décisions d'architecture (ADR 0001 à 0038)
 │   ├── specs/        # spécifications de lot
 │   ├── architecture/ # C4 initial (contexte + conteneurs)
 │   ├── api/          # contrat OpenAPI versionné
 │   └── operations/   # runbook d'exploitation et guides de validation
 ├── compose.yaml      # pile de développement complète
+├── e2e.env           # environnement E2E/performance jetable (démo désactivée, admin amorcé)
 ├── pom.xml           # reactor Maven (backend + worker)
 ├── .env.example      # variables locales attendues par Docker Compose
-└── .github/workflows/ci.yml
+└── .github/workflows/ # ci.yml (PR), e2e-complet.yml et performance.yml (workflow_dispatch), dependances.yml (planifié/manuel)
 ```
 
 Chaque contexte du backend est organisé en couches `domain` (POJO purs), `application` (cas d'usage et ports) et `infrastructure` (adaptateurs REST, JPA, Keycloak, jobs).
@@ -572,6 +627,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - Le secret du client de service `unify-backend` (`KEYCLOAK_BACKEND_CLIENT_SECRET`) et les variables SMTP (`SMTP_PASSWORD`, etc.) viennent de l'environnement, jamais du code versionné ; le realm ne contient que des références `${...}`.
 - Les clients Web et Mobile sont publics (Authorization Code + PKCE, aucun secret embarqué) ; l'API valide les jetons Keycloak en resource server.
 - En développement, tous les e-mails d'authentification sont capturés par Mailpit, sans envoi réel (ADR 0029).
+- `e2e.env` ne contient que des valeurs jetables locales destinées à la pile E2E/performance ; aucun secret réel ne doit y être ajouté.
 
 ## Documentation
 
@@ -593,7 +649,9 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 10 — Gestion des Profils et cycle de vie du Compte utilisateur](docs/operations/ticket-10-validation-manuelle.md)
 - [Validation manuelle du ticket 11 — Suppression de Compte et anonymisation RGPD](docs/operations/ticket-11-validation-manuelle.md)
 - [Validation manuelle du ticket 19 — Jeux de données de démonstration (dev/test)](docs/operations/ticket-19-validation-manuelle.md)
-- [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0031 (GitHub Actions), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1)
+- [Validation manuelle du ticket 20 — Parcours E2E sur pile réelle](docs/operations/ticket-20-validation-manuelle.md)
+- [Validation manuelle du ticket 21 — Sécurité, performance et documentation](docs/operations/ticket-21-validation-manuelle.md)
+- [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0026 (objectifs performance), 0031 (GitHub Actions), 0034 (authentification déléguée Keycloak), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1), 0038 (stratégie de tests : CI par PR rapide, validations à la demande)
 
 ## Sauvegardes
 

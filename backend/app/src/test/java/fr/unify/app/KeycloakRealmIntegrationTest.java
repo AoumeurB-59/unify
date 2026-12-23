@@ -17,12 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.BindMode;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.Network;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,7 +26,6 @@ import tools.jackson.databind.json.JsonMapper;
  * d'environnement, thème FR/AR RTL et API Admin avec le client de service. Exige Docker (comme les
  * tests Testcontainers PostgreSQL).
  */
-@Testcontainers
 class KeycloakRealmIntegrationTest {
 
   private static final String REALM = "unify";
@@ -39,52 +33,8 @@ class KeycloakRealmIntegrationTest {
   private static final String BACKEND_SECRET = "change-me-local-dev";
   private static final String STRONG_PASSWORD = "Phrase-de-passe-Unify-2026!";
 
-  @Container
-  static final GenericContainer<?> MAILPIT =
-      new GenericContainer<>("axllent/mailpit:v1.35.1")
-          .withExposedPorts(1025, 8025)
-          .withNetwork(Network.SHARED)
-          .withNetworkAliases("mailpit")
-          .waitingFor(Wait.forHttp("/readyz").forPort(8025));
-
-  @Container
-  static final GenericContainer<?> KEYCLOAK =
-      new GenericContainer<>("quay.io/keycloak/keycloak:26.8.3")
-          .withCommand("start-dev", "--import-realm")
-          .withExposedPorts(8080, 9000)
-          .withNetwork(Network.SHARED)
-          .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
-          .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", ADMIN_PASSWORD)
-          .withEnv("KC_HEALTH_ENABLED", "true")
-          .withEnv("SMTP_HOST", "mailpit")
-          .withEnv("SMTP_PORT", "1025")
-          .withEnv("SMTP_FROM", "no-reply@unify.local")
-          .withEnv("SMTP_FROM_DISPLAY_NAME", "Unify")
-          .withEnv("SMTP_REPLY_TO", "no-reply@unify.local")
-          .withEnv("SMTP_AUTH", "false")
-          .withEnv("SMTP_USER", "")
-          .withEnv("SMTP_PASSWORD", "")
-          .withEnv("SMTP_STARTTLS", "false")
-          .withEnv("SMTP_SSL", "false")
-          .withEnv("WEB_BASE_URL", "http://localhost:5173")
-          .withEnv("MOBILE_REDIRECT_URI", "unifymobile://auth/callback")
-          .withEnv("KEYCLOAK_BACKEND_CLIENT_SECRET", BACKEND_SECRET)
-          .withFileSystemBind(
-              TestRepository.root().resolve("infra/keycloak/realm-unify.json").toString(),
-              "/opt/keycloak/data/import/realm-unify.json",
-              BindMode.READ_ONLY)
-          .withFileSystemBind(
-              TestRepository.root().resolve("infra/keycloak/themes/unify").toString(),
-              "/opt/keycloak/themes/unify",
-              BindMode.READ_ONLY)
-          .withFileSystemBind(
-              TestRepository.root().resolve("infra/keycloak/password-blacklists").toString(),
-              "/opt/keycloak/data/password-blacklists",
-              BindMode.READ_ONLY)
-          .waitingFor(
-              Wait.forHttp("/health/ready")
-                  .forPort(9000)
-                  .withStartupTimeout(Duration.ofMinutes(5)));
+  private static final GenericContainer<?> MAILPIT = SharedKeycloakInfrastructure.MAILPIT;
+  private static final GenericContainer<?> KEYCLOAK = SharedKeycloakInfrastructure.KEYCLOAK;
 
   private final HttpClient http = HttpClient.newHttpClient();
   private final JsonMapper json = JsonMapper.builder().build();
@@ -172,6 +122,41 @@ class KeycloakRealmIntegrationTest {
         .contains("lang=\"fr\"")
         .contains("dir=\"ltr\"")
         .contains("Connexion à Unify");
+  }
+
+  @Test
+  void temporarilyLocksAccountAfterRepeatedFailedLogins() throws Exception {
+    String adminToken = adminToken();
+    String email = uniqueEmail("bruteforce");
+    String userId = createUser(adminToken, email);
+    assertThat(resetPassword(adminToken, userId, STRONG_PASSWORD).status()).isEqualTo(204);
+
+    for (int attempt = 0; attempt < 5; attempt++) {
+      Response failed = passwordLogin(email, "Mauvais-mot-de-passe-2026!");
+      assertThat(failed.status()).isIn(400, 401);
+      assertThat(failed.body()).contains("invalid_grant");
+    }
+
+    Response locked = passwordLogin(email, STRONG_PASSWORD);
+    assertThat(locked.status()).isIn(400, 401);
+    assertThat(locked.body()).contains("invalid_grant");
+
+    JsonNode status =
+        getJson(
+            "/admin/realms/" + REALM + "/attack-detection/brute-force/users/" + userId, adminToken);
+    assertThat(status.path("disabled").asBoolean()).isTrue();
+    assertThat(status.path("numFailures").asInt()).isPositive();
+  }
+
+  private Response passwordLogin(String email, String password) throws Exception {
+    return form(
+        "/realms/" + REALM + "/protocol/openid-connect/token",
+        Map.of(
+            "grant_type", "password",
+            "client_id", "admin-cli",
+            "username", email,
+            "password", password,
+            "scope", "openid"));
   }
 
   @Test

@@ -170,7 +170,6 @@ test('parcours E2E complet du lot 1 sur la pile réelle', async ({ browser, requ
   const inviteeContext = await browser.newContext();
   const inviteePage = await inviteeContext.newPage();
 
-  let personId = '';
   let inviteeSecret = '';
 
   await test.step('Administrateur amorcé : activation, mot de passe, CONFIGURE_TOTP et reconnexion', async () => {
@@ -181,6 +180,7 @@ test('parcours E2E complet du lot 1 sur la pile réelle', async ({ browser, requ
     await expect(nav.getByRole('link', { name: 'Personnes' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Journal d’audit' })).toBeVisible();
     await expect(adminPage.locator('body')).toContainText('Administrateur');
+    await expect(adminPage.locator('body')).toContainText('Élève / Adhérent');
   });
 
   await test.step('L’Administrateur crée une Personne et invite son Compte utilisateur', async () => {
@@ -200,8 +200,6 @@ test('parcours E2E complet du lot 1 sur la pile réelle', async ({ browser, requ
     await adminPage.getByRole('button', { name: 'Créer la Personne' }).click();
 
     await adminPage.waitForURL(/\/personnes\/[0-9a-f-]{36}$/);
-    personId = adminPage.url().split('/').pop() ?? '';
-    expect(personId).not.toBe('');
     await expect(adminPage.getByRole('heading', { name: 'Fiche de la Personne' })).toBeVisible();
     await expect(adminPage.locator('body')).toContainText(INVITEE_EMAIL);
 

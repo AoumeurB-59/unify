@@ -2,6 +2,7 @@ package fr.unify.shared.infrastructure.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import fr.unify.shared.SharedPostgresTestSupport;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -13,14 +14,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 class JdbcSessionRevocationStoreTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+  static final PostgreSQLContainer<?> POSTGRES = SharedPostgresTestSupport.POSTGRES;
 
   private static JdbcTemplate jdbcTemplate;
   private JdbcSessionRevocationStore store;

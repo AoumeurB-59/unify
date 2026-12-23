@@ -40,6 +40,7 @@
 | `V11`   | `V11__add_rgpd_audit_events_and_person_permission.sql` | Ajout des types d'événements d'audit `ACCOUNT_DELETED` (suppression définitive d'un Compte utilisateur) et `PERSON_ANONYMIZED` (anonymisation RGPD d'une Personne), et de la permission `person/person/DELETE` au Profil Administrateur. |
 | `V12`   | `V12__add_authentication_audit_events.sql` | Ajout des types d'événements d'authentification Keycloak `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET` et de l'index `ix_audit_logs_person_event_type` (historique des connexions par Personne). |
 | `V13`   | `V13__create_jobs_and_retention_tables.sql` | Tables `jobs` (outbox transactionnelle et file de jobs du worker), `connection_history` et `technical_logs` soumises à la rétention de 6 mois. |
+| `V14`   | `V14__create_session_revocations.sql` | Table `session_revocations` : instant de la dernière révocation des sessions par sujet Keycloak, pour refuser immédiatement (`401`) les jetons d'accès émis avant. |
 
 ### Table technique `flyway_schema_history`
 
@@ -244,6 +245,20 @@ ajout seul).
 
 Index : `ix_permission_matrix_changes_occurred_at` (consultation chronologique),
 `ix_permission_matrix_changes_profile` (filtre par Profil).
+
+## Table `session_revocations`
+
+Révocation à distance des sessions actives d'un Compte utilisateur (ADR 0034, ticket 20). À chaque
+révocation explicite par l'Administrateur (`POST /api/v1/persons/{personId}/account/sessions/revoke`),
+l'instant de révocation est enregistré pour le sujet Keycloak `subject` ; le filtre de sécurité de
+l'API refuse en `401` tout jeton d'accès porteur de ce sujet émis avant ou à cet instant
+(`iat <= revoked_at`), complétant la révocation des sessions et jetons de rafraîchissement opérée
+dans Keycloak.
+
+| Colonne      | Type           | Contraintes                            | Rôle |
+| ------------ | -------------- | -------------------------------------- | ---- |
+| `subject`    | `varchar(255)` | `not null`, `pk_session_revocations`   | Sujet Keycloak `sub` du Compte utilisateur révoqué |
+| `revoked_at` | `timestamptz`  | `not null`                             | Instant de la dernière révocation (UTC) ; mis à jour lors d'une nouvelle révocation |
 
 ## Table `jobs`
 

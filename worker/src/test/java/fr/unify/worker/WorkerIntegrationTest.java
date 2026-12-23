@@ -13,7 +13,6 @@ import fr.unify.worker.application.JobHandler;
 import fr.unify.worker.application.JobRepository;
 import fr.unify.worker.domain.Job;
 import fr.unify.worker.infrastructure.jobs.ScheduledJobPoller;
-import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,7 +32,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -57,28 +54,16 @@ import org.testcontainers.containers.PostgreSQLContainer;
       "unify.worker.periodic.interval-seconds=86400"
     })
 @Import(WorkerIntegrationTest.TestJobsConfiguration.class)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class WorkerIntegrationTest {
 
   private static final Instant NOW = Instant.parse("2030-01-15T12:00:00Z");
   private static final AdjustableClock CLOCK = new AdjustableClock(NOW);
   private static final FlakyJobHandler FLAKY = new FlakyJobHandler();
   private static final FailingJobHandler FAILING = new FailingJobHandler();
-  private static final OtlpCaptureServer OTLP = new OtlpCaptureServer();
+  private static final OtlpCaptureServer OTLP = SharedWorkerInfrastructure.OTLP;
 
-  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
-  private static final JdbcTemplate OWNER_JDBC;
-
-  static {
-    POSTGRES.start();
-    try {
-      TestDatabase.createAppRole(POSTGRES);
-    } catch (SQLException exception) {
-      throw new IllegalStateException("Création du rôle applicatif impossible", exception);
-    }
-    TestDatabase.migrate(POSTGRES);
-    OWNER_JDBC = TestDatabase.ownerJdbc(POSTGRES);
-  }
+  static final PostgreSQLContainer<?> POSTGRES = SharedWorkerInfrastructure.POSTGRES;
+  private static final JdbcTemplate OWNER_JDBC = SharedWorkerInfrastructure.OWNER_JDBC;
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
@@ -89,12 +74,6 @@ class WorkerIntegrationTest {
     registry.add("management.opentelemetry.tracing.export.schedule-delay", () -> "200ms");
     registry.add("management.opentelemetry.logging.export.schedule-delay", () -> "200ms");
     registry.add("management.otlp.metrics.export.step", () -> "1s");
-  }
-
-  @AfterAll
-  static void tearDown() {
-    POSTGRES.stop();
-    OTLP.close();
   }
 
   @TestConfiguration(proxyBeanMethods = false)

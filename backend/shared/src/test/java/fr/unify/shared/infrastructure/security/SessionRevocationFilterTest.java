@@ -55,17 +55,28 @@ class SessionRevocationFilterTest {
     assertThat(response.getHeader(HttpHeaders.WWW_AUTHENTICATE)).contains("invalid_token");
     assertThat(response.getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
     assertThat(response.getContentAsString())
-        .contains("\"code\":\"ACCESS_DENIED\"")
+        .contains("\"code\":\"UNAUTHENTICATED\"")
         .contains(SessionRevocationFilter.SESSION_REVOKED_MESSAGE);
     assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
   }
 
   @Test
-  void rejectsTokenIssuedAtRevocationInstant() throws Exception {
+  void rejectsTokenIssuedAtOrInSameSecondAsRevocation() throws Exception {
     authenticate(jwt("subject-alice", REVOKED_AT));
 
     MockHttpServletResponse response =
         run(new SessionRevocationFilter(new FixedRevocation(REVOKED_AT)), null);
+
+    assertThat(response.getStatus()).isEqualTo(401);
+  }
+
+  @Test
+  void rejectsTokenIssuedInSameSecondWhenRevocationHasSubseconds() throws Exception {
+    Instant revocation = Instant.parse("2026-12-23T12:00:00.500Z");
+    authenticate(jwt("subject-alice", Instant.parse("2026-12-23T12:00:00Z")));
+
+    MockHttpServletResponse response =
+        run(new SessionRevocationFilter(new FixedRevocation(revocation)), null);
 
     assertThat(response.getStatus()).isEqualTo(401);
   }

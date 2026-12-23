@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: './e2e',
   // Les specs de la pile Docker Compose réelle ont leur propre config et leur propre commande
   // (`npm run test:e2e:compose`) : ils ne doivent jamais être exécutés par la fumée locale.
-  testIgnore: ['compose/**'],
+  testIgnore: ['compose/**', 'perf/**'],
   fullyParallel: true,
   forbidOnly: process.env.CI !== undefined,
   retries: process.env.CI === undefined ? 0 : 2,

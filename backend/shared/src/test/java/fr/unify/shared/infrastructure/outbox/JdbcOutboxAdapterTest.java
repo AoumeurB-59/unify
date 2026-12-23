@@ -3,6 +3,7 @@ package fr.unify.shared.infrastructure.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import fr.unify.shared.SharedPostgresTestSupport;
 import fr.unify.shared.application.DomainEvent;
 import fr.unify.shared.application.PeriodicJobType;
 import java.sql.Connection;
@@ -18,14 +19,10 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 class JdbcOutboxAdapterTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+  static final PostgreSQLContainer<?> POSTGRES = SharedPostgresTestSupport.POSTGRES;
 
   private static JdbcTemplate jdbcTemplate;
   private static TransactionTemplate transactionTemplate;

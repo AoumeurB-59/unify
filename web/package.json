@@ -15,7 +15,8 @@
     "test:coverage": "vitest run --coverage",
     "pretest:e2e": "npm run build",
     "test:e2e": "playwright test",
-    "test:e2e:compose": "node scripts/e2e-compose.ts"
+    "test:e2e:compose": "node scripts/e2e-compose.ts",
+    "test:e2e:perf": "playwright test --config playwright.perf.config.ts"
   },
   "dependencies": {
     "@fontsource/noto-sans-arabic": "5.3.1",

@@ -80,4 +80,15 @@ class DemoDataRunnerTest {
 
     verify(useCase).load(DemoAccounts.fakeAccounts());
   }
+
+  @Test
+  void skipsLoadingInAuditVerificationCommandMode() {
+    DemoDataRunner runner =
+        new DemoDataRunner(
+            useCase, new MockEnvironment().withProperty("unify.audit.verify.enabled", "true"));
+
+    runner.run(arguments);
+
+    verifyNoInteractions(useCase);
+  }
 }

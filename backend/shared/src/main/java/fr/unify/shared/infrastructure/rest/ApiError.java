@@ -18,6 +18,7 @@ public record ApiError(
               "VALIDATION_ERROR",
               "INVALID_REQUEST",
               "ACCESS_DENIED",
+              "UNAUTHENTICATED",
               "ACCOUNT_NOT_FOUND",
               "PERSON_NOT_FOUND",
               "PERSON_EMAIL_ALREADY_EXISTS",

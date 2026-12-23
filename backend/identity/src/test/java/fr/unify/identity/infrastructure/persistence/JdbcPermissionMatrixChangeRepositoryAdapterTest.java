@@ -19,10 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 class JdbcPermissionMatrixChangeRepositoryAdapterTest {
 
   private static final Instant T0 = Instant.parse("2026-12-21T10:00:00Z");
@@ -33,8 +30,7 @@ class JdbcPermissionMatrixChangeRepositoryAdapterTest {
   private static final Permission PERSON_CREATE =
       new Permission("person", "person", PermissionAction.CREATE);
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+  static final PostgreSQLContainer<?> POSTGRES = SharedIdentityPostgres.POSTGRES;
 
   private static JdbcTemplate jdbcTemplate;
   private static JdbcPermissionMatrixChangeRepositoryAdapter adapter;

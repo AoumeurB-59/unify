@@ -25,7 +25,6 @@ import java.util.Set;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,61 +34,25 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Testcontainers
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class PermissionMatrixIntegrationTest {
+class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
 
   private static final String PSEUDONYM_KEY = "change-me-local-dev";
   private static final String APP_USER = "unify_app";
   private static final String APP_PASSWORD = "unify-app-test-password";
   private static final String ADMIN_SUBJECT = "subject-matrix-admin";
   private static final String INTERVENANT_SUBJECT = "subject-matrix-intervenant";
-  private static final TestIdentityServer IDENTITY = new TestIdentityServer();
-  private static final BootstrapKeycloakStub KEYCLOAK = new BootstrapKeycloakStub();
-  private static final OtlpCaptureServer OTLP = new OtlpCaptureServer();
+  private static final TestIdentityServer IDENTITY = SharedTestInfrastructure.IDENTITY;
+  private static final KeycloakAdminStub KEYCLOAK = SharedTestInfrastructure.KEYCLOAK;
+  private static final OtlpCaptureServer OTLP = SharedTestInfrastructure.OTLP;
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>("postgres:17-alpine")
-          .withInitScript("db/test/01-create-app-role.sql");
-
-  @DynamicPropertySource
-  static void properties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-    registry.add("spring.datasource.username", () -> APP_USER);
-    registry.add("spring.datasource.password", () -> APP_PASSWORD);
-    registry.add("spring.flyway.url", POSTGRES::getJdbcUrl);
-    registry.add("spring.flyway.user", POSTGRES::getUsername);
-    registry.add("spring.flyway.password", POSTGRES::getPassword);
-    registry.add("management.opentelemetry.otlp.endpoint", OTLP::endpoint);
-    registry.add("management.opentelemetry.tracing.export.schedule-delay", () -> "200ms");
-    registry.add("management.opentelemetry.logging.export.schedule-delay", () -> "200ms");
-    registry.add("management.otlp.metrics.export.step", () -> "1s");
-    registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", IDENTITY::issuer);
-    registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", IDENTITY::jwkSetUri);
-    registry.add("unify.identity.keycloak.admin-url", KEYCLOAK::baseUrl);
-    registry.add("unify.identity.keycloak.client-secret", () -> "backend-secret");
-    registry.add("unify.audit.pseudonym-key", () -> PSEUDONYM_KEY);
-  }
-
-  @AfterAll
-  static void closeServers() {
-    OTLP.close();
-    IDENTITY.close();
-    KEYCLOAK.close();
-  }
+  private static final PostgreSQLContainer<?> POSTGRES = SharedTestInfrastructure.POSTGRES;
 
   @LocalServerPort private int port;
 
@@ -103,6 +66,7 @@ class PermissionMatrixIntegrationTest {
 
   @BeforeEach
   void setUp() {
+    SharedTestInfrastructure.resetState();
     client = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     executeAsOwner("delete from permission_matrix_changes");
     jdbcTemplate.update("delete from user_account_profiles");

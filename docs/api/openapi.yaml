@@ -14,7 +14,8 @@ info:
 
     L'API est **resource server** (ADR 0034) : tous les endpoints sont protégés par un jeton
     d'accès JWT émis par Keycloak (`Authorization: Bearer <jeton>`), sauf ceux marqués publics.
-    Un jeton absent, invalide ou expiré renvoie `401`.
+    Un jeton absent, invalide ou expiré renvoie `401`. Un jeton émis avant la révocation des
+    sessions de son sujet est également refusé en `401` (`UNAUTHENTICATED`).
 
     Les erreurs exposent des **codes stables** (`code` et, pour les erreurs de validation,
     `details[].code`). Les messages à afficher sont localisés côté client (français / arabe) à
@@ -2004,6 +2005,7 @@ components:
             - VALIDATION_ERROR
             - INVALID_REQUEST
             - ACCESS_DENIED
+            - UNAUTHENTICATED
             - ACCOUNT_NOT_FOUND
             - PERSON_NOT_FOUND
             - PERSON_EMAIL_ALREADY_EXISTS

@@ -118,10 +118,14 @@ Variables lues par les applications et injectées par Compose (non exposées dan
   retour (`GF_ANALYTICS_FEEDBACK_LINKS_ENABLED=false`) et flux d'actualités
   (`GF_NEWS_NEWS_FEED_ENABLED=false`).
 
-Variables optionnelles de la commande d'amorçage lues par le backend (valeurs par défaut dans
+Variables optionnelles de l'amorçage lues par le backend (valeurs par défaut dans
 `application.yml`) : `UNIFY_BOOTSTRAP_ENABLED` (`false`), `UNIFY_BOOTSTRAP_EMAIL`,
 `UNIFY_BOOTSTRAP_LAST_NAME`, `UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE` (ISO
-`AAAA-MM-JJ`) et `UNIFY_BOOTSTRAP_PHONE` (vide par défaut). Variables du journal d'audit :
+`AAAA-MM-JJ`) et `UNIFY_BOOTSTRAP_PHONE` (vide par défaut). Lorsque `UNIFY_BOOTSTRAP_ENABLED=true`
+est fourni par l'environnement du conteneur `backend` (cas de la pile Compose/`e2e.env`),
+l'amorçage idempotent s'exécute au démarrage du serveur ; pour une exécution ponctuelle en mode
+commande sans serveur HTTP, utiliser l'argument `--unify.bootstrap.enabled=true` (ou la propriété
+système `-Dunify.bootstrap.enabled=true`). Variables du journal d'audit :
 `UNIFY_AUDIT_PSEUDONYM_KEY` (clé HMAC de pseudonymisation, **obligatoire** : le backend refuse de
 démarrer si elle est vide ; renseignée dans `.env`) et `UNIFY_AUDIT_VERIFY_ENABLED` (`false` par
 défaut ; `true` active la commande de vérification de la chaîne de hachage).
@@ -131,8 +135,8 @@ Variables OTLP optionnelles lues par les applications (valeurs par défaut dans 
 (défaut `1.0` en développement via `management.tracing.sampling.probability`) et
 `DEPLOYMENT_ENVIRONMENT` (attribut de ressource `deployment.environment.name`, défaut `development`).
 
-En CI, `NVD_API_KEY` (optionnel mais recommandé) est fourni via les secrets GitHub Actions pour
-l'analyse OWASP des dépendances (`./mvnw -B verify -Psecurity`).
+En CI, `NVD_API_KEY` (optionnel mais recommandé) est fourni via les secrets GitHub Actions pour le
+workflow planifié/manuel des dépendances (`./mvnw -B -Psecurity verify -DskipTests`).
 
 ## Démarrage, arrêt, supervision
 
@@ -242,10 +246,12 @@ docker compose run --rm backend \
 
 Les paramètres sont également disponibles par variables d'environnement
 (`UNIFY_BOOTSTRAP_ENABLED`, `UNIFY_BOOTSTRAP_EMAIL`, `UNIFY_BOOTSTRAP_LAST_NAME`,
-`UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE`, `UNIFY_BOOTSTRAP_PHONE`), à passer
-explicitement au conteneur avec `-e UNIFY_BOOTSTRAP_EMAIL=...` (Docker Compose ne transmet pas
-automatiquement les variables de l'hôte) ou dans l'environnement d'une exécution hors conteneur.
-Les identifiants de service de l'API Admin Keycloak viennent de `KEYCLOAK_ADMIN_CLIENT_ID` et
+`UNIFY_BOOTSTRAP_FIRST_NAME`, `UNIFY_BOOTSTRAP_BIRTH_DATE`, `UNIFY_BOOTSTRAP_PHONE`). Le fichier
+`compose.yaml` les transmet au service `backend` : avec `UNIFY_BOOTSTRAP_ENABLED=true` dans
+l'environnement du conteneur, l'amorçage s'exécute idempotemment au démarrage du serveur Web
+(comportement utilisé par `e2e.env`). Le mode commande ponctuel (sans serveur HTTP) exige
+l'argument `--unify.bootstrap.enabled=true` (ou `-Dunify.bootstrap.enabled=true`). Les identifiants
+de service de l'API Admin Keycloak viennent de `KEYCLOAK_ADMIN_CLIENT_ID` et
 `KEYCLOAK_ADMIN_CLIENT_SECRET` (le secret de `.env`, jamais dans le code) ; s'ils sont absents ou
 vides, la commande échoue avec un message explicite avant tout appel HTTP.
 
@@ -407,9 +413,119 @@ reproductible. Un volume Docker supprimé (`docker compose down -v`) est irrécu
   variables SMTP sont fournis par l'environnement, hors code source ; le realm JSON ne contient
   que des références `${...}`.
 
-## CI
+## Sécurité (tests automatisés)
 
-La CI GitHub Actions (`.github/workflows/ci.yml`) s'exécute sur chaque push sur `main` et chaque pull
-request, avec `permissions: contents: read`. Jobs : `backend` (Maven verify + profil `security`),
-`frontend` (lint, format, typecheck, tests avec couverture, build, audit npm), `e2e` (Playwright
-Chromium), `mobile` (typecheck) et `compose` (validation de la configuration Compose).
+Les tests de sécurité de l'API sont des tests d'intégration JUnit exécutés par
+`./mvnw -B verify` dans le job CI `backend` (aucun job dédié, aucun outil externe comme ZAP) :
+
+- `SecurityIntegrationTest` (Testcontainers PostgreSQL + `TestIdentityServer`) :
+  - **en-têtes de sécurité** des réponses API (`X-Content-Type-Options: nosniff`,
+    `X-Frame-Options: DENY`, `Cache-Control: no-store`, `Pragma: no-cache`, `Expires: 0`,
+    `WWW-Authenticate: Bearer` sur `401`) ;
+  - **CORS** : préflight et requête réelle depuis `http://localhost:5173` acceptés
+    (`Access-Control-Allow-Origin`, `Vary: Origin`), origine étrangère refusée en `403` sans
+    en-tête `Access-Control-Allow-Origin` (`UNIFY_CORS_ALLOWED_ORIGINS` configure l'origine Web) ;
+  - **CSRF / porteur sans état** : aucun cookie de session émis (`Set-Cookie` absent), requête
+    mutante sans jeton porteur (même avec un cookie `JSESSIONID` forgé) refusée en `401`, mutation
+    avec jeton porteur acceptée sans jeton CSRF ;
+  - **validation des entrées** : UUID, dates, e-mails, longueurs et pagination renvoient `400` avec
+    des codes stables (`INVALID_REQUEST`, `VALIDATION_ERROR`, `details[].code` =
+    `REQUIRED`/`TOO_LONG`/`INVALID_EMAIL`/`INVALID_BIRTH_DATE`/`OUT_OF_RANGE`/`INVALID_PERIOD`),
+    sans fuite de trace ni d'identifiant interne ;
+  - **IDOR** : un Profil non Administrateur reçoit `403 ACCESS_DENIED` sur tous les endpoints
+    d'administration (Personnes, Comptes, Journal d'audit, Matrice des permissions) ; `/api/v1/me`
+    et `/api/v1/me/login-history` restent bornés au sujet du jeton (paramètres et en-têtes
+    d'usurpation ignorés) ; identifiant inconnu ou sujet sans compte → `404`/`403` sans fuite.
+- `KeycloakRealmIntegrationTest` (Keycloak réel + Mailpit, Testcontainers) : en plus des assertions
+  de configuration du realm (`bruteForceProtected`, `failureFactor=5`, `permanentLockout=false`),
+  enchaîne cinq échecs de connexion puis constate le verrouillage temporaire du compte (connexion
+  correcte refusée, statut brute-force `disabled=true`).
+- Les **en-têtes nginx** (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+  `Permissions-Policy`) sont vérifiés en HTTP par le parcours E2E manuel `e2e-complet`.
+
+Interprétation d'un échec : lancer le test ciblé (`./mvnw -B -pl backend/app -am test
+-Dtest=SecurityIntegrationTest` ou `KeycloakRealmIntegrationTest`) ; un échec CORS/validation signale
+une régression du contrat HTTP ou de `UNIFY_CORS_ALLOWED_ORIGINS`/configuration Spring Security ;
+un échec d'IDOR sur `403`/`404` indique un contournement du contrôle serveur des permissions ou une
+fuite d'information. La révocation explicite des sessions invalide immédiatement les jetons émis
+avant elle (`401`, table `session_revocations`).
+
+## Performance (k6 et affichage Web)
+
+Objectifs bloquants de l'ADR 0026 : API `p95 < 300 ms` et `p99 < 1 s` hors traitements lourds ;
+affichage du tableau de bord Web `< 2 s`. La mesure est exécutable à la demande via le workflow
+GitHub Actions manuel `performance` (`workflow_dispatch`) ou localement sur la pile Docker Compose
+réelle après un **seed dédié hors code de production** (`perf/seed.mjs`) et un **échauffement** :
+
+```bash
+# Pile fraîche (valeurs jetables e2e.env ; réinitialise les volumes)
+docker compose --env-file e2e.env down -v --remove-orphans
+docker compose --env-file e2e.env up -d --build --wait --wait-timeout 1200 \
+  postgres keycloak mailpit backend worker web
+
+# Seed : 5 000 Personnes et deux comptes prêts (perf.eleve sans MFA, perf.admin administrateur ;
+# ce dernier est requis au lot 1 car seul ADMINISTRATEUR détient les permissions d'administration)
+node perf/seed.mjs
+
+# Échauffement (10 s, sans seuil)
+MSYS_NO_PATHCONV=1 docker run --rm --network unify_app \
+  -v "$PWD/perf:/perf:ro" \
+  -e API_URL=http://backend:8080 \
+  -e KEYCLOAK_URL=http://keycloak:8080 \
+  -e WEB_REDIRECT_URI=http://localhost:5173/auth/callback \
+  grafana/k6:2.4.0 run /perf/warmup.js
+
+# Charge bloquante (p95 < 300 ms, p99 < 1 s par endpoint : personnes paginées/recherche,
+# matrice des permissions, journal d'audit, /me)
+MSYS_NO_PATHCONV=1 docker run --rm --network unify_app \
+  -v "$PWD/perf:/perf:ro" \
+  -e API_URL=http://backend:8080 \
+  -e KEYCLOAK_URL=http://keycloak:8080 \
+  -e WEB_REDIRECT_URI=http://localhost:5173/auth/callback \
+  grafana/k6:2.4.0 run /perf/load.js
+
+# Affichage du tableau de bord (< 2 s, médiane de 3 connexions réelles)
+cd web && npm run test:e2e:perf
+```
+
+- Les jetons k6 sont obtenus par le **vrai flux OIDC Authorization Code + PKCE** (`perf/lib/oidc.js`)
+  pour les comptes seedés, sans TOTP obligatoire ; aucune instrumentation n'est ajoutée au code de
+  production.
+- Interprétation : un dépassement de `p(95)` ou `p(99)` fait échouer k6 avec le détail par tag
+  `endpoint` (`persons`, `persons-search`, `permission-matrix`, `audit-log`, `me`). Vérifier d'abord
+  que l'échauffement a bien été joué, que la pile est `healthy`, puis les métriques Prometheus
+  (`http_server_requests_milliseconds`) et les traces Tempo/Loki ; un dépassement Web est visible
+  dans la sortie Playwright (`Mesures d'affichage (ms) : ...`).
+- Le seed est idempotent et jetable : ne jamais l'exécuter sur un environnement hors développement
+  local ; les mots de passe de ces comptes de test sont des valeurs locales uniquement.
+
+## CI et workflows à la demande
+
+La stratégie étagée est définie par l'ADR 0038 : feedback rapide bloquant sur chaque PR, contrôles
+lourds à la demande ou planifiés, sans abaisser aucun seuil.
+
+- **`.github/workflows/ci.yml`** (push sur `main` et pull request, `permissions: contents: read`) :
+  - `backend` : `./mvnw -B verify` (sans `-Psecurity`) — Spotless, Checkstyle, ArchUnit, JaCoCo,
+    tests unitaires et d'intégration dont sécurité, sur pile Testcontainers mutualisée (une
+    instance PostgreSQL partagée par exécution, contexte Spring réutilisé, Surefire `forkCount=1` /
+    `reuseForks=true`) ;
+  - `frontend` : ESLint, Prettier, TypeScript, Vitest + couverture ≥ 80 %, build et
+    `npm audit --audit-level=critical` ;
+  - `e2e` : Playwright Chromium sur le build de prévisualisation — fumée et parcours rapides
+    sans Docker avec API interceptée (`page.route` : écran de connexion, tableau de bord, profil,
+    bascule arabe/RTL) ;
+  - `mobile` : typecheck ;
+  - `compose` : `docker compose config --quiet`.
+- **`.github/workflows/e2e-complet.yml`** (`workflow_dispatch` uniquement) : parcours E2E complet
+  `npm run test:e2e:compose` sur pile Docker Compose réelle fraîche, puis nettoyage
+  `docker compose --env-file e2e.env down -v --remove-orphans` en `if: always()`. Jamais déclenché
+  par `push` ou `pull_request`.
+- **`.github/workflows/performance.yml`** (`workflow_dispatch` uniquement) : pile fraîche, seed
+  `node perf/seed.mjs` (5 000 Personnes), échauffement k6, charge k6 à seuils bloquants puis
+  mesure Playwright du tableau de bord (< 2 s), nettoyage en `if: always()`.
+- **`.github/workflows/dependances.yml`** (planifié chaque lundi 03:00 UTC + `workflow_dispatch`) :
+  OWASP Dependency-Check bloquant (`./mvnw -B -Psecurity verify -DskipTests`, CVSS ≥ 9, clé
+  `NVD_API_KEY` en secret GitHub). Hors chemin PR ; `npm audit` critique reste dans `frontend`.
+
+En cas d'échec d'un workflow manuel, le relancer localement avec les commandes ci-dessus et les
+procédures de dépannage de ce runbook.

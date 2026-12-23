@@ -12,9 +12,11 @@ import org.springframework.core.env.Environment;
 /**
  * Charge les données de démonstration fictives au démarrage de l'application, lorsque le profil
  * {@code dev} ou {@code test} est actif et que {@code unify.demo.enabled=true} (configuration
- * absente des profils de production). En mode commande (amorçage du premier Administrateur ou
- * vérification de la chaîne d'audit), le chargement est ignoré afin de ne pas créer
- * d'administrateur fictif ni d'e-mail parasites.
+ * absente des profils de production). En mode commande explicite (amorçage du premier
+ * Administrateur par argument dédié ou vérification de la chaîne d'audit), le chargement est ignoré
+ * afin de ne pas créer d'administrateur fictif ni d'e-mail parasites. Un démarrage serveur avec
+ * {@code UNIFY_BOOTSTRAP_ENABLED=true} n'est pas un mode commande : le chargement normal s'applique
+ * si le profil et la propriété de démonstration sont actifs.
  */
 public final class DemoDataRunner implements ApplicationRunner {
 

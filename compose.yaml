@@ -73,6 +73,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
+      # Démarrage à froid (augmentation Quarkus, schéma et import du realm) très variable selon
+      # l'hôte : période de tolérance large, la santé passe dès que Keycloak répond.
       start_period: 1800s
     restart: unless-stopped
     networks:
