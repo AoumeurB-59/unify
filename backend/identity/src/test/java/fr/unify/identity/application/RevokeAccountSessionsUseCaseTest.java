@@ -29,6 +29,7 @@ class RevokeAccountSessionsUseCaseTest {
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
   private final FakeIdentityProvider identityProvider = new FakeIdentityProvider();
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
+  private final List<String> revokedSessionSubjects = new ArrayList<>();
   private final List<Permission> requiredPermissions = new ArrayList<>();
   private final RevokeAccountSessionsUseCase useCase =
       new RevokeAccountSessionsUseCase(
@@ -36,7 +37,8 @@ class RevokeAccountSessionsUseCaseTest {
           identityProvider,
           requiredPermissions::add,
           () -> Optional.of(ADMIN_SUBJECT),
-          auditLog);
+          auditLog,
+          revokedSessionSubjects::add);
 
   @BeforeEach
   void setUp() {
@@ -51,6 +53,7 @@ class RevokeAccountSessionsUseCaseTest {
 
     assertThat(requiredPermissions).containsExactly(IdentityPermissions.ACCOUNT_UPDATE);
     assertThat(identityProvider.revokedSubjects()).containsExactly(ACCOUNT_SUBJECT);
+    assertThat(revokedSessionSubjects).containsExactly(ACCOUNT_SUBJECT);
     assertThat(accounts.saveCount()).isZero();
     assertThat(auditLog.events())
         .singleElement()
@@ -79,6 +82,7 @@ class RevokeAccountSessionsUseCaseTest {
     assertThatThrownBy(() -> useCase.revokeSessions(PERSON_ID))
         .isInstanceOf(IdentityProviderException.class);
     assertThat(identityProvider.revokedSubjects()).isEmpty();
+    assertThat(revokedSessionSubjects).isEmpty();
     assertThat(auditLog.events()).isEmpty();
   }
 
@@ -97,7 +101,12 @@ class RevokeAccountSessionsUseCaseTest {
         };
     RevokeAccountSessionsUseCase denied =
         new RevokeAccountSessionsUseCase(
-            accounts, identityProvider, denying, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+            accounts,
+            identityProvider,
+            denying,
+            () -> Optional.of(ADMIN_SUBJECT),
+            auditLog,
+            revokedSessionSubjects::add);
 
     assertThatThrownBy(() -> denied.revokeSessions(PERSON_ID))
         .isInstanceOf(AccessDeniedException.class);
@@ -109,7 +118,12 @@ class RevokeAccountSessionsUseCaseTest {
   void refusesWhenNoActorIsAuthenticatedAfterAuthorization() {
     RevokeAccountSessionsUseCase anonymous =
         new RevokeAccountSessionsUseCase(
-            accounts, identityProvider, permission -> {}, Optional::empty, auditLog);
+            accounts,
+            identityProvider,
+            permission -> {},
+            Optional::empty,
+            auditLog,
+            revokedSessionSubjects::add);
 
     assertThatThrownBy(() -> anonymous.revokeSessions(PERSON_ID))
         .isInstanceOf(IllegalStateException.class);

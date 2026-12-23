@@ -36,6 +36,20 @@ class UnifyApplicationTest {
   }
 
   @Test
+  void enablesBootstrapAtServerStartupFromEnvironmentWithoutCommandMode() {
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new String[] {}, Map.of("unify.bootstrap.enabled", "true"), new Properties()))
+        .isFalse();
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new String[] {},
+                Map.of("unify.bootstrap.enabled", "true"),
+                properties("unify.bootstrap.enabled", "false")))
+        .isFalse();
+  }
+
+  @Test
   void detectsCommandModeFromAuditVerificationFlag() {
     assertThat(
             UnifyApplication.isCommandMode(
@@ -68,7 +82,7 @@ class UnifyApplicationTest {
         .isFalse();
     assertThat(
             UnifyApplication.isCommandMode(
-                new String[] {}, Map.of("unify.bootstrap.enabled", " true "), new Properties()))
+                new String[] {}, Map.of("unify.audit.verify.enabled", " true "), new Properties()))
         .isTrue();
     assertThat(
             UnifyApplication.isCommandMode(null, Map.of("unify.bootstrap.enabled", "false"), null))
@@ -82,24 +96,28 @@ class UnifyApplicationTest {
             new String[] {"--unify.audit.verify.enabled=true"}, Map.of(), new Properties());
     SpringApplication regular =
         UnifyApplication.createApplication(new String[] {}, Map.of(), new Properties());
+    SpringApplication bootstrapServer =
+        UnifyApplication.createApplication(
+            new String[] {}, Map.of("unify.bootstrap.enabled", "true"), new Properties());
 
     assertThat(command.getWebApplicationType()).isEqualTo(WebApplicationType.NONE);
     assertThat(regular.getWebApplicationType()).isEqualTo(WebApplicationType.SERVLET);
+    assertThat(bootstrapServer.getWebApplicationType()).isEqualTo(WebApplicationType.SERVLET);
   }
 
   @Test
-  void readsCommandModeFromResolvedEnvironment() {
+  void readsCommandModeFromResolvedEnvironmentMarkerOnly() {
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new MockEnvironment().withProperty("unify.command-mode", "true")))
+        .isTrue();
     assertThat(
             UnifyApplication.isCommandMode(
                 new MockEnvironment().withProperty("unify.bootstrap.enabled", "true")))
-        .isTrue();
+        .isFalse();
     assertThat(
             UnifyApplication.isCommandMode(
-                new MockEnvironment().withProperty("unify.audit.verify.enabled", "true")))
-        .isTrue();
-    assertThat(
-            UnifyApplication.isCommandMode(
-                new MockEnvironment().withProperty("unify.audit.verify.enabled", "false")))
+                new MockEnvironment().withProperty("unify.command-mode", "false")))
         .isFalse();
     assertThat(UnifyApplication.isCommandMode(new MockEnvironment())).isFalse();
   }

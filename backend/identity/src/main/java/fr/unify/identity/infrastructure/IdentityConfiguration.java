@@ -39,6 +39,7 @@ import fr.unify.identity.infrastructure.audit.AuditProperties;
 import fr.unify.identity.infrastructure.audit.HmacPersonPseudonymizer;
 import fr.unify.identity.infrastructure.audit.TraceContextCorrelationIdAdapter;
 import fr.unify.shared.application.AuthorizationPort;
+import fr.unify.shared.application.SessionRevocationPort;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -199,9 +200,10 @@ public class IdentityConfiguration {
       IdentityProviderPort identityProvider,
       AuthorizationPort authorization,
       CurrentSubjectPort currentSubject,
-      AuditLogRecorder auditLog) {
+      AuditLogRecorder auditLog,
+      SessionRevocationPort sessionRevocations) {
     return new RevokeAccountSessionsUseCase(
-        accounts, identityProvider, authorization, currentSubject, auditLog);
+        accounts, identityProvider, authorization, currentSubject, auditLog, sessionRevocations);
   }
 
   @Bean

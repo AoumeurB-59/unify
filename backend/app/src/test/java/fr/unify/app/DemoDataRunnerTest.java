@@ -54,10 +54,13 @@ class DemoDataRunnerTest {
   }
 
   @Test
-  void skipsLoadingInBootstrapCommandMode() {
+  void skipsLoadingInExplicitCommandMode() {
     DemoDataRunner runner =
         new DemoDataRunner(
-            useCase, new MockEnvironment().withProperty("unify.bootstrap.enabled", "true"));
+            useCase,
+            new MockEnvironment()
+                .withProperty("unify.command-mode", "true")
+                .withProperty("unify.bootstrap.enabled", "true"));
 
     runner.run(arguments);
 
@@ -67,13 +70,14 @@ class DemoDataRunnerTest {
   }
 
   @Test
-  void skipsLoadingInAuditVerificationCommandMode() {
+  void loadsDemoAccountsWhenBootstrapRunsAtServerStartup() {
+    when(useCase.load(DemoAccounts.fakeAccounts())).thenReturn(new DemoDataLoadResult(5, 0));
     DemoDataRunner runner =
         new DemoDataRunner(
-            useCase, new MockEnvironment().withProperty("unify.audit.verify.enabled", "true"));
+            useCase, new MockEnvironment().withProperty("unify.bootstrap.enabled", "true"));
 
     runner.run(arguments);
 
-    verifyNoInteractions(useCase);
+    verify(useCase).load(DemoAccounts.fakeAccounts());
   }
 }

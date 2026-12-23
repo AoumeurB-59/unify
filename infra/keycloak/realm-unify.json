@@ -73,7 +73,7 @@
       "providerId": "UPDATE_PASSWORD",
       "enabled": true,
       "defaultAction": false,
-      "priority": 50,
+      "priority": 35,
       "config": {}
     },
     {

@@ -1,0 +1,119 @@
+import type { Page, Route } from '@playwright/test';
+
+export const FAKE_SESSION_KEY = 'oidc.user:http://localhost:8180/realms/unify:unify-web';
+const FAKE_ISSUER = 'http://localhost:8180/realms/unify';
+const FAKE_CLIENT_ID = 'unify-web';
+
+export interface FakeProfile {
+  personId: string;
+  lastName: string;
+  firstName: string;
+  birthDate: string;
+  email: string;
+  profiles: string[];
+}
+
+export const DEFAULT_PROFILE: FakeProfile = {
+  personId: '11111111-1111-1111-1111-111111111111',
+  lastName: 'Martin',
+  firstName: 'Camille',
+  birthDate: '1990-05-12',
+  email: 'camille.martin@example.test',
+  profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
+};
+
+export async function mockKeycloak(page: Page): Promise<void> {
+  await page.route('http://localhost:8180/**', async (route: Route) => {
+    const url = route.request().url();
+    if (url.includes('/.well-known/openid-configuration')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({
+          issuer: FAKE_ISSUER,
+          authorization_endpoint: `${FAKE_ISSUER}/protocol/openid-connect/auth`,
+          token_endpoint: `${FAKE_ISSUER}/protocol/openid-connect/token`,
+          userinfo_endpoint: `${FAKE_ISSUER}/protocol/openid-connect/userinfo`,
+          end_session_endpoint: `${FAKE_ISSUER}/protocol/openid-connect/logout`,
+          jwks_uri: `${FAKE_ISSUER}/protocol/openid-connect/certs`,
+          response_types_supported: ['code'],
+          subject_types_supported: ['public'],
+          id_token_signing_alg_values_supported: ['RS256'],
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><html lang="fr"><head><title>Keycloak simulé</title></head><body><h1>Connexion Keycloak simulée</h1></body></html>',
+    });
+  });
+}
+
+export async function seedAuthenticatedSession(
+  page: Page,
+  profile: FakeProfile = DEFAULT_PROFILE,
+): Promise<void> {
+  await page.addInitScript(
+    ({ key, issuer, clientId, userProfile }) => {
+      const now = Math.floor(Date.now() / 1000);
+      window.sessionStorage.setItem(
+        key,
+        JSON.stringify({
+          id_token: 'fake-id-token',
+          session_state: null,
+          access_token: 'fake-access-token',
+          refresh_token: null,
+          token_type: 'Bearer',
+          scope: 'openid profile email',
+          profile: {
+            sub: userProfile.personId,
+            iss: issuer,
+            aud: clientId,
+            exp: now + 3600,
+            iat: now,
+            email: userProfile.email,
+            name: `${userProfile.firstName} ${userProfile.lastName}`,
+            preferred_username: userProfile.email,
+            given_name: userProfile.firstName,
+            family_name: userProfile.lastName,
+          },
+          expires_at: now + 3600,
+        }),
+      );
+    },
+    { key: FAKE_SESSION_KEY, issuer: FAKE_ISSUER, clientId: FAKE_CLIENT_ID, userProfile: profile },
+  );
+}
+
+export async function mockApi(page: Page, profile: FakeProfile = DEFAULT_PROFILE): Promise<void> {
+  await page.route('**/api/v1/me/login-history*', async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [
+          {
+            id: '22222222-2222-2222-2222-222222222222',
+            occurredAt: '2026-12-23T10:15:30Z',
+            eventType: 'LOGIN_SUCCEEDED',
+            details: { clientId: FAKE_CLIENT_ID },
+          },
+        ],
+        page: 0,
+        size: 20,
+        totalElements: 1,
+        totalPages: 1,
+      }),
+    });
+  });
+  await page.route('**/api/v1/me', async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(profile),
+    });
+  });
+}

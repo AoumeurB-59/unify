@@ -232,7 +232,12 @@ class UserAccountControllerTest {
             accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
     RevokeAccountSessionsUseCase revokeSessions =
         new RevokeAccountSessionsUseCase(
-            accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+            accounts,
+            identityProvider,
+            authorization,
+            () -> Optional.of(ADMIN_SUBJECT),
+            auditLog,
+            subject -> {});
     DeleteUserAccountUseCase deleteAccount =
         new DeleteUserAccountUseCase(
             accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
