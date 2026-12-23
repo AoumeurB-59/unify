@@ -1,3 +1,6 @@
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { buttonVariants } from '@/components/ui/button';
 import { useState, type SubmitEvent } from 'react';
 import type { CreatePersonInput, Person, PersonApi } from '../api/persons';
 import { useI18n } from '../i18n/I18nProvider';
@@ -49,9 +52,9 @@ function PersonFieldInput({
 }: PersonFieldInputProps) {
   const errorId = `${id}-error`;
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
         id={id}
         name={id}
         type={type}
@@ -65,7 +68,7 @@ function PersonFieldInput({
         }}
       />
       {errorMessage !== undefined && (
-        <p id={errorId} className="field-error">
+        <p id={errorId} className="text-sm text-destructive">
           {errorMessage}
         </p>
       )}
@@ -145,10 +148,10 @@ export function PersonCreatePage({
   const hasFieldErrors = Object.keys(errors).length > 0;
 
   return (
-    <div className="page">
+    <div className="space-y-5">
       <h2 id="person-create-title">{t('persons.createTitle')}</h2>
       <form
-        className="person-form"
+        className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5"
         aria-labelledby="person-create-title"
         noValidate
         onSubmit={(event) => {
@@ -156,17 +159,23 @@ export function PersonCreatePage({
         }}
       >
         {hasFieldErrors && (
-          <p role="alert" className="alert">
+          <p
+            role="alert"
+            className="rounded-md border-s-4 border-destructive bg-[var(--color-danger-surface)] px-4 py-3 text-sm text-destructive"
+          >
             {t('persons.error.form')}
           </p>
         )}
         {generalError !== null && (
-          <p role="alert" className="alert">
+          <p
+            role="alert"
+            className="rounded-md border-s-4 border-destructive bg-[var(--color-danger-surface)] px-4 py-3 text-sm text-destructive"
+          >
             {t(generalError)}
           </p>
         )}
 
-        <div className="form-grid">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4">
           <PersonFieldInput
             id="lastName"
             label={t('persons.lastName')}
@@ -218,11 +227,15 @@ export function PersonCreatePage({
           />
         </div>
 
-        <div className="form-actions">
-          <button type="submit" className="button" disabled={submitting}>
+        <div className="flex flex-wrap gap-3">
+          <button type="submit" className={buttonVariants()} disabled={submitting}>
             {t(submitting ? 'persons.submitting' : 'persons.submitCreate')}
           </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
+          <button
+            type="button"
+            className={buttonVariants({ variant: 'secondary' })}
+            onClick={onCancel}
+          >
             {t('persons.cancel')}
           </button>
         </div>

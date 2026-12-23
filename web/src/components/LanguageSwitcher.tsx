@@ -1,4 +1,6 @@
 import type { ChangeEvent } from 'react';
+import { Label } from '@/components/ui/label';
+import { SelectNative } from '@/components/ui/select-native';
 import { useI18n } from '../i18n/I18nProvider';
 import { LANGUAGES, LANGUAGE_LABELS } from '../i18n/translations';
 
@@ -10,15 +12,20 @@ export function LanguageSwitcher() {
   }
 
   return (
-    <div className="field-inline">
-      <label htmlFor="language-select">{t('settings.language')}</label>
-      <select id="language-select" value={language} onChange={handleChange}>
+    <div className="flex items-center gap-2">
+      <Label htmlFor="language-select">{t('settings.language')}</Label>
+      <SelectNative
+        id="language-select"
+        className="w-auto"
+        value={language}
+        onChange={handleChange}
+      >
         {LANGUAGES.map((code) => (
           <option key={code} value={code}>
             {LANGUAGE_LABELS[code]}
           </option>
         ))}
-      </select>
+      </SelectNative>
     </div>
   );
 }

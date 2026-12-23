@@ -1,3 +1,5 @@
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { useI18n } from '../i18n/I18nProvider';
 import {
   personLoadErrorKey,
@@ -14,12 +16,12 @@ interface PersonLoadErrorPanelProps {
 export function PersonLoadErrorPanel({ reason, scope, onRetry }: PersonLoadErrorPanelProps) {
   const { t } = useI18n();
   return (
-    <section className="status-panel">
-      <p role="alert">{t(personLoadErrorKey(reason, scope))}</p>
+    <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
+      <Alert variant="destructive">{t(personLoadErrorKey(reason, scope))}</Alert>
       {reason === 'retryable' && (
-        <button type="button" className="button" onClick={onRetry}>
+        <Button type="button" onClick={onRetry}>
           {t('persons.retry')}
-        </button>
+        </Button>
       )}
     </section>
   );

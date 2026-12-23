@@ -1,3 +1,4 @@
+import { buttonVariants } from '@/components/ui/button';
 import type { MouseEvent, ReactNode } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
 import {
@@ -46,7 +47,12 @@ function NavLink({ route, current, onNavigate, children }: NavLinkProps) {
   }
 
   return (
-    <a href={href} aria-current={current ? 'page' : undefined} onClick={handleClick}>
+    <a
+      href={href}
+      aria-current={current ? 'page' : undefined}
+      className="inline-block rounded-md px-3 py-2 font-semibold text-foreground no-underline transition-colors hover:bg-secondary aria-[current=page]:bg-secondary aria-[current=page]:text-primary"
+      onClick={handleClick}
+    >
       {children}
     </a>
   );
@@ -76,11 +82,14 @@ export function AppHeader({
   const { t } = useI18n();
 
   return (
-    <header className="app-header">
-      <h1 className="brand">Unify</h1>
+    <header className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-border bg-card px-4 py-4 md:px-6">
+      <h1 className="m-0 text-2xl leading-tight text-primary">Unify</h1>
 
       {authenticated && (
-        <nav className="app-nav" aria-label={t('nav.main')}>
+        <nav
+          className="[&_ul]:m-0 [&_ul]:flex [&_ul]:list-none [&_ul]:flex-wrap [&_ul]:gap-1 [&_ul]:p-0"
+          aria-label={t('nav.main')}
+        >
           <ul>
             <li>
               <NavLink
@@ -133,12 +142,18 @@ export function AppHeader({
         </nav>
       )}
 
-      <div className="header-controls">
-        {authenticated && userName !== undefined && <span className="user-name">{userName}</span>}
+      <div className="ms-auto flex flex-wrap items-center gap-2">
+        {authenticated && userName !== undefined && (
+          <span className="font-semibold text-muted-foreground">{userName}</span>
+        )}
         <LanguageSwitcher />
         <ThemeToggle />
         {authenticated && (
-          <button type="button" className="button button-secondary" onClick={onLogout}>
+          <button
+            type="button"
+            className={buttonVariants({ variant: 'secondary' })}
+            onClick={onLogout}
+          >
             {t('auth.logout')}
           </button>
         )}

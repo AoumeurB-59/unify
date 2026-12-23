@@ -1,3 +1,4 @@
+import { buttonVariants } from '@/components/ui/button';
 import { useEffect, useRef, useState } from 'react';
 import type { UserAccountApi } from '../api/accounts';
 import type { AuditApi } from '../api/audit';
@@ -48,7 +49,7 @@ function errorMessageKey(reason: ProfileErrorReason): TranslationKey {
 function AccessDeniedPanel({ messageKey }: { messageKey: TranslationKey }) {
   const { t } = useI18n();
   return (
-    <section className="status-panel">
+    <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
       <p role="alert">{t(messageKey)}</p>
     </section>
   );
@@ -238,7 +239,7 @@ export function AuthenticatedSpace({
 
   if (state.status === 'loading') {
     return (
-      <p role="status" className="muted">
+      <p role="status" className="text-sm text-muted-foreground">
         {t('dashboard.loading')}
       </p>
     );
@@ -246,10 +247,10 @@ export function AuthenticatedSpace({
 
   if (state.status === 'error') {
     return (
-      <section className="status-panel">
+      <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
         <p role="alert">{t(errorMessageKey(state.reason))}</p>
         {state.reason === 'retryable' && (
-          <button type="button" className="button" onClick={handleRetry}>
+          <button type="button" className={buttonVariants()} onClick={handleRetry}>
             {t('profile.retry')}
           </button>
         )}

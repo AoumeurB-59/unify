@@ -1,3 +1,7 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { SelectNative } from '@/components/ui/select-native';
+import { buttonVariants } from '@/components/ui/button';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import type { UserAccount, UserAccountApi } from '../api/accounts';
 import { PROFILE_CODES, PROFILE_LABEL_KEYS, type ProfileCode } from '../api/profile';
@@ -83,18 +87,21 @@ function InviteAccountForm({ submitting, onSubmit }: InviteAccountFormProps) {
   }
 
   return (
-    <form className="person-form" noValidate onSubmit={handleSubmit}>
+    <form
+      className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5"
+      noValidate
+      onSubmit={handleSubmit}
+    >
       <h4>{t('accounts.inviteTitle')}</h4>
-      <p className="muted">{t('accounts.inviteHint')}</p>
-      <fieldset className="field profile-choices">
+      <p className="text-sm text-muted-foreground">{t('accounts.inviteHint')}</p>
+      <fieldset className="flex flex-col gap-3 rounded-lg border border-border p-4">
         <legend>{t('accounts.profilesLegend')}</legend>
         {PROFILE_CODES.map((code) => {
           const isSelfService = code === SELF_SERVICE_PROFILE;
           return (
-            <div key={code} className="checkbox-field">
-              <label>
-                <input
-                  type="checkbox"
+            <div key={code} className="flex flex-col gap-0.5">
+              <label className="flex items-center gap-2 font-normal text-foreground">
+                <Checkbox
                   name={code}
                   checked={selected.has(code)}
                   disabled={isSelfService}
@@ -104,13 +111,15 @@ function InviteAccountForm({ submitting, onSubmit }: InviteAccountFormProps) {
                 />
                 <span>{t(PROFILE_LABEL_KEYS[code])}</span>
               </label>
-              {isSelfService && <p className="muted">{t('accounts.selfServiceHint')}</p>}
+              {isSelfService && (
+                <p className="text-sm text-muted-foreground">{t('accounts.selfServiceHint')}</p>
+              )}
             </div>
           );
         })}
       </fieldset>
-      <div className="form-actions">
-        <button type="submit" className="button" disabled={submitting}>
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" className={buttonVariants()} disabled={submitting}>
           {t(submitting ? 'accounts.inviting' : 'accounts.inviteSubmit')}
         </button>
       </div>
@@ -125,7 +134,7 @@ interface AccountSummaryProps {
 function AccountSummary({ account }: AccountSummaryProps) {
   const { t } = useI18n();
   return (
-    <dl className="details-grid">
+    <dl className="grid grid-cols-[minmax(9rem,max-content)_1fr] gap-x-5 gap-y-2 rounded-xl border border-border bg-card p-5">
       <dt>{t('accounts.statusLabel')}</dt>
       <dd>
         {t(account.status === 'ACTIVE' ? 'accounts.statusActive' : 'accounts.statusDisabled')}
@@ -158,16 +167,19 @@ function AccountProfileList({ profiles, busy, onRemove }: AccountProfileListProp
   return (
     <div>
       <h4>{label}</h4>
-      <ul className="profile-list" aria-label={label}>
+      <ul className="flex flex-col gap-2" aria-label={label}>
         {profiles.map((code) => {
           const profileLabel = t(PROFILE_LABEL_KEYS[code]);
           return (
-            <li key={code} className="profile-list-item">
+            <li
+              key={code}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border-s-4 border-primary bg-secondary px-3 py-1.5 font-semibold"
+            >
               <span>{profileLabel}</span>
               {code !== SELF_SERVICE_PROFILE && (
                 <button
                   type="button"
-                  className="button button-secondary"
+                  className={buttonVariants({ variant: 'secondary' })}
                   aria-label={t('accounts.removeProfileFor', { profile: profileLabel })}
                   disabled={busy}
                   onClick={() => {
@@ -197,7 +209,7 @@ function ProfileAssignForm({ available, busy, onAssign }: ProfileAssignFormProps
   const firstAvailable = available[0];
 
   if (firstAvailable === undefined) {
-    return <p className="muted">{t('accounts.allProfilesAssigned')}</p>;
+    return <p className="text-sm text-muted-foreground">{t('accounts.allProfilesAssigned')}</p>;
   }
 
   const selected =
@@ -212,15 +224,15 @@ function ProfileAssignForm({ available, busy, onAssign }: ProfileAssignFormProps
 
   return (
     <form
-      className="assign-form"
+      className="mt-4 flex flex-wrap items-end gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         onAssign(selected);
       }}
     >
-      <div className="field">
-        <label htmlFor={ASSIGN_SELECT_ID}>{t('accounts.assignLabel')}</label>
-        <select
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={ASSIGN_SELECT_ID}>{t('accounts.assignLabel')}</Label>
+        <SelectNative
           id={ASSIGN_SELECT_ID}
           value={selected}
           disabled={busy}
@@ -233,9 +245,9 @@ function ProfileAssignForm({ available, busy, onAssign }: ProfileAssignFormProps
               {t(PROFILE_LABEL_KEYS[code])}
             </option>
           ))}
-        </select>
+        </SelectNative>
       </div>
-      <button type="submit" className="button button-secondary" disabled={busy}>
+      <button type="submit" className={buttonVariants({ variant: 'secondary' })} disabled={busy}>
         {t('accounts.assignButton')}
       </button>
     </form>
@@ -267,16 +279,16 @@ function AccountDetails({
   return (
     <>
       <AccountSummary account={account} />
-      <div className="account-profiles">
+      <div className="my-5 grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-4 rounded-xl border border-border bg-card p-5">
         <AccountProfileList profiles={account.profiles} busy={busy} onRemove={onRemove} />
         <ProfileAssignForm available={available} busy={busy} onAssign={onAssign} />
       </div>
       <h4>{t('accounts.actionsTitle')}</h4>
-      <div className="form-actions">
+      <div className="flex flex-wrap gap-3">
         {account.invitationStatus === 'PENDING' && (
           <button
             type="button"
-            className="button button-secondary"
+            className={buttonVariants({ variant: 'secondary' })}
             disabled={busy}
             onClick={onResend}
           >
@@ -286,7 +298,7 @@ function AccountDetails({
         {account.status === 'ACTIVE' ? (
           <button
             type="button"
-            className="button button-secondary"
+            className={buttonVariants({ variant: 'secondary' })}
             disabled={busy}
             onClick={() => {
               onRequestAction('deactivate');
@@ -297,7 +309,7 @@ function AccountDetails({
         ) : (
           <button
             type="button"
-            className="button button-secondary"
+            className={buttonVariants({ variant: 'secondary' })}
             disabled={busy}
             onClick={onReactivate}
           >
@@ -306,7 +318,7 @@ function AccountDetails({
         )}
         <button
           type="button"
-          className="button button-secondary"
+          className={buttonVariants({ variant: 'secondary' })}
           disabled={busy}
           onClick={() => {
             onRequestAction('revokeSessions');
@@ -316,7 +328,7 @@ function AccountDetails({
         </button>
         <button
           type="button"
-          className="button button-secondary"
+          className={buttonVariants({ variant: 'secondary' })}
           disabled={busy}
           onClick={() => {
             onRequestAction('deleteAccount');
@@ -502,16 +514,16 @@ export function PersonAccountSection({
   let content;
   if (state.status === 'loading') {
     content = (
-      <p role="status" className="muted">
+      <p role="status" className="text-sm text-muted-foreground">
         {t('accounts.loading')}
       </p>
     );
   } else if (state.status === 'error') {
     content = (
-      <div className="status-panel">
+      <div className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
         <p role="alert">{t(accountLoadErrorKey(state.reason))}</p>
         {state.reason === 'retryable' && (
-          <button type="button" className="button" onClick={handleRetry}>
+          <button type="button" className={buttonVariants()} onClick={handleRetry}>
             {t('accounts.retry')}
           </button>
         )}
@@ -521,12 +533,18 @@ export function PersonAccountSection({
     content = (
       <>
         {success !== null && (
-          <p role="status" className="notice">
+          <p
+            role="status"
+            className="mb-4 rounded-md border-s-4 border-primary bg-secondary px-4 py-3 text-sm font-semibold text-foreground"
+          >
             {t(success.key, success.params)}
           </p>
         )}
         {actionError !== null && (
-          <p role="alert" className="alert">
+          <p
+            role="alert"
+            className="rounded-md border-s-4 border-destructive bg-[var(--color-danger-surface)] px-4 py-3 text-sm text-destructive"
+          >
             {t(actionError)}
           </p>
         )}
@@ -550,7 +568,7 @@ export function PersonAccountSection({
   const dialog = pendingAction === null ? null : DIALOG_KEYS[pendingAction];
 
   return (
-    <section className="page-section" aria-labelledby={TITLE_ID}>
+    <section className="mt-7 space-y-3" aria-labelledby={TITLE_ID}>
       <h3 id={TITLE_ID}>{t('accounts.title')}</h3>
       {content}
       {dialog !== null && (

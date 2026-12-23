@@ -24,12 +24,12 @@ export function ProfilePage({ profile, loginHistoryApi, accessToken }: ProfilePa
   const now = new Date();
 
   return (
-    <div className="page">
+    <div className="space-y-5">
       <h2>{t('profile.title')}</h2>
 
-      <section className="page-section" aria-labelledby="profile-identity-title">
+      <section className="mt-7 space-y-3" aria-labelledby="profile-identity-title">
         <h3 id="profile-identity-title">{t('profile.identityTitle')}</h3>
-        <dl className="details-grid">
+        <dl className="grid grid-cols-[minmax(9rem,max-content)_1fr] gap-x-5 gap-y-2 rounded-xl border border-border bg-card p-5">
           <dt>{t('profile.lastName')}</dt>
           <dd>{profile.lastName}</dd>
           <dt>{t('profile.firstName')}</dt>
@@ -45,15 +45,15 @@ export function ProfilePage({ profile, loginHistoryApi, accessToken }: ProfilePa
         </dl>
       </section>
 
-      <section className="page-section" aria-labelledby="profile-profiles-title">
+      <section className="mt-7 space-y-3" aria-labelledby="profile-profiles-title">
         <h3 id="profile-profiles-title">{t('profile.profilesTitle')}</h3>
         <ProfileBadges profiles={profile.profiles} label={t('profile.profilesTitle')} />
       </section>
 
-      <section className="page-section" aria-labelledby="profile-regional-title">
+      <section className="mt-7 space-y-3" aria-labelledby="profile-regional-title">
         <h3 id="profile-regional-title">{t('profile.regionalTitle')}</h3>
-        <p className="muted">{t('profile.regionalHint')}</p>
-        <dl className="details-grid">
+        <p className="text-sm text-muted-foreground">{t('profile.regionalHint')}</p>
+        <dl className="grid grid-cols-[minmax(9rem,max-content)_1fr] gap-x-5 gap-y-2 rounded-xl border border-border bg-card p-5">
           <dt>{t('profile.regionalDate')}</dt>
           <dd>
             <bdi>{formatDate(now)}</bdi>

@@ -1,3 +1,16 @@
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { SelectNative } from '@/components/ui/select-native';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { buttonVariants } from '@/components/ui/button';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import {
   AUDIT_EVENT_TYPES,
@@ -95,14 +108,14 @@ function FilterForm({ values, errors, onChange, onSubmit, onReset }: FilterFormP
   const { t } = useI18n();
   return (
     <form
-      className="filters-form"
+      className="mb-5 grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3 rounded-xl border border-border bg-card p-4"
       role="search"
       aria-label={t('audit.filtersLabel')}
       onSubmit={onSubmit}
     >
-      <div className="field">
-        <label htmlFor="audit-from">{t('audit.filterFrom')}</label>
-        <input
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="audit-from">{t('audit.filterFrom')}</Label>
+        <Input
           id="audit-from"
           name="from"
           type="date"
@@ -114,9 +127,9 @@ function FilterForm({ values, errors, onChange, onSubmit, onReset }: FilterFormP
           }}
         />
       </div>
-      <div className="field">
-        <label htmlFor="audit-to">{t('audit.filterTo')}</label>
-        <input
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="audit-to">{t('audit.filterTo')}</Label>
+        <Input
           id="audit-to"
           name="to"
           type="date"
@@ -128,9 +141,9 @@ function FilterForm({ values, errors, onChange, onSubmit, onReset }: FilterFormP
           }}
         />
       </div>
-      <div className="field">
-        <label htmlFor="audit-event-type">{t('audit.filterEventType')}</label>
-        <select
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="audit-event-type">{t('audit.filterEventType')}</Label>
+        <SelectNative
           id="audit-event-type"
           name="eventType"
           value={values.eventType}
@@ -144,11 +157,11 @@ function FilterForm({ values, errors, onChange, onSubmit, onReset }: FilterFormP
               {auditEventLabel(t, eventType)}
             </option>
           ))}
-        </select>
+        </SelectNative>
       </div>
-      <div className="field">
-        <label htmlFor="audit-person">{t('audit.filterPerson')}</label>
-        <input
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="audit-person">{t('audit.filterPerson')}</Label>
+        <Input
           id="audit-person"
           name="personId"
           type="text"
@@ -164,25 +177,29 @@ function FilterForm({ values, errors, onChange, onSubmit, onReset }: FilterFormP
             onChange({ personId: event.target.value });
           }}
         />
-        <p id="audit-person-hint" className="field-hint">
+        <p id="audit-person-hint" className="text-xs text-muted-foreground">
           {t('audit.filterPersonHint')}
         </p>
       </div>
-      <div className="form-actions filters-actions">
-        <button type="submit" className="button">
+      <div className="col-span-full flex flex-wrap gap-3">
+        <button type="submit" className={buttonVariants()}>
           {t('audit.applyFilters')}
         </button>
-        <button type="button" className="button button-secondary" onClick={onReset}>
+        <button
+          type="button"
+          className={buttonVariants({ variant: 'secondary' })}
+          onClick={onReset}
+        >
           {t('audit.resetFilters')}
         </button>
       </div>
       {errors.period !== undefined && (
-        <p id="audit-period-error" className="field-error filters-error" role="alert">
+        <p id="audit-period-error" className="col-span-full text-sm text-destructive" role="alert">
           {t(errors.period)}
         </p>
       )}
       {errors.person !== undefined && (
-        <p id="audit-person-error" className="field-error filters-error" role="alert">
+        <p id="audit-person-error" className="col-span-full text-sm text-destructive" role="alert">
           {t(errors.person)}
         </p>
       )}
@@ -199,49 +216,52 @@ interface AuditTableProps {
 function AuditTable({ page, onPrevious, onNext }: AuditTableProps) {
   const { t } = useI18n();
   if (page.items.length === 0) {
-    return <p className="muted">{t('audit.empty')}</p>;
+    return <p className="text-sm text-muted-foreground">{t('audit.empty')}</p>;
   }
   return (
     <>
-      <div className="table-wrapper">
-        <table className="data-table">
-          <caption>{t('audit.tableCaption')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('audit.columnDate')}</th>
-              <th scope="col">{t('audit.columnActor')}</th>
-              <th scope="col">{t('audit.columnEventType')}</th>
-              <th scope="col">{t('audit.columnTarget')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {page.items.map((entry) => (
-              <tr key={entry.id}>
-                <td>
-                  <bdi>{formatDateTime(entry.occurredAt)}</bdi>
-                </td>
-                <td>
-                  <bdi>{entry.actor}</bdi>
-                </td>
-                <td>{auditEventLabel(t, entry.eventType)}</td>
-                <td>
-                  <bdi className="pseudonym">{entry.personPseudonym ?? t('audit.notProvided')}</bdi>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <nav className="pagination" aria-label={t('audit.paginationLabel')}>
+      <Table>
+        <TableCaption>{t('audit.tableCaption')}</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">{t('audit.columnDate')}</TableHead>
+            <TableHead scope="col">{t('audit.columnActor')}</TableHead>
+            <TableHead scope="col">{t('audit.columnEventType')}</TableHead>
+            <TableHead scope="col">{t('audit.columnTarget')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {page.items.map((entry) => (
+            <TableRow key={entry.id}>
+              <TableCell>
+                <bdi>{formatDateTime(entry.occurredAt)}</bdi>
+              </TableCell>
+              <TableCell>
+                <bdi>{entry.actor}</bdi>
+              </TableCell>
+              <TableCell>{auditEventLabel(t, entry.eventType)}</TableCell>
+              <TableCell>
+                <bdi className="font-mono text-xs break-all">
+                  {entry.personPseudonym ?? t('audit.notProvided')}
+                </bdi>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <nav
+        className="mt-4 flex flex-wrap items-center justify-between gap-3"
+        aria-label={t('audit.paginationLabel')}
+      >
         <button
           type="button"
-          className="button button-secondary"
+          className={buttonVariants({ variant: 'secondary' })}
           onClick={onPrevious}
           disabled={page.page <= 0}
         >
           {t('audit.paginationPrevious')}
         </button>
-        <p className="pagination-status">
+        <p className="m-0 font-semibold text-muted-foreground">
           {t('audit.paginationStatus', {
             page: page.page + 1,
             totalPages: page.totalPages,
@@ -250,7 +270,7 @@ function AuditTable({ page, onPrevious, onNext }: AuditTableProps) {
         </p>
         <button
           type="button"
-          className="button button-secondary"
+          className={buttonVariants({ variant: 'secondary' })}
           onClick={onNext}
           disabled={page.page >= page.totalPages - 1}
         >
@@ -350,16 +370,16 @@ export function AuditLogPage({ auditApi, accessToken }: AuditLogPageProps) {
   let content;
   if (state.status === 'loading') {
     content = (
-      <p role="status" className="muted">
+      <p role="status" className="text-sm text-muted-foreground">
         {t('audit.loading')}
       </p>
     );
   } else if (state.status === 'error') {
     content = (
-      <div className="status-panel">
+      <div className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
         <p role="alert">{t(auditErrorKey(state.reason))}</p>
         {state.reason === 'retryable' && (
-          <button type="button" className="button" onClick={handleRetry}>
+          <button type="button" className={buttonVariants()} onClick={handleRetry}>
             {t('audit.retry')}
           </button>
         )}
@@ -370,7 +390,7 @@ export function AuditLogPage({ auditApi, accessToken }: AuditLogPageProps) {
   }
 
   return (
-    <div className="page">
+    <div className="space-y-5">
       <h2>{t('audit.title')}</h2>
       <FilterForm
         values={filters}

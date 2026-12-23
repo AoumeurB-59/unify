@@ -11,7 +11,7 @@ Unify est une application privée de gestion associative (adhérents, élèves, 
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Backend       | Java 25, Spring Boot 4.2.1, Maven multi-modules, architecture hexagonale, JPA/Hibernate, Flyway, PostgreSQL 17, springdoc OpenAPI |
 | Worker        | Java 25, Spring Boot 4.2.1 (traitements asynchrones et périodiques, port 8081)                                                    |
-| Web           | React 19, TypeScript 5.9, Vite 7, Vitest, ESLint, Prettier, Playwright                                                            |
+| Web           | React 19, TypeScript 5.9, Vite 7, Tailwind CSS 4, shadcn/ui, Vitest, ESLint, Prettier, Playwright                                   |
 | Mobile        | React Native 0.89 + TypeScript (squelette uniquement au lot 1)                                                                    |
 | Identité      | Keycloak 26 (auto-hébergé, base PostgreSQL dédiée)                                                                                |
 | E-mails (dev) | Mailpit (capture SMTP locale, aucun envoi réel)                                                                                   |
@@ -528,6 +528,8 @@ PR, validations lourdes à la demande (workflows GitHub Actions manuels `e2e-com
 
   Les jetons k6 sont obtenus par le vrai flux OIDC Authorization Code + PKCE. Détail des
   procédures et de l'interprétation : `docs/operations/runbook.md`.
+
+Le style de la SPA repose sur **Tailwind CSS v4** (`@tailwindcss/vite`, entrée `web/src/styles.css`) et **shadcn/ui** (composants dans `web/src/components/ui`, configuration `web/components.json`) ; les tokens shadcn (`--background`, `--primary`, `--border`…) sont mappés sur les variables de thème `data-theme` posées par `web/src/preferences/theme.ts`, ce qui conserve le thème clair/sombre, le RTL et les polices existants.
 
 La SPA utilise `oidc-client-ts` en Authorization Code + PKCE (client public `unify-web`). En
 développement elle cible `http://localhost:8180/realms/unify` ; surchargez au build avec
