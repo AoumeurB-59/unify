@@ -1,0 +1,42 @@
+name: E2E complet — pile réelle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-complet-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  e2e-complet:
+    name: Parcours E2E complet (pile Docker Compose réelle)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Installer Chromium pour Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Parcours E2E sur pile Docker Compose réelle
+        run: npm run test:e2e:compose
+
+      - name: Nettoyer la pile Docker Compose
+        if: always()
+        working-directory: .
+        run: docker compose --env-file e2e.env down -v --remove-orphans

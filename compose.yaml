@@ -72,8 +72,8 @@ services:
           head -1 <&3 | grep -q '200 OK'
       interval: 10s
       timeout: 5s
-      retries: 20
-      start_period: 120s
+      retries: 30
+      start_period: 1800s
     restart: unless-stopped
     networks:
       - app
@@ -100,6 +100,12 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       UNIFY_DEMO_ENABLED: ${UNIFY_DEMO_ENABLED:-true}
+      UNIFY_BOOTSTRAP_ENABLED: ${UNIFY_BOOTSTRAP_ENABLED:-false}
+      UNIFY_BOOTSTRAP_EMAIL: ${UNIFY_BOOTSTRAP_EMAIL:-}
+      UNIFY_BOOTSTRAP_LAST_NAME: ${UNIFY_BOOTSTRAP_LAST_NAME:-}
+      UNIFY_BOOTSTRAP_FIRST_NAME: ${UNIFY_BOOTSTRAP_FIRST_NAME:-}
+      UNIFY_BOOTSTRAP_BIRTH_DATE: ${UNIFY_BOOTSTRAP_BIRTH_DATE:-}
+      UNIFY_BOOTSTRAP_PHONE: ${UNIFY_BOOTSTRAP_PHONE:-}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-unify}
       SPRING_DATASOURCE_USERNAME: unify_app
       SPRING_DATASOURCE_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD est requis dans .env}
@@ -126,8 +132,8 @@ services:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health/readiness"]
       interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 60s
+      retries: 30
+      start_period: 180s
     restart: unless-stopped
     networks:
       - app
@@ -153,8 +159,8 @@ services:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/actuator/health/readiness"]
       interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 30s
+      retries: 30
+      start_period: 120s
     restart: unless-stopped
     networks:
       - app

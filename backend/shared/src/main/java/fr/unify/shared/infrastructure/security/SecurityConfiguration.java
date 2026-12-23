@@ -1,6 +1,8 @@
 package fr.unify.shared.infrastructure.security;
 
+import fr.unify.shared.application.SessionRevocationPort;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -11,6 +13,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -30,7 +33,9 @@ public class SecurityConfiguration {
           "/v3/api-docs/**");
 
   @Bean
-  SecurityFilterChain apiSecurityFilterChain(HttpSecurity http) throws Exception {
+  SecurityFilterChain apiSecurityFilterChain(
+      HttpSecurity http, ObjectProvider<SessionRevocationPort> sessionRevocations)
+      throws Exception {
     http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -43,7 +48,11 @@ public class SecurityConfiguration {
                 .permitAll()
                 .anyRequest()
                 .authenticated())
-        .oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()));
+        .oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()))
+        .addFilterAfter(
+            new SessionRevocationFilter(
+                sessionRevocations.getIfAvailable(() -> SessionRevocationPort.NONE)),
+            BearerTokenAuthenticationFilter.class);
     return http.build();
   }
 

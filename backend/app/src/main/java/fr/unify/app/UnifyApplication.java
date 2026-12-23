@@ -6,7 +6,6 @@ import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import org.springframework.boot.SpringApplication;
@@ -36,8 +35,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 @EnableJpaRepositories("fr.unify")
 public class UnifyApplication {
 
-  private static final List<String> COMMAND_MODE_PROPERTIES =
-      List.of("unify.bootstrap.enabled", "unify.audit.verify.enabled");
+  private static final String COMMAND_MODE_PROPERTY = "unify.command-mode";
 
   public static void main(String[] args) {
     Map<String, String> environment = new HashMap<>();
@@ -55,33 +53,28 @@ public class UnifyApplication {
     SpringApplication application = new SpringApplication(UnifyApplication.class);
     if (isCommandMode(args, environment, systemProperties)) {
       application.setWebApplicationType(WebApplicationType.NONE);
+      application.setDefaultProperties(Map.of(COMMAND_MODE_PROPERTY, "true"));
     }
     return application;
   }
 
   /**
-   * Détecte un mode commande (amorçage du premier Administrateur ou vérification de la chaîne
-   * d'audit) afin de ne pas démarrer de serveur HTTP : la commande s'exécute puis le processus se
-   * termine.
+   * Détecte un mode commande explicite (amorçage du premier Administrateur ou vérification de la
+   * chaîne d'audit) afin de ne pas démarrer de serveur HTTP : la commande s'exécute puis le
+   * processus se termine. L'amorçage exige un argument de ligne de commande ou une propriété
+   * système ; la variable d'environnement {@code UNIFY_BOOTSTRAP_ENABLED=true} active en revanche
+   * le runner d'amorçage au démarrage du serveur web (pile Compose).
    */
   static boolean isCommandMode(
       String[] args, Map<String, String> environment, Properties systemProperties) {
-    for (String property : COMMAND_MODE_PROPERTIES) {
-      if (isPropertyEnabled(args, environment, systemProperties, property)) {
-        return true;
-      }
-    }
-    return false;
+    return isPropertyEnabled(args, environment, systemProperties, "unify.audit.verify.enabled")
+        || isPropertyEnabled(args, null, systemProperties, "unify.bootstrap.enabled");
   }
 
+  /** Mode commande résolu dans l'environnement Spring (marqueur posé par {@link #main}). */
   static boolean isCommandMode(Environment environment) {
-    for (String property : COMMAND_MODE_PROPERTIES) {
-      String value = environment.getProperty(property);
-      if (value != null && parseBoolean(value)) {
-        return true;
-      }
-    }
-    return false;
+    String value = environment.getProperty(COMMAND_MODE_PROPERTY);
+    return value != null && parseBoolean(value);
   }
 
   private static boolean isPropertyEnabled(
