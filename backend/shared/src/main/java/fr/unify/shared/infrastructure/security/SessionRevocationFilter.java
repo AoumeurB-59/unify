@@ -17,9 +17,10 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Refuse les jetons émis avant la dernière révocation des sessions du sujet (401), afin que la
- * révocation à distance coupée via l'API Admin Keycloak prenne effet immédiatement sur les accès
- * déjà émis. Sans authenticated ni sans révocation enregistrée, la requête poursuit son chemin.
+ * Refuse les jetons émis avant ou à la seconde de la dernière révocation des sessions du sujet
+ * (401), afin que la révocation à distance coupée via l'API Admin Keycloak prenne effet
+ * immédiatement sur les accès déjà émis. Sans authentification JWT ni révocation enregistrée, la
+ * requête poursuit son chemin.
  */
 final class SessionRevocationFilter extends OncePerRequestFilter {
 
@@ -68,7 +69,7 @@ final class SessionRevocationFilter extends OncePerRequestFilter {
     response
         .getWriter()
         .write(
-            "{\"code\":\"ACCESS_DENIED\",\"message\":\""
+            "{\"code\":\"UNAUTHENTICATED\",\"message\":\""
                 + SESSION_REVOKED_MESSAGE
                 + "\",\"details\":[]}");
   }

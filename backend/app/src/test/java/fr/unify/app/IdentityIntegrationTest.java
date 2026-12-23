@@ -24,56 +24,30 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Testcontainers
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class IdentityIntegrationTest {
+class IdentityIntegrationTest extends SharedIntegrationTest {
 
-  private static final TestIdentityServer IDENTITY = new TestIdentityServer();
-  private static final OtlpCaptureServer OTLP = new OtlpCaptureServer();
+  private static final TestIdentityServer IDENTITY = SharedTestInfrastructure.IDENTITY;
+  private static final OtlpCaptureServer OTLP = SharedTestInfrastructure.OTLP;
 
-  @Container @ServiceConnection
-  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
-
-  @DynamicPropertySource
-  static void properties(DynamicPropertyRegistry registry) {
-    registry.add("management.opentelemetry.otlp.endpoint", OTLP::endpoint);
-    registry.add("management.opentelemetry.tracing.export.schedule-delay", () -> "200ms");
-    registry.add("management.opentelemetry.logging.export.schedule-delay", () -> "200ms");
-    registry.add("management.otlp.metrics.export.step", () -> "1s");
-    registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", IDENTITY::issuer);
-    registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", IDENTITY::jwkSetUri);
-  }
-
-  @AfterAll
-  static void closeServers() {
-    OTLP.close();
-    IDENTITY.close();
-  }
+  private static final PostgreSQLContainer<?> POSTGRES = SharedTestInfrastructure.POSTGRES;
 
   @LocalServerPort private int port;
 
@@ -92,6 +66,7 @@ class IdentityIntegrationTest {
 
   @BeforeEach
   void setUp() {
+    SharedTestInfrastructure.resetState();
     client = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     jdbcTemplate.update("delete from user_account_profiles");
     jdbcTemplate.update("delete from user_accounts");

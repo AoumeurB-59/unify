@@ -19,18 +19,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 class JdbcAuditLogRepositoryAdapterTest {
 
   private static final Instant T0 = Instant.parse("2026-12-21T10:00:00Z");
   private static final Instant T1 = Instant.parse("2026-12-21T11:00:00Z");
   private static final Instant T2 = Instant.parse("2026-12-21T12:00:00Z");
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+  static final PostgreSQLContainer<?> POSTGRES = SharedIdentityPostgres.POSTGRES;
 
   private static JdbcTemplate jdbcTemplate;
   private static JdbcAuditLogRepositoryAdapter adapter;

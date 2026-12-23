@@ -97,6 +97,20 @@ final class KeycloakAdminStub implements AutoCloseable {
     }
   }
 
+  String createdUserBody() {
+    List<String> bodies = createdUserBodies();
+    return bodies.isEmpty() ? "" : bodies.getLast();
+  }
+
+  String activationActionsBody() {
+    List<String> bodies = activationBodies();
+    return bodies.isEmpty() ? "" : bodies.getLast();
+  }
+
+  List<String> userRequiredActions(String subject) {
+    return requiredActions(subject);
+  }
+
   List<String> activationSubjects() {
     return List.copyOf(activationSubjects);
   }
@@ -218,11 +232,7 @@ final class KeycloakAdminStub implements AutoCloseable {
   }
 
   private void handleGetUser(HttpExchange exchange, String subject) throws IOException {
-    UserState state = usersBySubject.get(subject);
-    if (state == null) {
-      respond(exchange, 200, "null");
-      return;
-    }
+    UserState state = userState(subject);
     String actions =
         state.requiredActions.stream()
             .map(action -> "\"" + action + "\"")
@@ -247,9 +257,14 @@ final class KeycloakAdminStub implements AutoCloseable {
             + "}");
   }
 
+  private UserState userState(String subject) {
+    return usersBySubject.computeIfAbsent(
+        subject, id -> new UserState(id, "", "", "", "", List.of()));
+  }
+
   private void handleUpdateUser(HttpExchange exchange, String subject, String body)
       throws IOException {
-    UserState state = usersBySubject.get(subject);
+    UserState state = userState(subject);
     JsonNode payload = json.readTree(body);
     if (state != null) {
       if (payload.has("requiredActions")) {

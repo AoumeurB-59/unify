@@ -106,10 +106,14 @@ class UnifyApplicationTest {
   }
 
   @Test
-  void readsCommandModeFromResolvedEnvironmentMarkerOnly() {
+  void readsCommandModeFromResolvedEnvironmentMarkerOrAuditVerification() {
     assertThat(
             UnifyApplication.isCommandMode(
                 new MockEnvironment().withProperty("unify.command-mode", "true")))
+        .isTrue();
+    assertThat(
+            UnifyApplication.isCommandMode(
+                new MockEnvironment().withProperty("unify.audit.verify.enabled", "true")))
         .isTrue();
     assertThat(
             UnifyApplication.isCommandMode(

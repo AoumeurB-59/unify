@@ -71,10 +71,17 @@ public class UnifyApplication {
         || isPropertyEnabled(args, null, systemProperties, "unify.bootstrap.enabled");
   }
 
-  /** Mode commande résolu dans l'environnement Spring (marqueur posé par {@link #main}). */
+  /**
+   * Mode commande résolu dans l'environnement Spring (marqueur posé par {@link #main}, ou
+   * vérification de chaîne demandée par configuration Spring).
+   */
   static boolean isCommandMode(Environment environment) {
     String value = environment.getProperty(COMMAND_MODE_PROPERTY);
-    return value != null && parseBoolean(value);
+    if (value != null && parseBoolean(value)) {
+      return true;
+    }
+    String verify = environment.getProperty("unify.audit.verify.enabled");
+    return verify != null && parseBoolean(verify);
   }
 
   private static boolean isPropertyEnabled(

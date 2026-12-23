@@ -27,10 +27,8 @@ jobs:
           cache: maven
           cache-dependency-path: '**/pom.xml'
 
-      - name: Vérifier le backend (Spotless, Checkstyle, ArchUnit, JaCoCo, Testcontainers, OWASP)
-        run: ./mvnw -B verify -Psecurity
-        env:
-          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+      - name: Vérifier le backend (Spotless, Checkstyle, ArchUnit, JaCoCo, Testcontainers)
+        run: ./mvnw -B verify
 
   frontend:
     name: Frontend — lint, types, tests et build

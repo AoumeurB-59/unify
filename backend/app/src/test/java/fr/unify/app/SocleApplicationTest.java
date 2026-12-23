@@ -7,46 +7,23 @@ import fr.unify.app.OtlpCaptureServer.CapturedSpan;
 import io.opentelemetry.proto.logs.v1.LogRecord;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Testcontainers
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class SocleApplicationTest {
+class SocleApplicationTest extends SharedIntegrationTest {
 
-  @Container @ServiceConnection
-  static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+  private static final PostgreSQLContainer<?> POSTGRES = SharedTestInfrastructure.POSTGRES;
 
-  static final OtlpCaptureServer OTLP = new OtlpCaptureServer();
-
-  @DynamicPropertySource
-  static void otlpProperties(DynamicPropertyRegistry registry) {
-    registry.add("management.opentelemetry.otlp.endpoint", OTLP::endpoint);
-    registry.add("management.opentelemetry.tracing.export.schedule-delay", () -> "200ms");
-    registry.add("management.opentelemetry.logging.export.schedule-delay", () -> "200ms");
-    registry.add("management.otlp.metrics.export.step", () -> "1s");
-  }
-
-  @AfterAll
-  static void closeOtlpCaptureServer() {
-    OTLP.close();
-  }
+  static final OtlpCaptureServer OTLP = SharedTestInfrastructure.OTLP;
 
   @LocalServerPort private int port;
 
@@ -56,6 +33,7 @@ class SocleApplicationTest {
 
   @BeforeEach
   void setUp() {
+    SharedTestInfrastructure.resetState();
     restTestClient = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
   }
 

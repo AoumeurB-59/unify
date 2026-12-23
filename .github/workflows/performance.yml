@@ -1,0 +1,68 @@
+name: Performance — pile réelle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  performance:
+    name: Performance — k6 et affichage Web (ADR 0026)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Installer les dépendances Web
+        working-directory: web
+        run: npm ci
+
+      - name: Installer Chromium pour Playwright
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Démarrer une pile Docker Compose fraîche
+        run: |
+          docker compose --env-file e2e.env down -v --remove-orphans
+          docker compose --env-file e2e.env up -d --build --wait --wait-timeout 1200 \
+            postgres keycloak mailpit backend worker web
+
+      - name: Seed du jeu de données de performance (5 000 Personnes)
+        run: node perf/seed.mjs
+
+      - name: Échauffement des endpoints critiques
+        run: |
+          docker run --rm --network unify_app \
+            -v "$PWD/perf:/perf:ro" \
+            -e API_URL=http://backend:8080 \
+            -e KEYCLOAK_URL=http://keycloak:8080 \
+            -e WEB_REDIRECT_URI=http://localhost:5173/auth/callback \
+            grafana/k6:2.4.0 run /perf/warmup.js
+
+      - name: Charge k6 (seuils ADR 0026 bloquants)
+        run: |
+          docker run --rm --network unify_app \
+            -v "$PWD/perf:/perf:ro" \
+            -e API_URL=http://backend:8080 \
+            -e KEYCLOAK_URL=http://keycloak:8080 \
+            -e WEB_REDIRECT_URI=http://localhost:5173/auth/callback \
+            grafana/k6:2.4.0 run /perf/load.js
+
+      - name: Mesure Playwright de l'affichage du tableau de bord (< 2 s)
+        working-directory: web
+        run: npm run test:e2e:perf
+
+      - name: Nettoyer la pile Docker Compose
+        if: always()
+        run: docker compose --env-file e2e.env down -v --remove-orphans
