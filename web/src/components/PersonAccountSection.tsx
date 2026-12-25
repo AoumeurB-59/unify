@@ -32,14 +32,21 @@ type AccountState =
   | { status: 'ready'; account: UserAccount }
   | { status: 'error'; reason: AccountErrorReason };
 
-type PendingAction = 'deactivate' | 'revokeSessions' | 'deleteAccount';
+type PendingAction =
+  | { kind: 'deactivate' }
+  | { kind: 'revokeSessions' }
+  | { kind: 'deleteAccount' }
+  | { kind: 'removeProfile'; profile: ProfileCode };
 
 interface Feedback {
   key: TranslationKey;
   params?: TranslationParams;
 }
 
-const DIALOG_KEYS: Record<PendingAction, { title: TranslationKey; message: TranslationKey }> = {
+const DIALOG_KEYS: Record<
+  PendingAction['kind'],
+  { title: TranslationKey; message: TranslationKey }
+> = {
   deactivate: {
     title: 'accounts.dialog.deactivateTitle',
     message: 'accounts.dialog.deactivateMessage',
@@ -52,6 +59,10 @@ const DIALOG_KEYS: Record<PendingAction, { title: TranslationKey; message: Trans
     title: 'accounts.dialog.deleteTitle',
     message: 'accounts.dialog.deleteMessage',
   },
+  removeProfile: {
+    title: 'accounts.dialog.removeProfileTitle',
+    message: 'accounts.dialog.removeProfileMessage',
+  },
 };
 
 function formatCreatedAt(createdAt: string): string {
@@ -60,6 +71,18 @@ function formatCreatedAt(createdAt: string): string {
     return createdAt;
   }
   return `${formatDate(date)} ${formatTime(date)}`;
+}
+
+type Translate = (key: TranslationKey, params?: TranslationParams) => string;
+
+function pendingActionMessageParams(
+  action: PendingAction | null,
+  t: Translate,
+): TranslationParams | undefined {
+  if (action?.kind !== 'removeProfile') {
+    return undefined;
+  }
+  return { profile: t(PROFILE_LABEL_KEYS[action.profile]) };
 }
 
 interface InviteAccountFormProps {
@@ -193,7 +216,7 @@ function AccountProfileList({ profiles, busy, onRemove }: AccountProfileListProp
               {code !== SELF_SERVICE_PROFILE && (
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   aria-label={t('accounts.removeProfileFor', { profile: profileLabel })}
                   disabled={busy}
@@ -312,7 +335,7 @@ function AccountDetails({
               variant="outline"
               disabled={busy}
               onClick={() => {
-                onRequestAction('deactivate');
+                onRequestAction({ kind: 'deactivate' });
               }}
             >
               {t('accounts.deactivate')}
@@ -327,7 +350,7 @@ function AccountDetails({
             variant="outline"
             disabled={busy}
             onClick={() => {
-              onRequestAction('revokeSessions');
+              onRequestAction({ kind: 'revokeSessions' });
             }}
           >
             {t('accounts.revokeSessions')}
@@ -337,7 +360,7 @@ function AccountDetails({
             variant="destructive"
             disabled={busy}
             onClick={() => {
-              onRequestAction('deleteAccount');
+              onRequestAction({ kind: 'deleteAccount' });
             }}
           >
             {t('accounts.deleteAccount')}
@@ -455,6 +478,12 @@ export function PersonAccountSection({
     );
   }
 
+  function handleRequestRemove(profile: ProfileCode) {
+    setActionError(null);
+    setSuccess(null);
+    setPendingAction({ kind: 'removeProfile', profile });
+  }
+
   function handleDeactivate() {
     void runMutation(
       () => accountApi.deactivateAccount(accessToken, personId),
@@ -492,12 +521,22 @@ export function PersonAccountSection({
   }
 
   function handleConfirmPending() {
-    if (pendingAction === 'deactivate') {
-      handleDeactivate();
-    } else if (pendingAction === 'revokeSessions') {
-      handleRevokeSessions();
-    } else if (pendingAction === 'deleteAccount') {
-      handleDelete();
+    if (pendingAction === null) {
+      return;
+    }
+    switch (pendingAction.kind) {
+      case 'deactivate':
+        handleDeactivate();
+        break;
+      case 'revokeSessions':
+        handleRevokeSessions();
+        break;
+      case 'deleteAccount':
+        handleDelete();
+        break;
+      case 'removeProfile':
+        handleRemove(pendingAction.profile);
+        break;
     }
   }
 
@@ -550,7 +589,7 @@ export function PersonAccountSection({
             busy={submitting}
             onResend={handleResend}
             onAssign={handleAssign}
-            onRemove={handleRemove}
+            onRemove={handleRequestRemove}
             onReactivate={handleReactivate}
             onRequestAction={handleRequestAction}
           />
@@ -559,7 +598,8 @@ export function PersonAccountSection({
     );
   }
 
-  const dialog = pendingAction === null ? null : DIALOG_KEYS[pendingAction];
+  const dialog = pendingAction === null ? null : DIALOG_KEYS[pendingAction.kind];
+  const dialogParams = pendingActionMessageParams(pendingAction, t);
 
   return (
     <section className="space-y-4" aria-labelledby={TITLE_ID}>
@@ -568,7 +608,7 @@ export function PersonAccountSection({
       {dialog !== null && (
         <ConfirmDialog
           title={t(dialog.title)}
-          message={t(dialog.message)}
+          message={t(dialog.message, dialogParams)}
           confirmLabel={t('accounts.dialog.confirm')}
           cancelLabel={t('accounts.dialog.cancel')}
           submittingLabel={t('accounts.dialog.submitting')}

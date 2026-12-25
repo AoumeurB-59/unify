@@ -212,6 +212,16 @@ describe('PersonAccountSection en français', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Profil « Intervenant » attribué.');
 
     await user.click(screen.getByRole('button', { name: 'Retirer le Profil Administrateur' }));
+    const removeDialog = screen.getByRole('dialog', { name: 'Confirmer le retrait du Profil' });
+    expect(removeDialog).toHaveTextContent(
+      'Retirer le Profil « Administrateur » de ce Compte utilisateur ?',
+    );
+    await user.click(screen.getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(removeProfile).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Retirer le Profil Administrateur' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmer' }));
     await waitFor(() => {
       expect(removeProfile).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID, 'ADMINISTRATEUR');
     });
@@ -347,6 +357,7 @@ describe('PersonAccountSection en français', () => {
         await user.click(
           await screen.findByRole('button', { name: 'Retirer le Profil Intervenant' }),
         );
+        await user.click(screen.getByRole('button', { name: 'Confirmer' }));
       },
       message: 'Le Profil « Élève / Adhérent » ne peut pas être retiré.',
     },
@@ -510,6 +521,13 @@ describe('PersonAccountSection en arabe', () => {
       '15/01/2026 10:30',
     );
     expect(screen.getByRole('button', { name: 'إعادة إرسال الدعوة' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'سحب الملف الشخصي متدخل' }));
+    expect(screen.getByRole('dialog', { name: 'تأكيد سحب الملف الشخصي' })).toHaveTextContent(
+      'هل تريد سحب الملف الشخصي «متدخل» من حساب المستخدم هذا؟',
+    );
+    await user.click(screen.getByRole('button', { name: 'إلغاء' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'تعطيل حساب المستخدم' }));
     expect(screen.getByRole('dialog', { name: 'تأكيد التعطيل' })).toHaveTextContent(
