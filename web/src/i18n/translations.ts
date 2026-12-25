@@ -299,6 +299,9 @@ const french = {
   'accounts.dialog.deleteTitle': 'Confirmer la suppression du Compte utilisateur',
   'accounts.dialog.deleteMessage':
     'Supprimer définitivement ce Compte utilisateur et ses Profils ? L’accès sera définitivement supprimé.',
+  'accounts.dialog.removeProfileTitle': 'Confirmer le retrait du Profil',
+  'accounts.dialog.removeProfileMessage':
+    'Retirer le Profil « {profile} » de ce Compte utilisateur ?',
   'accounts.dialog.anonymizeTitle': 'Confirmer l’anonymisation RGPD',
   'accounts.dialog.anonymizeMessage':
     'Anonymiser irréversiblement les données personnelles de cette Personne ? Aucune réidentification ne sera possible.',
@@ -627,6 +630,9 @@ const arabic: Record<TranslationKey, string> = {
   'accounts.dialog.deleteTitle': 'تأكيد حذف حساب المستخدم',
   'accounts.dialog.deleteMessage':
     'هل تريد حذف حساب المستخدم هذا وملفاته الشخصية نهائيًا؟ سيتم حذف الوصول نهائيًا.',
+  'accounts.dialog.removeProfileTitle': 'تأكيد سحب الملف الشخصي',
+  'accounts.dialog.removeProfileMessage':
+    'هل تريد سحب الملف الشخصي «{profile}» من حساب المستخدم هذا؟',
   'accounts.dialog.anonymizeTitle': 'تأكيد إخفاء الهوية',
   'accounts.dialog.anonymizeMessage':
     'هل تريد إخفاء هوية البيانات الشخصية لهذا الشخص نهائيًا؟ لن يكون التعرف عليه ممكنًا.',
