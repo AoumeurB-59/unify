@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PersonApiError, type PersonApi, type PersonPage } from '../api/persons';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
@@ -131,7 +131,7 @@ describe('PersonsPage en français', () => {
     expect(await screen.findByText('Martin')).toBeInTheDocument();
     expect(listPersons).toHaveBeenLastCalledWith(ACCESS_TOKEN, { page: 1, size: 20 });
 
-    const searchInput = screen.getByLabelText('Rechercher par nom, prénom ou e-mail');
+    const searchInput = screen.getByLabelText('Rechercher une personne');
     await user.type(searchInput, '  bonjour@example.test  ');
     await user.click(screen.getByRole('button', { name: 'Rechercher' }));
 
@@ -150,7 +150,7 @@ describe('PersonsPage en français', () => {
     renderPersons({ api: makePersonApi({ listPersons }) });
     await screen.findByText('Dupont');
 
-    await user.type(screen.getByLabelText('Rechercher par nom, prénom ou e-mail'), 'dupont{Enter}');
+    await user.type(screen.getByLabelText('Rechercher une personne'), 'dupont{Enter}');
 
     await waitFor(() => {
       expect(listPersons).toHaveBeenLastCalledWith(ACCESS_TOKEN, {
@@ -231,12 +231,26 @@ describe('PersonsPage en français', () => {
     expect(await screen.findByText('Aucune Personne enregistrée.')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText('Rechercher par nom, prénom ou e-mail'), 'inconnu');
+    await user.type(screen.getByLabelText('Rechercher une personne'), 'inconnu');
     await user.click(screen.getByRole('button', { name: 'Rechercher' }));
 
     expect(
       await screen.findByText('Aucune Personne ne correspond à votre recherche.'),
     ).toBeInTheDocument();
+  });
+
+  it('affiche l’aide de recherche dans une info-bulle', async () => {
+    renderPersons();
+    await screen.findByRole('table', { name: 'Liste des Personnes' });
+
+    const input = screen.getByLabelText('Rechercher une personne');
+    expect(input).toHaveAttribute('placeholder', 'Nom, prénom ou e-mail');
+    const help = screen.getByRole('button', { name: 'Aide sur la recherche de Personne' });
+    fireEvent.focus(help);
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Rechercher par nom, prénom, e-mail',
+    );
   });
 
   it('propose de réessayer après une erreur passagère', async () => {
@@ -288,9 +302,8 @@ describe('PersonsPage en arabe', () => {
     );
 
     expect(screen.getByRole('heading', { level: 2, name: 'الأشخاص' })).toBeInTheDocument();
-    expect(
-      screen.getByLabelText('البحث باللقب أو الاسم الشخصي أو البريد الإلكتروني'),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText('البحث عن شخص')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'مساعدة حول البحث عن الشخص' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'بحث' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'إنشاء شخص' })).toBeInTheDocument();
 
