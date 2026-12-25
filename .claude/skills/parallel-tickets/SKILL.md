@@ -1,27 +1,52 @@
 ---
 name: parallel-tickets
-description: Traite des tickets du tracker local par paires via des sous-agents en worktrees parallèles, avec branche d'intégration par paire puis branche finale de consolidation et gestion des conflits.
+description: Traite des tickets du tracker local par lots de un ou deux tickets via des sous-agents en worktrees parallèles, avec estimation des durées par ticket et historique de calibration, branche d'intégration par lot puis branche finale de consolidation et gestion des conflits.
 disable-model-invocation: true
 argument-hint: "[plage ou liste de tickets, ex. 11-19 ou 11,15,12,13]"
 ---
 
 # Traitement parallèle de tickets
 
-Traite les tickets demandés **en paires**. Chaque ticket est implémenté par un sous-agent isolé dans son propre worktree Git ; les deux branches sont fusionnées dans une nouvelle branche d'intégration qui devient la base de la paire suivante. Jamais de commit sur `main`, jamais de push.
+Traite les tickets demandés par **lots de un ou deux tickets** selon le front de déblocage : quand deux tickets sont débloqués, chacun est implémenté par un sous-agent isolé dans son propre worktree Git et les deux branches sont fusionnées dans une nouvelle branche d'intégration ; quand un seul ticket est débloqué, il est implémenté par un unique sous-agent isolé et sa branche devient la nouvelle branche d'intégration. La branche d'intégration du lot devient la base du lot suivant. Jamais de commit sur `main`, jamais de push.
+
+Avant chaque lot, affiche une **estimation de durée par ticket** fondée sur l'historique des lots précédents ; après chaque lot, enregistre les durées réelles dans l'historique pour améliorer les estimations suivantes.
 
 ## Entrées
 
 - Numéros ou plage de tickets dans l'argument (sinon demander).
 - Tracker local : `.scratch/<feature>/issues/NN-<slug>.md` (voir `docs/agents/issue-tracker.md`). Chaque fichier porte `**Blocked by:**` et `**Status:**`.
+- Historique de calibration : `.scratch/parallel-tickets/history.jsonl` (local, ignoré par Git). Une ligne JSON par ticket traité.
 
-## Choix de la paire
+## Choix du lot
 
 Un ticket est **débloqué** quand le statut de son fichier est `ready-for-agent` et que tous les tickets listés dans `Blocked by:` sont `done` dans le tracker.
 
-1. Parmi les tickets demandés, prends les deux premiers débloqués.
+1. Parmi les tickets demandés, prends les deux premiers débloqués. S'il n'y en a qu'un seul, le lot se limite à ce ticket (traitement solo).
 2. Pour limiter les conflits de fusion, privilégie une paire qui touche des zones différentes (backend vs web) quand plusieurs combinaisons sont possibles.
-3. Une paire traitée peut débloquer les suivants (ex. 11 + 15 débloquent 16) : recalcule après chaque paire.
+3. Un lot traité peut débloquer les suivants (ex. 11 + 15 débloquent 16) : recalcule après chaque lot.
 4. Continue jusqu'à ce que tous les tickets demandés soient `done`. Si aucun ticket restant n'est débloqué, arrête et rapporte les blocages.
+
+## Estimation du lot (avant lancement)
+
+Affiche cette estimation **avant** de lancer les sous-agents du lot, et conserve-la pour la comparer aux durées réelles à l'étape 4.
+
+Méthode :
+
+1. **Classer chaque ticket** par `kind` (réutilise les catégories de l'historique : par ex. `socle-configurable`, `theme-statique`, `bibliotheque-ui`, `refonte-ecrans`, `docs-verification`, `backend-migration`).
+2. **Baseline historique** : lis `.scratch/parallel-tickets/history.jsonl` s'il existe. Pour chaque ticket, prends les tickets comparables (même `kind`, même zone du dépôt) et calcule la **médiane** et l'intervalle **P25–P75** de `actual_agent_min` (P25/P75 : quartiles par position dans la liste triée). Si la catégorie a moins de 3 échantillons, utilise la médiane de tous les tickets d'implémentation avec un coefficient de catégorie explicite (par ex. ×0,5 pour `docs-verification`, ×1,1 pour un nouveau socle/bibliothèque), et baisse la confiance.
+3. **Ajustements explicites** : ajuste la fourchette selon la surface prévisible du ticket (nombre d'écrans/composants/fichiers, fichiers de test concernés, nouvelles dépendances, complexité RTL/accessibilité/dialogues, nombre probable de cycles revue + vérification complète). Chaque ajustement est écrit dans la colonne « Ajustements » ; reste modéré et arrondis la fourchette à 5 ou 10 minutes.
+4. **Confiance** : `haute` (≥ 5 échantillons comparables), `moyenne` (3–4), `faible` (< 3 ou historique absent).
+5. **Coûts annexes** : ajoute l'intégration estimée par lot (médiane de `integration_min` des lots de l'historique, dédupliquée par `lot` ; à défaut 10–15 min). Pour une paire, la **durée d'horloge du lot** est `max(estimations agents) + intégration` ; pour un solo, `estimation agent + intégration`.
+6. **Si l'historique est absent** : base l'estimation sur l'expérience du dépôt et indique `confiance faible`, sans inventer de statistiques.
+
+Format d'affichage :
+
+```
+## Estimation du lot <a>-<b> (historique : <N> tickets)
+| Ticket | Catégorie | Base historique | Ajustements | Estimé | Confiance |
+| <id> <titre> | <kind> | médiane X min (P25–P75, n=Y) | ... | [min–max] min | <...> |
+Horloge lot : ~[min–max] min (agents en parallèle : max ; solo : somme) + intégration ~Z min → fin estimée ~[min–max] min
+```
 
 ## Itération
 
@@ -31,9 +56,14 @@ Un ticket est **débloqué** quand le statut de son fichier est `ready-for-agent
 - `git worktree list` : supprime les worktrees résiduels (`git worktree remove <chemin>`, puis `git branch -D <branche>`), après avoir vérifié qu'ils sont propres.
 - Le répertoire de travail principal ne doit pas contenir de modifications non liées aux tickets.
 
-### 2. Lancement parallèle (critère : deux sous-agents terminés, chacun avec des commits)
+### 2. Lancement des sous-agents (critère : un ou deux sous-agents terminés, chacun avec des commits)
 
-Lance les deux tickets dans **le même message**, avec l'outil Agent :
+Lance le lot avec l'outil Agent :
+
+- **lot de deux tickets** : lance les deux tickets dans **le même message**, avec un appel Agent par ticket ;
+- **lot d'un seul ticket** : lance un unique appel Agent avec la même tâche type.
+
+Chaque ticket est confié à un sous-agent avec :
 
 - `subagent_type: "general-purpose"`
 - `isolation: "worktree"` (chaque agent a sa branche `worktree-agent-*`)
@@ -48,21 +78,28 @@ Lance les deux tickets dans **le même message**, avec l'outil Agent :
   - pas de push, pas de commit sur `main`, commit sur la branche courante du worktree ;
   - rapport final : branche, commits, commandes de test et résultats, points de vigilance.
 
-Attends la fin des deux sous-agents. Si l'un échoue, ne fusionne rien et rapporte.
+Attends la fin de tous les sous-agents du lot. Si l'un échoue, ne fusionne rien et rapporte.
 
 ### 3. Vérification et fusion (critère : branche d'intégration créée, merge et vérification verts)
 
 - Vérifie que chaque branche de worktree contient bien des commits et que son worktree est propre.
-- Crée la branche d'intégration depuis la base courante : `git switch -c integration/tickets-<a>-<b>` (ex. `integration/tickets-11-15`).
-- Fusionne les deux branches `worktree-agent-*` dans cette branche. Si une branche a malgré tout été créée depuis `main` (historique divergé), cherry-picke uniquement ses commits sur la base d'intégration au lieu de la fusionner. En cas de conflit, résous-le en respectant les deux tickets.
+- Crée la branche d'intégration depuis la base courante : `git switch -c integration/tickets-<a>-<b>` pour une paire (ex. `integration/tickets-11-15`), ou `git switch -c integration/tickets-<a>` pour un ticket seul (ex. `integration/tickets-02`).
+- Fusionne la ou les branches `worktree-agent-*` dans cette branche. Si une branche a malgré tout été créée depuis `main` (historique divergé), cherry-picke uniquement ses commits sur la base d'intégration au lieu de la fusionner. En cas de conflit, résous-le en respectant le ou les tickets du lot.
 - Relance la vérification complète selon les zones touchées : `./mvnw -B verify` si le backend/worker est touché, `npm test && npm run typecheck && npm run lint` dans `web/` si le web est touché.
-- Si le merge ou la vérification échoue : conserve les branches, ne passe pas à la paire suivante, rapporte l'échec.
+- Si le merge ou la vérification échoue : conserve les branches, ne passe pas au lot suivant, rapporte l'échec.
 
-### 4. Nettoyage et clôture (critère : plus qu'un worktree, tickets marqués, base avancée)
+### 4. Nettoyage, clôture et calibration (critère : plus qu'un worktree, tickets marqués, base avancée, historique mis à jour)
 
-- Supprime les deux worktrees et leurs branches devenues inutiles : `git worktree remove <chemin>` puis `git branch -d <branche>`.
+- Supprime le ou les worktrees et leurs branches devenues inutiles : `git worktree remove <chemin>` puis `git branch -d <branche>`.
 - `git worktree list` ne doit montrer que le worktree principal.
 - Passe le `**Status:**` de chaque ticket traité à `done` dans `.scratch` (fichier local, non versionné).
+- **Enregistre les durées réelles** pour la calibration :
+  - pour chaque ticket, `actual_agent_min` = `duration_ms` de la notification de fin du sous-agent divisé par 60 000 (arrondi à 0,1 ; `null` si indisponible, en le signalant dans `notes`) ;
+  - `integration_min` = temps écoulé entre la fin du dernier sous-agent du lot et la fin de l'étape 3 (valeur approximative assumée, identique pour tous les tickets d'un même `lot`) ;
+  - calcule les métriques Git du ticket entre la base du lot et la tête de la branche du sous-agent : `git diff --shortstat <base> <tête>` (fichiers, insertions, suppressions) et le nombre de fichiers de test modifiés ; relève le nombre de commits et de commits de correctifs de revue (commits après le premier commit d'implémentation) ;
+  - ajoute **une ligne JSON** par ticket à `.scratch/parallel-tickets/history.jsonl` (crée le dossier si besoin), avec les clés : `feature`, `ticket`, `title`, `kind`, `lot`, `estimated_min` (tableau `[min, max]` de l'estimation affichée au lot, ou `null`), `actual_agent_min`, `integration_min`, `parallel_agents` (1 ou 2), `files_changed`, `insertions`, `deletions`, `test_files_changed`, `commits`, `review_fix_commits`, `host_contention` (booléen : timeouts/forte charge constatés), `notes` ;
+  - ne modifie jamais une ligne passée ; ajoute uniquement.
+  - affiche l'écart estimation/réel pour chaque ticket estimé (`dans la fourchette` ou `hors fourchette de X min`) afin de calibrer le lot suivant.
 - La nouvelle branche d'intégration est la base de l'itération suivante.
 
 ## Branche finale de consolidation
@@ -70,7 +107,7 @@ Attends la fin des deux sous-agents. Si l'un échoue, ne fusionne rien et rappor
 Une fois tous les tickets demandés passés `done` :
 
 1. Crée la branche finale (par défaut `develop`, ou `integration/tickets-<début>-<fin>`) depuis la base initiale du lot.
-2. Intègre chaque branche d'intégration de paire dans l'ordre de traitement : `git merge --no-ff integration/tickets-<a>-<b>`. Si une branche est déjà contenue dans la précédente (cas d'une chaîne), le merge est sans effet ; sinon il faut la fusionner explicitement.
+2. Intègre chaque branche d'intégration de lot dans l'ordre de traitement : `git merge --no-ff integration/tickets-<lot>` (ex. `integration/tickets-11-15` pour une paire, `integration/tickets-02` pour un ticket seul). Si une branche est déjà contenue dans la précédente (cas d'une chaîne), le merge est sans effet ; sinon il faut la fusionner explicitement.
 3. En cas de conflit :
    - liste les fichiers en conflit (`git diff --name-only --diff-filter=U`) ;
    - résous chaque conflit en conservant le comportement des deux tickets (jamais `ours` ou `theirs` en aveugle) ;
@@ -84,3 +121,4 @@ Une fois tous les tickets demandés passés `done` :
 - Aucun commit sur `main`, aucun push.
 - Un seul `docker compose up` à la fois sur la machine.
 - Ne supprime un worktree qu'après fusion réussie et vérification verte.
+- N'invente jamais une durée réelle ni une statistique : en cas de donnée manquante, écris `null` et signale-le.
