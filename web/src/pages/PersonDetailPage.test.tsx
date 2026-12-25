@@ -59,7 +59,9 @@ describe('PersonDetailPage en français', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: 'Fiche de la Personne' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Chargement de la fiche…');
+    const loading = screen.getByRole('status');
+    expect(loading).toHaveTextContent('Chargement de la fiche…');
+    expect(loading).toHaveAttribute('aria-busy', 'true');
     expect(getPerson).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID);
 
     await act(async () => {

@@ -55,7 +55,9 @@ describe('PersonAccountSection en français', () => {
     expect(
       screen.getByRole('heading', { level: 3, name: 'Compte utilisateur' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Chargement du Compte utilisateur…');
+    const loading = screen.getByRole('status');
+    expect(loading).toHaveTextContent('Chargement du Compte utilisateur…');
+    expect(loading).toHaveAttribute('aria-busy', 'true');
     expect(getAccount).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID);
 
     expect(

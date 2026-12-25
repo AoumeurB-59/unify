@@ -94,7 +94,13 @@ export function ConfirmDialog({
           <DialogDescription>{message}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button ref={confirmRef} type="button" onClick={onConfirm} disabled={submitting}>
+          <Button
+            ref={confirmRef}
+            type="button"
+            variant="destructive"
+            onClick={onConfirm}
+            disabled={submitting}
+          >
             {submitting ? submittingLabel : confirmLabel}
           </Button>
           <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>

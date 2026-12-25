@@ -153,6 +153,10 @@ describe('motifs transverses', () => {
     rerender(<ErrorPanel message="Erreur sans titre." onRetry={onRetry} retryLabel="Réessayer" />);
     expect(screen.getByRole('alert')).toHaveTextContent('Erreur sans titre.');
     expect(screen.queryByText('Chargement impossible')).not.toBeInTheDocument();
+
+    rerender(<ErrorPanel message="Erreur sans action de reprise." />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Erreur sans action de reprise.');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('rend les squelettes de chargement dans leurs variantes avec un statut accessible', () => {
