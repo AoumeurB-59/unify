@@ -19,6 +19,7 @@ import { formatDate, formatTime } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey, TranslationParams } from '../i18n/translations';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ProfileBadge } from './ProfileBadges';
 
 const TITLE_ID = 'person-account-title';
 const ASSIGN_SELECT_ID = 'person-account-assign-profile';
@@ -212,7 +213,7 @@ function AccountProfileList({ profiles, busy, onRemove }: AccountProfileListProp
               key={code}
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary px-3 py-1.5"
             >
-              <Badge variant="primary">{profileLabel}</Badge>
+              <ProfileBadge profile={code} />
               {code !== SELF_SERVICE_PROFILE && (
                 <Button
                   type="button"

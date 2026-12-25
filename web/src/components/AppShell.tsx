@@ -321,16 +321,7 @@ export function AppShell({
           )}
         >
           <BrandMark collapsed={collapsed} />
-          <div className="flex-1 overflow-y-auto px-2 py-3">
-            <SidebarNavigation
-              route={route}
-              collapsed={collapsed}
-              onNavigate={onNavigate}
-              {...permissions}
-            />
-          </div>
-          <div className={cn('space-y-3 border-t border-border p-3', collapsed && 'px-2')}>
-            <UserCard userName={userName} profiles={profiles} collapsed={collapsed} />
+          <div className={cn('space-y-3 border-b border-border p-3', collapsed && 'px-2')}>
             <Button
               type="button"
               variant="ghost"
@@ -351,6 +342,15 @@ export function AppShell({
                 {collapsed ? t('nav.expand') : t('nav.collapse')}
               </span>
             </Button>
+            <UserCard userName={userName} profiles={profiles} collapsed={collapsed} />
+          </div>
+          <div className="flex-1 overflow-y-auto px-2 py-3">
+            <SidebarNavigation
+              route={route}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+              {...permissions}
+            />
           </div>
         </aside>
 
@@ -368,6 +368,9 @@ export function AppShell({
             </SheetTitle>
             <SheetDescription className="sr-only">{t('nav.main')}</SheetDescription>
           </SheetHeader>
+          <div className="border-b border-border p-3">
+            <UserCard userName={userName} profiles={profiles} collapsed={false} />
+          </div>
           <div className="flex-1 overflow-y-auto px-2 py-3">
             <SidebarNavigation
               route={route}
@@ -375,9 +378,6 @@ export function AppShell({
               onNavigate={handleMobileNavigate}
               {...permissions}
             />
-          </div>
-          <div className="border-t border-border p-3">
-            <UserCard userName={userName} profiles={profiles} collapsed={false} />
           </div>
         </SheetContent>
 

@@ -152,8 +152,12 @@ describe('PersonAccountSection en français', () => {
     );
 
     const profiles = screen.getByRole('list', { name: 'Profils du Compte utilisateur' });
-    expect(within(profiles).getByText('Intervenant')).toBeInTheDocument();
-    expect(within(profiles).getByText('Élève / Adhérent')).toBeInTheDocument();
+    const intervenant = within(profiles).getByText('Intervenant');
+    expect(intervenant).toBeInTheDocument();
+    expect(intervenant.closest('[data-slot="badge"]')?.className).toContain('text-info');
+    const eleve = within(profiles).getByText('Élève / Adhérent');
+    expect(eleve).toBeInTheDocument();
+    expect(eleve.closest('[data-slot="badge"]')?.className).toContain('text-success');
     expect(
       within(profiles).queryByRole('button', { name: 'Retirer le Profil Élève / Adhérent' }),
     ).not.toBeInTheDocument();
