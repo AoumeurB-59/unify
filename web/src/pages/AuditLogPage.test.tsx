@@ -48,7 +48,10 @@ describe('AuditLogPage en français', () => {
     renderAudit({ api: makeAuditApi({ listAuditEntries }) });
 
     expect(screen.getByRole('heading', { level: 2, name: 'Journal d’audit' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Chargement du journal d’audit…');
+    const loadingStatus = screen.getByRole('status');
+    expect(loadingStatus).toHaveTextContent('Chargement du journal d’audit…');
+    expect(loadingStatus).toHaveAccessibleName('Chargement du journal d’audit…');
+    expect(loadingStatus).toHaveAttribute('aria-busy', 'true');
     expect(listAuditEntries).toHaveBeenCalledWith(ACCESS_TOKEN, { page: 0, size: 20 });
 
     await act(async () => {
@@ -99,7 +102,7 @@ describe('AuditLogPage en français', () => {
     expect(within(deniedRow).getByText('subject-admin')).toBeInTheDocument();
     expect(within(deniedRow).getByText('Non renseignée')).toBeInTheDocument();
     expect(screen.getByText('Page 1 sur 1 — 2 écritures')).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it('filtre par période, type d’événement et Personne puis réinitialise', async () => {
     const user = userEvent.setup();

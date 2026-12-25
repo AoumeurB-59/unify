@@ -1,21 +1,21 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SelectNative } from '@/components/ui/select-native';
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { buttonVariants } from '@/components/ui/button';
+import { DataTable, type DataTableColumn } from '@/components/patterns/data-table';
+import { EmptyState } from '@/components/patterns/empty-state';
+import { ErrorPanel } from '@/components/patterns/error-panel';
+import { FilterBar } from '@/components/patterns/filter-bar';
+import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
+import { PageHeader } from '@/components/patterns/page-header';
+import { ScrollTextIcon } from 'lucide-react';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import {
   AUDIT_EVENT_TYPES,
   DEFAULT_AUDIT_PAGE_SIZE,
   type AuditApi,
+  type AuditEntry,
   type AuditEntryPage,
   type AuditEventType,
   type AuditSearchParams,
@@ -107,11 +107,17 @@ interface FilterFormProps {
 function FilterForm({ values, errors, onChange, onSubmit, onReset }: FilterFormProps) {
   const { t } = useI18n();
   return (
-    <form
-      className="mb-5 grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3 rounded-xl border border-border bg-card p-4"
-      role="search"
-      aria-label={t('audit.filtersLabel')}
+    <FilterBar
+      label={t('audit.filtersLabel')}
       onSubmit={onSubmit}
+      actions={
+        <>
+          <Button type="submit">{t('audit.applyFilters')}</Button>
+          <Button type="button" variant="secondary" onClick={onReset}>
+            {t('audit.resetFilters')}
+          </Button>
+        </>
+      }
     >
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="audit-from">{t('audit.filterFrom')}</Label>
@@ -177,33 +183,21 @@ function FilterForm({ values, errors, onChange, onSubmit, onReset }: FilterFormP
             onChange({ personId: event.target.value });
           }}
         />
-        <p id="audit-person-hint" className="text-xs text-muted-foreground">
+        <p id="audit-person-hint" className="m-0 text-xs text-muted-foreground">
           {t('audit.filterPersonHint')}
         </p>
       </div>
-      <div className="col-span-full flex flex-wrap gap-3">
-        <button type="submit" className={buttonVariants()}>
-          {t('audit.applyFilters')}
-        </button>
-        <button
-          type="button"
-          className={buttonVariants({ variant: 'secondary' })}
-          onClick={onReset}
-        >
-          {t('audit.resetFilters')}
-        </button>
-      </div>
       {errors.period !== undefined && (
-        <p id="audit-period-error" className="col-span-full text-sm text-destructive" role="alert">
-          {t(errors.period)}
-        </p>
+        <Alert variant="danger" id="audit-period-error" className="col-span-full">
+          <AlertDescription>{t(errors.period)}</AlertDescription>
+        </Alert>
       )}
       {errors.person !== undefined && (
-        <p id="audit-person-error" className="col-span-full text-sm text-destructive" role="alert">
-          {t(errors.person)}
-        </p>
+        <Alert variant="danger" id="audit-person-error" className="col-span-full">
+          <AlertDescription>{t(errors.person)}</AlertDescription>
+        </Alert>
       )}
-    </form>
+    </FilterBar>
   );
 }
 
@@ -216,68 +210,72 @@ interface AuditTableProps {
 function AuditTable({ page, onPrevious, onNext }: AuditTableProps) {
   const { t } = useI18n();
   if (page.items.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t('audit.empty')}</p>;
+    return <EmptyState icon={<ScrollTextIcon />} title={t('audit.empty')} />;
   }
+
+  const columns: readonly DataTableColumn<AuditEntry>[] = [
+    {
+      key: 'date',
+      header: t('audit.columnDate'),
+      cell: (entry) => (
+        <bdi className="whitespace-nowrap tabular-nums">{formatDateTime(entry.occurredAt)}</bdi>
+      ),
+    },
+    {
+      key: 'actor',
+      header: t('audit.columnActor'),
+      cell: (entry) => <bdi>{entry.actor}</bdi>,
+    },
+    {
+      key: 'eventType',
+      header: t('audit.columnEventType'),
+      cell: (entry) => auditEventLabel(t, entry.eventType),
+    },
+    {
+      key: 'target',
+      header: t('audit.columnTarget'),
+      cell: (entry) => (
+        <bdi className="font-mono text-xs break-all">
+          {entry.personPseudonym ?? t('audit.notProvided')}
+        </bdi>
+      ),
+    },
+  ];
+
   return (
-    <>
-      <Table>
-        <TableCaption>{t('audit.tableCaption')}</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">{t('audit.columnDate')}</TableHead>
-            <TableHead scope="col">{t('audit.columnActor')}</TableHead>
-            <TableHead scope="col">{t('audit.columnEventType')}</TableHead>
-            <TableHead scope="col">{t('audit.columnTarget')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {page.items.map((entry) => (
-            <TableRow key={entry.id}>
-              <TableCell>
-                <bdi>{formatDateTime(entry.occurredAt)}</bdi>
-              </TableCell>
-              <TableCell>
-                <bdi>{entry.actor}</bdi>
-              </TableCell>
-              <TableCell>{auditEventLabel(t, entry.eventType)}</TableCell>
-              <TableCell>
-                <bdi className="font-mono text-xs break-all">
-                  {entry.personPseudonym ?? t('audit.notProvided')}
-                </bdi>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+    <div className="space-y-4">
+      <DataTable
+        caption={t('audit.tableCaption')}
+        columns={columns}
+        rows={page.items}
+        getRowKey={(entry) => entry.id}
+      />
       <nav
-        className="mt-4 flex flex-wrap items-center justify-between gap-3"
+        className="flex flex-wrap items-center justify-between gap-3"
         aria-label={t('audit.paginationLabel')}
       >
-        <button
-          type="button"
-          className={buttonVariants({ variant: 'secondary' })}
-          onClick={onPrevious}
-          disabled={page.page <= 0}
-        >
+        <Button type="button" variant="secondary" onClick={onPrevious} disabled={page.page <= 0}>
           {t('audit.paginationPrevious')}
-        </button>
-        <p className="m-0 font-semibold text-muted-foreground">
-          {t('audit.paginationStatus', {
-            page: page.page + 1,
-            totalPages: page.totalPages,
-            total: page.totalElements,
-          })}
+        </Button>
+        <p className="m-0 text-sm font-semibold text-muted-foreground tabular-nums">
+          <bdi>
+            {t('audit.paginationStatus', {
+              page: page.page + 1,
+              totalPages: page.totalPages,
+              total: page.totalElements,
+            })}
+          </bdi>
         </p>
-        <button
+        <Button
           type="button"
-          className={buttonVariants({ variant: 'secondary' })}
+          variant="secondary"
           onClick={onNext}
           disabled={page.page >= page.totalPages - 1}
         >
           {t('audit.paginationNext')}
-        </button>
+        </Button>
       </nav>
-    </>
+    </div>
   );
 }
 
@@ -369,29 +367,22 @@ export function AuditLogPage({ auditApi, accessToken }: AuditLogPageProps) {
 
   let content;
   if (state.status === 'loading') {
-    content = (
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('audit.loading')}
-      </p>
-    );
+    content = <LoadingSkeleton label={t('audit.loading')} variant="table" rows={4} />;
   } else if (state.status === 'error') {
-    content = (
-      <div className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
-        <p role="alert">{t(auditErrorKey(state.reason))}</p>
-        {state.reason === 'retryable' && (
-          <button type="button" className={buttonVariants()} onClick={handleRetry}>
-            {t('audit.retry')}
-          </button>
-        )}
-      </div>
-    );
+    const message = t(auditErrorKey(state.reason));
+    content =
+      state.reason === 'retryable' ? (
+        <ErrorPanel message={message} onRetry={handleRetry} retryLabel={t('audit.retry')} />
+      ) : (
+        <ErrorPanel message={message} />
+      );
   } else {
     content = <AuditTable page={state.page} onPrevious={handlePrevious} onNext={handleNext} />;
   }
 
   return (
-    <div className="space-y-5">
-      <h2>{t('audit.title')}</h2>
+    <div className="space-y-6">
+      <PageHeader title={t('audit.title')} />
       <FilterForm
         values={filters}
         errors={errors}
