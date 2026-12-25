@@ -57,6 +57,11 @@ final class FakePersonRepository implements PersonRepository {
   }
 
   @Override
+  public List<Person> findAll() {
+    return List.copyOf(persons.values());
+  }
+
+  @Override
   public boolean existsByEmail(String email) {
     checkedEmails.add(email);
     return existingEmails.contains(email);

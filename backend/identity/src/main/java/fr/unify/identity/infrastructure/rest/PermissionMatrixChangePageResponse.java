@@ -1,6 +1,6 @@
 package fr.unify.identity.infrastructure.rest;
 
-import fr.unify.identity.application.PermissionMatrixChangePage;
+import fr.unify.identity.application.PermissionMatrixChangeViewPage;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
@@ -13,7 +13,7 @@ public record PermissionMatrixChangePageResponse(
     @Schema(minimum = "0", requiredMode = Schema.RequiredMode.REQUIRED) long totalElements,
     @Schema(minimum = "0", requiredMode = Schema.RequiredMode.REQUIRED) int totalPages) {
 
-  static PermissionMatrixChangePageResponse from(PermissionMatrixChangePage page) {
+  static PermissionMatrixChangePageResponse from(PermissionMatrixChangeViewPage page) {
     return new PermissionMatrixChangePageResponse(
         page.items().stream().map(PermissionMatrixChangeResponse::from).toList(),
         page.page(),

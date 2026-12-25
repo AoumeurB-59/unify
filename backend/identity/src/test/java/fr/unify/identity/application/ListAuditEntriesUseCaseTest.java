@@ -6,18 +6,30 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import fr.unify.identity.domain.AuditEntry;
 import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.IdentityPermissions;
+import fr.unify.identity.domain.Profile;
+import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.application.AccessDeniedException;
 import fr.unify.shared.domain.Permission;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class ListAuditEntriesUseCaseTest {
 
   private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000300");
+  private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 12);
+  private static final String ADMIN_SUBJECT = "subject-admin";
   private final FakeAuditLogRepository repository = new FakeAuditLogRepository();
+  private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
+  private final Map<UUID, PersonSummary> persons = new HashMap<>();
+  private final Map<String, PersonSummary> personsByPseudonym = new HashMap<>();
   private final List<Permission> requiredPermissions = new ArrayList<>();
   private boolean authorized = true;
   private final ListAuditEntriesUseCase useCase =
@@ -29,7 +41,10 @@ class ListAuditEntriesUseCaseTest {
               throw new AccessDeniedException("refus");
             }
           },
-          personId -> "psn-" + personId);
+          personId -> "psn-" + personId,
+          accounts,
+          personId -> Optional.ofNullable(persons.get(personId)),
+          pseudonyms -> personsByPseudonym);
 
   @Test
   void requiresAuditReadPermissionBeforeQuerying() {
@@ -93,22 +108,73 @@ class ListAuditEntriesUseCaseTest {
   }
 
   @Test
-  void returnsRepositoryPageUnchanged() {
+  void returnsPageWithActorAndTargetNamesResolvedFromAccountAndPerson() {
+    UUID targetId = UUID.fromString("00000000-0000-0000-0000-000000000301");
+    accounts.add(UserAccount.create(PERSON_ID, ADMIN_SUBJECT, Set.of(Profile.ADMINISTRATEUR)));
+    persons.put(
+        PERSON_ID,
+        new PersonSummary(PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test"));
+    personsByPseudonym.put(
+        "psn-cible",
+        new PersonSummary(
+            targetId, "Martin", "Paul", LocalDate.of(1995, 1, 2), "paul.martin@example.test"));
+    AuditEntry entry =
+        AuditEntry.create(
+            UUID.randomUUID(),
+            Instant.parse("2026-12-21T10:00:00Z"),
+            ADMIN_SUBJECT,
+            AuditEventType.ACCESS_DENIED,
+            "psn-cible",
+            "corr",
+            Map.of(),
+            null);
+    FakeAuditLogRepository returning =
+        new FakeAuditLogRepository(new AuditPageResult(List.of(entry), 0, 20, 1, 1));
+    ListAuditEntriesUseCase returningUseCase =
+        new ListAuditEntriesUseCase(
+            returning,
+            permission -> {},
+            personId -> "psn",
+            accounts,
+            personId -> Optional.ofNullable(persons.get(personId)),
+            pseudonyms -> personsByPseudonym);
+
+    AuditEntryViewPage result = returningUseCase.list(0, 20, null, null, null, null);
+
+    assertThat(result.page()).isZero();
+    assertThat(result.size()).isEqualTo(20);
+    assertThat(result.totalElements()).isEqualTo(1);
+    assertThat(result.totalPages()).isEqualTo(1);
+    assertThat(result.items())
+        .singleElement()
+        .isEqualTo(new AuditEntryView(entry, "Marie", "Dupont", "Paul", "Martin"));
+  }
+
+  @Test
+  void leavesNamesEmptyForSystemActorAndUnresolvedTarget() {
     AuditEntry entry =
         AuditEntry.create(
             UUID.randomUUID(),
             Instant.parse("2026-12-21T10:00:00Z"),
             "system",
             AuditEventType.FIRST_ADMINISTRATOR_BOOTSTRAPPED,
-            null,
+            "psn-inconnu",
             "corr",
-            java.util.Map.of(),
+            Map.of(),
             null);
-    AuditPageResult page = new AuditPageResult(List.of(entry), 0, 20, 1, 1);
-    FakeAuditLogRepository returning = new FakeAuditLogRepository(page);
+    FakeAuditLogRepository returning =
+        new FakeAuditLogRepository(new AuditPageResult(List.of(entry), 0, 20, 1, 1));
     ListAuditEntriesUseCase returningUseCase =
-        new ListAuditEntriesUseCase(returning, permission -> {}, personId -> "psn");
+        new ListAuditEntriesUseCase(
+            returning,
+            permission -> {},
+            personId -> "psn",
+            accounts,
+            personId -> Optional.ofNullable(persons.get(personId)),
+            pseudonyms -> personsByPseudonym);
 
-    assertThat(returningUseCase.list(0, 20, null, null, null, null)).isEqualTo(page);
+    assertThat(returningUseCase.list(0, 20, null, null, null, null).items())
+        .singleElement()
+        .isEqualTo(new AuditEntryView(entry, null, null, null, null));
   }
 }

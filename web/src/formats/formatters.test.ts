@@ -5,6 +5,7 @@ import {
   formatDate,
   formatDateTime,
   formatIsoDate,
+  formatPersonName,
   formatTime,
 } from './formatters';
 
@@ -39,5 +40,13 @@ describe('formats régionaux français', () => {
   it('formate un instant ISO en date et heure de Paris, sans altérer une valeur invalide', () => {
     expect(formatDateTime('2026-12-21T10:15:30Z')).toBe('21/12/2026 11:15');
     expect(formatDateTime('instant-invalide')).toBe('instant-invalide');
+  });
+
+  it('formate le prénom et le nom, sans répéter une valeur anonymisée identique', () => {
+    expect(formatPersonName('Marie', 'Dupont')).toBe('Marie Dupont');
+    expect(formatPersonName(' Anonymisé ', 'Anonymisé')).toBe('Anonymisé');
+    expect(formatPersonName('', 'Dupont')).toBe('Dupont');
+    expect(formatPersonName(null, null)).toBeNull();
+    expect(formatPersonName('  ', undefined)).toBeNull();
   });
 });

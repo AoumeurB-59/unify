@@ -284,6 +284,8 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
     assertThat(historyAfterGrant.path("totalElements").asLong()).isEqualTo(1);
     JsonNode firstChange = historyAfterGrant.path("items").get(0);
     assertThat(firstChange.path("actor").asString()).isEqualTo(ADMIN_SUBJECT);
+    assertThat(firstChange.path("actorFirstName").asString()).isEqualTo("Test");
+    assertThat(firstChange.path("actorLastName").asString()).isEqualTo("Matrix");
     assertThat(firstChange.path("personPseudonym").asString())
         .isEqualTo(expectedPseudonym(adminPersonId));
     assertThat(firstChange.path("profile").asString()).isEqualTo("INTERVENANT");
@@ -338,6 +340,8 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
     assertThat(historyAfterRevoke.path("totalElements").asLong()).isEqualTo(2);
     JsonNode newest = historyAfterRevoke.path("items").get(0);
     assertThat(newest.path("sequence").asLong()).isEqualTo(2);
+    assertThat(newest.path("actorFirstName").asString()).isEqualTo("Test");
+    assertThat(newest.path("actorLastName").asString()).isEqualTo("Matrix");
     assertThat(newest.path("grantedBefore").asBoolean()).isTrue();
     assertThat(newest.path("grantedAfter").asBoolean()).isFalse();
   }

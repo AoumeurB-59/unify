@@ -397,6 +397,8 @@ describe('PermissionsMatrixPage en français', () => {
           sequence: 1,
           occurredAt: '2026-01-15T09:30:00Z',
           actor: 'subject-admin',
+          actorFirstName: 'Amina',
+          actorLastName: 'Demo',
           profile: 'INTERVENANT',
           permission: { ...PERSON_READ_PERMISSION },
           grantedBefore: false,
@@ -414,6 +416,8 @@ describe('PermissionsMatrixPage en français', () => {
           sequence: 2,
           occurredAt: '2026-02-20T18:05:00Z',
           actor: 'subject-admin-2',
+          actorFirstName: null,
+          actorLastName: null,
           profile: 'ADMINISTRATEUR',
           permission: { ...ACCOUNT_READ_PERMISSION },
           grantedBefore: true,
@@ -437,7 +441,9 @@ describe('PermissionsMatrixPage en français', () => {
     for (const column of ['Date', 'Auteur', 'Profil', 'Permission', 'Avant', 'Après']) {
       expect(within(firstTable).getByRole('columnheader', { name: column })).toBeInTheDocument();
     }
-    const firstRow = within(firstTable).getByRole('row', { name: /subject-admin/ });
+    const firstRow = within(firstTable).getByRole('row', { name: /Amina Demo/ });
+    expect(within(firstRow).getByText('Amina Demo')).toBeInTheDocument();
+    expect(within(firstTable).queryByText('subject-admin')).not.toBeInTheDocument();
     expect(within(firstRow).getByText('15/01/2026 10:30')).toBeInTheDocument();
     expect(within(firstRow).getByText('Intervenant')).toBeInTheDocument();
     expect(within(firstRow).getByText(PERSON_READ_LABEL)).toBeInTheDocument();
@@ -452,7 +458,9 @@ describe('PermissionsMatrixPage en français', () => {
     const secondTable = screen.getByRole('table', {
       name: 'Historique des modifications de la matrice',
     });
-    const secondRow = within(secondTable).getByRole('row', { name: /subject-admin-2/ });
+    const secondRow = within(secondTable).getByRole('row', { name: /Auteur inconnu/ });
+    expect(within(secondRow).getByText('Auteur inconnu')).toBeInTheDocument();
+    expect(within(secondTable).queryByText('subject-admin-2')).not.toBeInTheDocument();
     expect(within(secondRow).getByText('Administrateur')).toBeInTheDocument();
     expect(within(secondRow).getByText(IDENTITY_READ_LABEL)).toBeInTheDocument();
     expect(within(secondRow).getByText('Accordée')).toBeInTheDocument();
@@ -466,8 +474,28 @@ describe('PermissionsMatrixPage en français', () => {
     const firstTableAgain = await screen.findByRole('table', {
       name: 'Historique des modifications de la matrice',
     });
-    expect(within(firstTableAgain).getByRole('row', { name: /subject-admin/ })).toBeInTheDocument();
+    expect(within(firstTableAgain).getByRole('row', { name: /Amina Demo/ })).toBeInTheDocument();
     expect(listHistory).toHaveBeenLastCalledWith(ACCESS_TOKEN, { page: 0, size: 20 });
+  }, 15_000);
+
+  it('affiche une seule fois le nom d’une Personne anonymisée', async () => {
+    const listHistory = vi.fn<PermissionMatrixApi['listHistory']>().mockResolvedValue(
+      makePermissionChangePage({
+        items: [
+          makePermissionMatrixChange({
+            actorFirstName: 'Anonymisé',
+            actorLastName: 'Anonymisé',
+          }),
+        ],
+      }),
+    );
+    renderPermissions({ api: makePermissionMatrixApi({ listHistory }) });
+
+    const historyTable = await screen.findByRole('table', {
+      name: 'Historique des modifications de la matrice',
+    });
+    expect(within(historyTable).getByText('Anonymisé')).toBeInTheDocument();
+    expect(within(historyTable).queryByText('Anonymisé Anonymisé')).not.toBeInTheDocument();
   }, 15_000);
 
   it('annonce le chargement de l’historique dans un état accessible', async () => {
@@ -568,6 +596,7 @@ describe('PermissionsMatrixPage en arabe', () => {
     const historyTable = await screen.findByRole('table', {
       name: 'سجل تعديلات مصفوفة الصلاحيات',
     });
+    expect(within(historyTable).getByText('Amina Demo')).toBeInTheDocument();
     expect(within(historyTable).getByText('15/01/2026 10:30')).toBeInTheDocument();
     expect(within(historyTable).getByText('غير ممنوحة')).toBeInTheDocument();
     expect(within(historyTable).getByText('ممنوحة')).toBeInTheDocument();

@@ -296,8 +296,12 @@ class AuditLogIntegrationTest extends SharedIntegrationTest {
     assertThat(first.has("sequence")).isTrue();
     assertThat(first.has("occurredAt")).isTrue();
     assertThat(first.has("actor")).isTrue();
+    assertThat(first.has("actorFirstName")).isTrue();
+    assertThat(first.has("actorLastName")).isTrue();
     assertThat(first.has("eventType")).isTrue();
     assertThat(first.has("personPseudonym")).isTrue();
+    assertThat(first.has("personFirstName")).isTrue();
+    assertThat(first.has("personLastName")).isTrue();
     assertThat(first.has("correlationId")).isTrue();
     assertThat(first.has("details")).isTrue();
     assertThat(first.has("previousHash")).isTrue();
@@ -324,6 +328,11 @@ class AuditLogIntegrationTest extends SharedIntegrationTest {
       assertThat(item.path("eventType").asString()).isEqualTo("ACCESS_DENIED");
       assertThat(item.path("personPseudonym").asString())
           .isEqualTo(expectedPseudonym(deniedPerson.id()));
+      assertThat(item.path("actor").asString()).isEqualTo("subject-liste-refus");
+      assertThat(item.path("actorFirstName").asString()).isEqualTo("Refuse");
+      assertThat(item.path("actorLastName").asString()).isEqualTo("Liste");
+      assertThat(item.path("personFirstName").asString()).isEqualTo("Refuse");
+      assertThat(item.path("personLastName").asString()).isEqualTo("Liste");
     }
 
     JsonNode filteredByTypeAndPersonForBootstrap =
@@ -340,8 +349,13 @@ class AuditLogIntegrationTest extends SharedIntegrationTest {
                 .expectBody(String.class)
                 .returnResult());
     assertThat(filteredByTypeAndPersonForBootstrap.path("totalElements").asLong()).isEqualTo(1);
-    assertThat(filteredByTypeAndPersonForBootstrap.path("items").get(0).path("sequence").asLong())
-        .isEqualTo(bootstrap.sequence());
+    JsonNode bootstrapEntry = filteredByTypeAndPersonForBootstrap.path("items").get(0);
+    assertThat(bootstrapEntry.path("sequence").asLong()).isEqualTo(bootstrap.sequence());
+    assertThat(bootstrapEntry.path("actor").asString()).isEqualTo("system");
+    assertThat(bootstrapEntry.path("actorFirstName").isNull()).isTrue();
+    assertThat(bootstrapEntry.path("actorLastName").isNull()).isTrue();
+    assertThat(bootstrapEntry.path("personFirstName").asString()).isEqualTo("Liste");
+    assertThat(bootstrapEntry.path("personLastName").asString()).isEqualTo("Admin");
 
     Instant from = denial.occurredAt();
     Instant to = from.plusSeconds(1);

@@ -1,6 +1,6 @@
 package fr.unify.identity.infrastructure.rest;
 
-import fr.unify.identity.application.AuditPageResult;
+import fr.unify.identity.application.AuditEntryViewPage;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
@@ -13,7 +13,7 @@ public record AuditEntryPageResponse(
     @Schema(minimum = "0", requiredMode = Schema.RequiredMode.REQUIRED) long totalElements,
     @Schema(minimum = "0", requiredMode = Schema.RequiredMode.REQUIRED) int totalPages) {
 
-  static AuditEntryPageResponse from(AuditPageResult result) {
+  static AuditEntryPageResponse from(AuditEntryViewPage result) {
     List<AuditEntryResponse> items = result.items().stream().map(AuditEntryResponse::from).toList();
     return new AuditEntryPageResponse(
         items, result.page(), result.size(), result.totalElements(), result.totalPages());

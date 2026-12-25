@@ -48,6 +48,8 @@ const CHANGE = {
   sequence: 1,
   occurredAt: '2026-01-15T09:30:00Z',
   actor: 'subject-admin',
+  actorFirstName: 'Marie',
+  actorLastName: 'Dupont',
   personPseudonym: 'pseudonyme',
   profile: 'INTERVENANT',
   permission: PERSON_READ,
@@ -118,6 +120,9 @@ describe('parseProfilePermissions et parsePermissionMatrix', () => {
 describe('parsePermissionMatrixChange et sa page', () => {
   it('lit une modification historisée et une page valide', () => {
     expect(parsePermissionMatrixChange(CHANGE)).toEqual(CHANGE);
+    expect(
+      parsePermissionMatrixChange({ ...CHANGE, actorFirstName: null, actorLastName: null }),
+    ).toEqual({ ...CHANGE, actorFirstName: null, actorLastName: null });
     expect(parsePermissionMatrixChangePage(CHANGE_PAGE)).toEqual(CHANGE_PAGE);
   });
 
@@ -126,6 +131,12 @@ describe('parsePermissionMatrixChange et sa page', () => {
       PermissionMatrixApiError,
     );
     expect(() => parsePermissionMatrixChange({ ...CHANGE, sequence: 0 })).toThrow(
+      PermissionMatrixApiError,
+    );
+    expect(() => parsePermissionMatrixChange({ ...CHANGE, actorFirstName: 42 })).toThrow(
+      PermissionMatrixApiError,
+    );
+    expect(() => parsePermissionMatrixChange({ ...CHANGE, actorLastName: 42 })).toThrow(
       PermissionMatrixApiError,
     );
     expect(() => parsePermissionMatrixChange({ ...CHANGE, grantedAfter: 'oui' })).toThrow(

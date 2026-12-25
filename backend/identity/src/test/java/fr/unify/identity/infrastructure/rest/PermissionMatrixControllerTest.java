@@ -9,6 +9,7 @@ import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
 import fr.unify.identity.application.PermissionMatrixChangePage;
 import fr.unify.identity.application.PermissionMatrixChangeRepository;
 import fr.unify.identity.application.PermissionMatrixRepository;
+import fr.unify.identity.application.PersonSummary;
 import fr.unify.identity.application.UpdatePermissionMatrixUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AuditEntry;
@@ -22,6 +23,7 @@ import fr.unify.shared.domain.PermissionAction;
 import fr.unify.shared.infrastructure.rest.ApiExceptionHandler;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -142,7 +144,20 @@ class PermissionMatrixControllerTest {
             recorder,
             CLOCK);
     ListPermissionMatrixChangesUseCase listUseCase =
-        new ListPermissionMatrixChangesUseCase(changes, authorization);
+        new ListPermissionMatrixChangesUseCase(
+            changes,
+            authorization,
+            accounts,
+            personId ->
+                PERSON_ID.equals(personId)
+                    ? Optional.of(
+                        new PersonSummary(
+                            PERSON_ID,
+                            "Dupont",
+                            "Marie",
+                            LocalDate.of(1990, 5, 12),
+                            "marie.dupont@example.test"))
+                    : Optional.empty());
     client =
         RestTestClient.bindToController(
                 new PermissionMatrixController(getUseCase, updateUseCase, listUseCase))
@@ -282,6 +297,8 @@ class PermissionMatrixControllerTest {
     assertThat(change.path("sequence").asLong()).isEqualTo(1);
     assertThat(change.path("occurredAt").asString()).isEqualTo("2026-12-21T10:15:30.123456Z");
     assertThat(change.path("actor").asString()).isEqualTo(SUBJECT);
+    assertThat(change.path("actorFirstName").asString()).isEqualTo("Marie");
+    assertThat(change.path("actorLastName").asString()).isEqualTo("Dupont");
     assertThat(change.path("personPseudonym").asString()).isEqualTo("psn-" + PERSON_ID);
     assertThat(change.path("profile").asString()).isEqualTo("INTERVENANT");
     assertThat(change.path("permission").path("module").asString()).isEqualTo("person");

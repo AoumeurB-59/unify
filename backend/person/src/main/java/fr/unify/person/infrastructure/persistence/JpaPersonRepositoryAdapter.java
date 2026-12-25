@@ -46,6 +46,11 @@ public class JpaPersonRepositoryAdapter implements PersonRepository {
   }
 
   @Override
+  public List<Person> findAll() {
+    return repository.findAll().stream().map(PersonEntity::toDomain).toList();
+  }
+
+  @Override
   public Optional<Person> findByEmail(String email) {
     return repository.findByEmail(email).map(PersonEntity::toDomain);
   }

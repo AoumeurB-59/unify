@@ -52,3 +52,16 @@ export function formatDateTime(isoDateTime: string): string {
 }
 
 export const REGIONAL_TIME_ZONE_LABEL = REGIONAL_TIME_ZONE;
+
+export function formatPersonName(
+  firstName: string | null | undefined,
+  lastName: string | null | undefined,
+): string | null {
+  const first = firstName?.trim() ?? '';
+  const last = lastName?.trim() ?? '';
+  if (first.length > 0 && first === last) {
+    return first;
+  }
+  const fullName = [first, last].filter((part) => part.length > 0).join(' ');
+  return fullName.length > 0 ? fullName : null;
+}

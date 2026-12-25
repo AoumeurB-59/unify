@@ -1,5 +1,6 @@
 package fr.unify.identity.infrastructure.rest;
 
+import fr.unify.identity.application.PermissionMatrixChangeView;
 import fr.unify.identity.domain.PermissionMatrixChange;
 import fr.unify.identity.domain.Profile;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -17,6 +18,16 @@ public record PermissionMatrixChangeResponse(
             requiredMode = Schema.RequiredMode.REQUIRED)
         String actor,
     @Schema(
+            description = "Prénom de l'auteur, absent si son Compte utilisateur a été supprimé.",
+            nullable = true,
+            requiredMode = Schema.RequiredMode.REQUIRED)
+        String actorFirstName,
+    @Schema(
+            description = "Nom de l'auteur, absent si son Compte utilisateur a été supprimé.",
+            nullable = true,
+            requiredMode = Schema.RequiredMode.REQUIRED)
+        String actorLastName,
+    @Schema(
             description = "Identifiant pseudonymisé de la Personne auteur de la modification.",
             requiredMode = Schema.RequiredMode.REQUIRED)
         String personPseudonym,
@@ -31,12 +42,15 @@ public record PermissionMatrixChangeResponse(
             requiredMode = Schema.RequiredMode.REQUIRED)
         boolean grantedAfter) {
 
-  static PermissionMatrixChangeResponse from(PermissionMatrixChange change) {
+  static PermissionMatrixChangeResponse from(PermissionMatrixChangeView view) {
+    PermissionMatrixChange change = view.change();
     return new PermissionMatrixChangeResponse(
         change.id(),
         change.sequence(),
         change.occurredAt(),
         change.actor(),
+        view.actorFirstName(),
+        view.actorLastName(),
         change.personPseudonym(),
         change.profile(),
         PermissionResponse.from(change.permission()),

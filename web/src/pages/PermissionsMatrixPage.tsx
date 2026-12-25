@@ -29,7 +29,7 @@ import {
 } from '../api/permissions';
 import { PROFILE_LABEL_KEYS, type ProfileCode } from '../api/profile';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { formatDateTime } from '../formats/formatters';
+import { formatDateTime, formatPersonName } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey, TranslationParams } from '../i18n/translations';
 import {
@@ -276,7 +276,12 @@ function HistoryTable({ page, onPrevious, onNext }: HistoryTableProps) {
     {
       key: 'actor',
       header: t('permissions.historyColumnActor'),
-      cell: (change) => <bdi>{change.actor}</bdi>,
+      cell: (change) => (
+        <bdi>
+          {formatPersonName(change.actorFirstName, change.actorLastName) ??
+            t('permissions.historyUnknownActor')}
+        </bdi>
+      ),
     },
     {
       key: 'profile',
