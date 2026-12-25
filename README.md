@@ -19,7 +19,7 @@ Unify est une application privée de gestion associative (adhérents, élèves, 
 | Infra locale  | Docker Compose                                                                                                                    |
 | CI            | GitHub Actions (bloquante, seuils qualité ADR 0025)                                                                               |
 
-Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0018 à 0037 pour le lot 1) et le vocabulaire métier dans `GLOSSARY.md`.
+Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0001 à 0039) et le vocabulaire métier dans `GLOSSARY.md`.
 
 ## Prérequis
 
@@ -110,7 +110,9 @@ Procédures détaillées : `docs/operations/runbook.md`.
   `unify-backend` est un client confidentiel de service pour l'API Admin Keycloak (secret fourni
   par `KEYCLOAK_BACKEND_CLIENT_SECRET`).
 - **Thème personnalisé** : `infra/keycloak/themes/unify/` (nom et logo Unify, français et arabe
-  RTL pour connexion, MFA et mots de passe, e-mails techniques FR/AR).
+  RTL pour connexion, MFA et mots de passe, e-mails techniques FR/AR), aligné statiquement sur
+  les défauts du design system Web ; la surcharge `design-system.json` de la SPA ne s'y applique
+  pas (voir `docs/design-system.md`).
 - **API resource server** : Spring Security valide les JWT Keycloak (émetteur et clé publique via
   `KEYCLOAK_ISSUER_URI` et `KEYCLOAK_JWK_SET_URI`). Les endpoints publics sont `/api/v1/health`,
   les sondes `/actuator/health/**` et la documentation OpenAPI ; tous les autres exigent un jeton
@@ -529,7 +531,15 @@ PR, validations lourdes à la demande (workflows GitHub Actions manuels `e2e-com
   Les jetons k6 sont obtenus par le vrai flux OIDC Authorization Code + PKCE. Détail des
   procédures et de l'interprétation : `docs/operations/runbook.md`.
 
-Le style de la SPA repose sur **Tailwind CSS v4** (`@tailwindcss/vite`, entrée `web/src/styles.css`) et **shadcn/ui** (composants dans `web/src/components/ui`, configuration `web/components.json`) ; les tokens shadcn (`--background`, `--primary`, `--border`…) sont mappés sur les variables de thème `data-theme` posées par `web/src/preferences/theme.ts`, ce qui conserve le thème clair/sombre, le RTL et les polices existants.
+Le style de la SPA repose sur **Tailwind CSS v4** (`@tailwindcss/vite`, entrée `web/src/styles.css`),
+**shadcn/ui** (composants dans `web/src/components/ui`, configuration `web/components.json`) et un
+design system configurable dans `web/src/design-system/` : tokens sémantiques, défauts « Papier &
+Encre » versionnés (palettes claire/sombre explicites, Geist / IBM Plex Sans Arabic / Geist Mono
+auto-hébergées, rayon 0,75 rem) et surcharge facultative par déploiement via `design-system.json`
+à la racine du build Web (sans reconstruction, appliquée uniquement à la SPA). Les tokens shadcn
+(`--background`, `--primary`, `--border`…) dérivent de ces variables ; le thème clair/sombre, le
+choix français/arabe avec RTL et la persistance des préférences restent inchangés. Référence
+complète : `docs/design-system.md` (ADR 0039).
 
 La SPA utilise `oidc-client-ts` en Authorization Code + PKCE (client public `unify-web`). En
 développement elle cible `http://localhost:8180/realms/unify` ; surchargez au build avec
@@ -548,7 +558,7 @@ profil (identité, e-mail, Profils attribués), l'administration des Personnes (
 recherche par nom, prénom ou e-mail, création via un formulaire validé, fiche détaillée), la
 matrice des permissions (droits effectifs de chaque Profil, attribution ou retrait avec
 confirmation, permissions du module identité présentées comme verrouillées, historique paginé des
-modifications), le choix français/arabe avec RTL complet (direction, police Noto Sans Arabic
+modifications), le choix français/arabe avec RTL complet (direction, police arabe du design system
 auto-hébergée, mise en page en propriétés logiques, langue transmise à Keycloak via `ui_locales`)
 et le thème clair/sombre (système par défaut, préférence conservée dans `localStorage`, retour
 possible au suivi du système). Les formats régionaux restent français quelle que soit la langue :
@@ -606,7 +616,7 @@ et les workflows manuels/planifiés (ADR 0038 : `e2e-complet.yml`, `performance.
 ├── config/checkstyle # règles Checkstyle partagées
 ├── perf/             # seed de performance (5 000 Personnes) et scripts k6 (warmup, charge)
 ├── docs/
-│   ├── adr/          # décisions d'architecture (ADR 0001 à 0038)
+│   ├── adr/          # décisions d'architecture (ADR 0001 à 0039)
 │   ├── specs/        # spécifications de lot
 │   ├── architecture/ # C4 initial (contexte + conteneurs)
 │   ├── api/          # contrat OpenAPI versionné
@@ -637,8 +647,10 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Glossaire métier](GLOSSARY.md) et [définition produit](PRODUCT_DEFINITION.md)
 - [Architecture C4 (contexte et conteneurs)](docs/architecture/c4.md)
 - [Dictionnaire de données](docs/data-dictionary.md)
+- [Design system Web — référence](docs/design-system.md)
 - [Contrat OpenAPI](docs/api/openapi.yaml)
 - [Runbook d'exploitation](docs/operations/runbook.md)
+- [Validation manuelle — design system Web](docs/operations/web-design-system-validation-manuelle.md)
 - [Validation manuelle du ticket 01](docs/operations/ticket-01-validation-manuelle.md)
 - [Validation manuelle du ticket 02 — observabilité](docs/operations/ticket-02-validation-manuelle.md)
 - [Validation manuelle du ticket 03 — authentification Keycloak](docs/operations/ticket-03-validation-manuelle.md)
@@ -653,7 +665,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 19 — Jeux de données de démonstration (dev/test)](docs/operations/ticket-19-validation-manuelle.md)
 - [Validation manuelle du ticket 20 — Parcours E2E sur pile réelle](docs/operations/ticket-20-validation-manuelle.md)
 - [Validation manuelle du ticket 21 — Sécurité, performance et documentation](docs/operations/ticket-21-validation-manuelle.md)
-- [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0026 (objectifs performance), 0031 (GitHub Actions), 0034 (authentification déléguée Keycloak), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1), 0038 (stratégie de tests : CI par PR rapide, validations à la demande)
+- [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0026 (objectifs performance), 0031 (GitHub Actions), 0034 (authentification déléguée Keycloak), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1), 0038 (stratégie de tests : CI par PR rapide, validations à la demande), 0039 (design system Web configurable)
 
 ## Sauvegardes
 
