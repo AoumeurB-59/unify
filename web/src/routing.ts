@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { isShowcaseEnabled } from './showcase/enabled';
 
 export type AppRoute =
   | { name: 'dashboard' }
@@ -7,7 +8,8 @@ export type AppRoute =
   | { name: 'person-create' }
   | { name: 'person-detail'; personId: string }
   | { name: 'permissions' }
-  | { name: 'audit' };
+  | { name: 'audit' }
+  | { name: 'showcase' };
 
 function normalizePath(pathname: string): string {
   return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
@@ -37,6 +39,9 @@ export function routeFromPath(pathname: string): AppRoute {
   }
   if (normalized === '/audit') {
     return { name: 'audit' };
+  }
+  if (normalized === '/design-system' && isShowcaseEnabled()) {
+    return { name: 'showcase' };
   }
   const match = /^\/personnes\/([^/]+)$/.exec(normalized);
   const personId = match?.[1];
@@ -76,6 +81,8 @@ export function pathForRoute(route: AppRoute): string {
       return '/permissions';
     case 'audit':
       return '/audit';
+    case 'showcase':
+      return '/design-system';
   }
 }
 

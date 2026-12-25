@@ -7,7 +7,10 @@ function Checkbox({ className, ...props }: Omit<React.ComponentProps<'input'>, '
     <input
       type="checkbox"
       data-slot="checkbox"
-      className={cn('size-4 shrink-0 rounded border-input accent-primary', className)}
+      className={cn(
+        'size-5 shrink-0 cursor-pointer rounded border border-input accent-primary transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-reduce:transition-none',
+        className,
+      )}
       {...props}
     />
   );

@@ -12,6 +12,8 @@ export const LANGUAGE_LABELS: Record<Language, string> = {
 const french = {
   'app.tagline': 'Gestion associative — espace sécurisé.',
   'a11y.skipToContent': 'Aller au contenu principal',
+  'a11y.notifications': 'Notifications',
+  'a11y.closeNotification': 'Fermer la notification',
   'auth.loading': 'Chargement…',
   'auth.login': 'Se connecter',
   'auth.logout': 'Se déconnecter',
@@ -337,6 +339,8 @@ export type Translate = (key: TranslationKey, params?: TranslationParams) => str
 const arabic: Record<TranslationKey, string> = {
   'app.tagline': 'إدارة الجمعية — مساحة آمنة.',
   'a11y.skipToContent': 'الانتقال إلى المحتوى الرئيسي',
+  'a11y.notifications': 'الإشعارات',
+  'a11y.closeNotification': 'إغلاق الإشعار',
   'auth.loading': 'جارٍ التحميل…',
   'auth.login': 'تسجيل الدخول',
   'auth.logout': 'تسجيل الخروج',

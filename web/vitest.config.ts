@@ -7,6 +7,9 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@showcase': fileURLToPath(
+        new URL('./src/showcase/DesignSystemShowcase.tsx', import.meta.url),
+      ),
     },
   },
   test: {
