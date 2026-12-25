@@ -31,8 +31,12 @@ export interface AuditEntry {
   sequence: number;
   occurredAt: string;
   actor: string;
+  actorFirstName: string | null;
+  actorLastName: string | null;
   eventType: AuditEventType;
   personPseudonym: string | null;
+  personFirstName: string | null;
+  personLastName: string | null;
   correlationId: string;
   details: Record<string, string>;
   previousHash: string | null;
@@ -156,8 +160,12 @@ export function parseAuditEntry(value: unknown): AuditEntry {
     sequence: requirePositiveInteger(value, 'sequence'),
     occurredAt: requireString(value, 'occurredAt'),
     actor: requireString(value, 'actor'),
+    actorFirstName: requireNullableString(value, 'actorFirstName'),
+    actorLastName: requireNullableString(value, 'actorLastName'),
     eventType: parseEventType(value.eventType),
     personPseudonym: requireNullableString(value, 'personPseudonym'),
+    personFirstName: requireNullableString(value, 'personFirstName'),
+    personLastName: requireNullableString(value, 'personLastName'),
     correlationId: requireString(value, 'correlationId'),
     details: parseDetails(value.details),
     previousHash: requireNullableString(value, 'previousHash'),

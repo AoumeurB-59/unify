@@ -26,6 +26,7 @@ import fr.unify.identity.application.PermissionMatrixRepository;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
+import fr.unify.identity.application.PseudonymPersonDirectoryPort;
 import fr.unify.identity.application.ReactivateAccountUseCase;
 import fr.unify.identity.application.RecordAuditEntryUseCase;
 import fr.unify.identity.application.RecordAuthenticationEventUseCase;
@@ -82,8 +83,17 @@ public class IdentityConfiguration {
   ListAuditEntriesUseCase listAuditEntriesUseCase(
       AuditLogRepository repository,
       AuthorizationPort authorization,
-      PersonPseudonymizer pseudonymizer) {
-    return new ListAuditEntriesUseCase(repository, authorization, pseudonymizer);
+      PersonPseudonymizer pseudonymizer,
+      UserAccountRepository accounts,
+      PersonDirectoryPort personDirectory,
+      PseudonymPersonDirectoryPort pseudonymPersonDirectory) {
+    return new ListAuditEntriesUseCase(
+        repository,
+        authorization,
+        pseudonymizer,
+        accounts,
+        personDirectory,
+        pseudonymPersonDirectory);
   }
 
   @Bean
@@ -286,7 +296,11 @@ public class IdentityConfiguration {
 
   @Bean
   ListPermissionMatrixChangesUseCase listPermissionMatrixChangesUseCase(
-      PermissionMatrixChangeRepository repository, AuthorizationPort authorization) {
-    return new ListPermissionMatrixChangesUseCase(repository, authorization);
+      PermissionMatrixChangeRepository repository,
+      AuthorizationPort authorization,
+      UserAccountRepository accounts,
+      PersonDirectoryPort personDirectory) {
+    return new ListPermissionMatrixChangesUseCase(
+        repository, authorization, accounts, personDirectory);
   }
 }

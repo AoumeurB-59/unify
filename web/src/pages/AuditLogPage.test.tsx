@@ -65,12 +65,16 @@ describe('AuditLogPage en français', () => {
               actor: 'system',
               eventType: 'FIRST_ADMINISTRATOR_BOOTSTRAPPED',
               personPseudonym: '15b683fb496a5d2b5f34824686c1e656446d716a2029b66a707e9ffefad52a37',
+              personFirstName: 'Amina',
+              personLastName: 'Demo',
             }),
             makeAuditEntry({
               id: 'entree-2',
               sequence: 1,
               occurredAt: '2026-12-20T23:30:00.000Z',
               actor: 'subject-admin',
+              actorFirstName: 'Marie',
+              actorLastName: 'Dupont',
               eventType: 'ACCESS_DENIED',
               personPseudonym: null,
             }),
@@ -91,17 +95,99 @@ describe('AuditLogPage en français', () => {
     expect(within(bootstrapRow).getByText('21/12/2026 11:15')).toBeInTheDocument();
     expect(within(bootstrapRow).getByText('system')).toBeInTheDocument();
     expect(within(bootstrapRow).getByText('Premier administrateur initialisé')).toBeInTheDocument();
+    expect(within(bootstrapRow).getByText('Amina Demo')).toBeInTheDocument();
     expect(
-      within(bootstrapRow).getByText(
-        '15b683fb496a5d2b5f34824686c1e656446d716a2029b66a707e9ffefad52a37',
-      ),
-    ).toBeInTheDocument();
+      within(table).queryByText('15b683fb496a5d2b5f34824686c1e656446d716a2029b66a707e9ffefad52a37'),
+    ).not.toBeInTheDocument();
 
     const deniedRow = within(table).getByRole('row', { name: /Accès refusé/ });
     expect(within(deniedRow).getByText('21/12/2026 00:30')).toBeInTheDocument();
-    expect(within(deniedRow).getByText('subject-admin')).toBeInTheDocument();
+    expect(within(deniedRow).getByText('Marie Dupont')).toBeInTheDocument();
+    expect(within(table).queryByText('subject-admin')).not.toBeInTheDocument();
     expect(within(deniedRow).getByText('Non renseignée')).toBeInTheDocument();
     expect(screen.getByText('Page 1 sur 1 — 2 écritures')).toBeInTheDocument();
+  }, 15_000);
+
+  it('affiche un acteur inconnu et un nom anonymisé sans le répéter', async () => {
+    const listAuditEntries = vi.fn<AuditApi['listAuditEntries']>().mockResolvedValue(
+      makeAuditEntryPage({
+        items: [
+          makeAuditEntry({
+            id: 'entree-supprimee',
+            actor: 'subject-supprime',
+            actorFirstName: null,
+            actorLastName: null,
+            eventType: 'ACCOUNT_CREATED',
+          }),
+          makeAuditEntry({
+            id: 'entree-anonymisee',
+            actor: 'subject-anonyme',
+            actorFirstName: 'Anonymisé',
+            actorLastName: 'Anonymisé',
+            eventType: 'ACCESS_DENIED',
+          }),
+        ],
+        totalElements: 2,
+      }),
+    );
+    renderAudit({ api: makeAuditApi({ listAuditEntries }) });
+
+    const table = await screen.findByRole('table', { name: 'Écritures du journal d’audit' });
+    expect(within(table).getByText('Acteur inconnu')).toBeInTheDocument();
+    expect(within(table).getByText('Anonymisé')).toBeInTheDocument();
+    expect(within(table).queryByText('Anonymisé Anonymisé')).not.toBeInTheDocument();
+    expect(within(table).queryByText('subject-supprime')).not.toBeInTheDocument();
+  }, 15_000);
+
+  it('affiche le nom de la Personne cible, inconnue, anonymisée ou non renseignée', async () => {
+    const listAuditEntries = vi.fn<AuditApi['listAuditEntries']>().mockResolvedValue(
+      makeAuditEntryPage({
+        items: [
+          makeAuditEntry({
+            id: 'cible-nom',
+            eventType: 'ACCOUNT_CREATED',
+            personPseudonym: 'pseudonyme-cible',
+            personFirstName: 'Amina',
+            personLastName: 'Demo',
+          }),
+          makeAuditEntry({
+            id: 'cible-inconnue',
+            sequence: 2,
+            eventType: 'INVITATION_SENT',
+            personPseudonym: 'pseudonyme-inconnu',
+            personFirstName: null,
+            personLastName: null,
+          }),
+          makeAuditEntry({
+            id: 'cible-anonyme',
+            sequence: 3,
+            eventType: 'PERSON_ANONYMIZED',
+            personPseudonym: 'pseudonyme-anonyme',
+            personFirstName: 'Anonymisé',
+            personLastName: 'Anonymisé',
+          }),
+          makeAuditEntry({
+            id: 'cible-absente',
+            sequence: 4,
+            eventType: 'ACCESS_DENIED',
+            personPseudonym: null,
+            personFirstName: null,
+            personLastName: null,
+          }),
+        ],
+        totalElements: 4,
+      }),
+    );
+    renderAudit({ api: makeAuditApi({ listAuditEntries }) });
+
+    const table = await screen.findByRole('table', { name: 'Écritures du journal d’audit' });
+    expect(within(table).getByText('Amina Demo')).toBeInTheDocument();
+    expect(within(table).getByText('Personne inconnue')).toBeInTheDocument();
+    expect(within(table).getByText('Anonymisé')).toBeInTheDocument();
+    expect(within(table).queryByText('Anonymisé Anonymisé')).not.toBeInTheDocument();
+    expect(within(table).getByText('Non renseignée')).toBeInTheDocument();
+    expect(within(table).queryByText('pseudonyme-cible')).not.toBeInTheDocument();
+    expect(within(table).queryByText('pseudonyme-inconnu')).not.toBeInTheDocument();
   }, 15_000);
 
   it('filtre par période, type d’événement et Personne puis réinitialise', async () => {
@@ -116,6 +202,8 @@ describe('AuditLogPage en français', () => {
                   makeAuditEntry({
                     id: 'filtre-1',
                     actor: 'subject-filtre',
+                    actorFirstName: 'Paul',
+                    actorLastName: 'Martin',
                     eventType: 'ACCESS_DENIED',
                     occurredAt: '2026-12-21T09:00:00.000Z',
                   }),
@@ -133,7 +221,7 @@ describe('AuditLogPage en français', () => {
     fireEvent.change(screen.getByLabelText('Personne'), { target: { value: PERSON_ID } });
     await user.click(screen.getByRole('button', { name: 'Filtrer' }));
 
-    expect(await screen.findByText('subject-filtre')).toBeInTheDocument();
+    expect(await screen.findByText('Paul Martin')).toBeInTheDocument();
     expect(listAuditEntries).toHaveBeenLastCalledWith(ACCESS_TOKEN, {
       page: 0,
       size: 20,
@@ -198,6 +286,8 @@ describe('AuditLogPage en français', () => {
           id: 'entree-2',
           sequence: 2,
           actor: 'subject-second',
+          actorFirstName: 'Claire',
+          actorLastName: 'Durand',
           occurredAt: '2026-12-22T10:00:00.000Z',
         }),
       ],
@@ -221,7 +311,7 @@ describe('AuditLogPage en français', () => {
 
     await user.click(screen.getByRole('button', { name: 'Page suivante' }));
 
-    expect(await screen.findByText('subject-second')).toBeInTheDocument();
+    expect(await screen.findByText('Claire Durand')).toBeInTheDocument();
     expect(listAuditEntries).toHaveBeenLastCalledWith(ACCESS_TOKEN, { page: 1, size: 20 });
     expect(screen.getByText('Page 2 sur 2 — 2 écritures')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Page suivante' })).toBeDisabled();
@@ -309,8 +399,21 @@ describe('AuditLogPage en arabe', () => {
                 actor: 'system',
                 eventType: 'ACCESS_DENIED',
                 personPseudonym: 'pseudonyme-lisible',
+                personFirstName: 'Salma',
+                personLastName: 'Ali',
+              }),
+              makeAuditEntry({
+                id: 'entree-ar-nom',
+                sequence: 2,
+                occurredAt: '2026-12-21T11:15:30.000Z',
+                actor: 'subject-ar',
+                actorFirstName: 'Amina',
+                actorLastName: 'Demo',
+                eventType: 'ACCOUNT_CREATED',
+                personPseudonym: null,
               }),
             ],
+            totalElements: 2,
           }),
         ),
       }),
@@ -338,7 +441,9 @@ describe('AuditLogPage en arabe', () => {
     const row = within(table).getByRole('row', { name: /رفض الوصول/ });
     expect(within(row).getByText('21/12/2026 11:15')).toBeInTheDocument();
     expect(within(row).getByText('system')).toBeInTheDocument();
-    expect(within(row).getByText('pseudonyme-lisible')).toBeInTheDocument();
-    expect(screen.getByText('الصفحة 1 من 1 — 1 قيود')).toBeInTheDocument();
+    expect(within(row).getByText('Salma Ali')).toBeInTheDocument();
+    expect(within(table).queryByText('pseudonyme-lisible')).not.toBeInTheDocument();
+    expect(within(table).getByText('Amina Demo')).toBeInTheDocument();
+    expect(screen.getByText('الصفحة 1 من 1 — 2 قيود')).toBeInTheDocument();
   });
 });

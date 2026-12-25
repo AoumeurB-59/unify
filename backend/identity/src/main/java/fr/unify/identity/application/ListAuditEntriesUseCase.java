@@ -1,18 +1,27 @@
 package fr.unify.identity.application;
 
+import fr.unify.identity.domain.AuditEntry;
 import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.IdentityPermissions;
 import fr.unify.shared.application.AuthorizationPort;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Cas d'usage de consultation du journal d'audit, réservé au Profil détenteur de la permission
  * {@code identity/audit/READ} (Administrateur au lot 1), avec filtres par période, type d'événement
- * et Personne (pseudonymisée pour la recherche).
+ * et Personne (pseudonymisée pour la recherche). Le nom de l'acteur et celui de la Personne cible
+ * sont résolus à la lecture depuis les Comptes utilisateur et les Personnes, afin de respecter
+ * l'anonymisation RGPD et de rester vides pour les acteurs sans Compte (system, anonymous,
+ * keycloak) ou supprimés.
  */
 public final class ListAuditEntriesUseCase {
 
@@ -21,17 +30,27 @@ public final class ListAuditEntriesUseCase {
   private final AuditLogRepository repository;
   private final AuthorizationPort authorization;
   private final PersonPseudonymizer pseudonymizer;
+  private final UserAccountRepository accounts;
+  private final PersonDirectoryPort personDirectory;
+  private final PseudonymPersonDirectoryPort pseudonymPersonDirectory;
 
   public ListAuditEntriesUseCase(
       AuditLogRepository repository,
       AuthorizationPort authorization,
-      PersonPseudonymizer pseudonymizer) {
+      PersonPseudonymizer pseudonymizer,
+      UserAccountRepository accounts,
+      PersonDirectoryPort personDirectory,
+      PseudonymPersonDirectoryPort pseudonymPersonDirectory) {
     this.repository = Objects.requireNonNull(repository, "repository");
     this.authorization = Objects.requireNonNull(authorization, "authorization");
     this.pseudonymizer = Objects.requireNonNull(pseudonymizer, "pseudonymizer");
+    this.accounts = Objects.requireNonNull(accounts, "accounts");
+    this.personDirectory = Objects.requireNonNull(personDirectory, "personDirectory");
+    this.pseudonymPersonDirectory =
+        Objects.requireNonNull(pseudonymPersonDirectory, "pseudonymPersonDirectory");
   }
 
-  public AuditPageResult list(
+  public AuditEntryViewPage list(
       int page, int size, Instant from, Instant to, AuditEventType eventType, UUID personId) {
     authorization.require(IdentityPermissions.AUDIT_READ);
     List<AuditFieldError> errors = new ArrayList<>();
@@ -48,6 +67,43 @@ public final class ListAuditEntriesUseCase {
       throw new AuditValidationException(errors);
     }
     String personPseudonym = personId == null ? null : pseudonymizer.pseudonymize(personId);
-    return repository.search(new AuditLogQuery(page, size, from, to, eventType, personPseudonym));
+    AuditPageResult result =
+        repository.search(new AuditLogQuery(page, size, from, to, eventType, personPseudonym));
+    Map<String, Optional<PersonSummary>> actors = new HashMap<>();
+    Set<String> targetPseudonyms =
+        result.items().stream()
+            .map(AuditEntry::personPseudonym)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    Map<String, PersonSummary> targets =
+        pseudonymPersonDirectory.findByPseudonyms(targetPseudonyms);
+    List<AuditEntryView> items =
+        result.items().stream()
+            .map(entry -> {
+              Optional<PersonSummary> actor =
+                  actors.computeIfAbsent(entry.actor(), this::findActor);
+              PersonSummary target =
+                  entry.personPseudonym() == null ? null : targets.get(entry.personPseudonym());
+              return viewOf(entry, actor, target);
+            })
+            .toList();
+    return new AuditEntryViewPage(
+        items, result.page(), result.size(), result.totalElements(), result.totalPages());
+  }
+
+  private Optional<PersonSummary> findActor(String subject) {
+    return accounts
+        .findBySubject(subject)
+        .flatMap(account -> personDirectory.findById(account.personId()));
+  }
+
+  private static AuditEntryView viewOf(
+      AuditEntry entry, Optional<PersonSummary> actor, PersonSummary target) {
+    return new AuditEntryView(
+        entry,
+        actor.map(PersonSummary::firstName).orElse(null),
+        actor.map(PersonSummary::lastName).orElse(null),
+        target == null ? null : target.firstName(),
+        target == null ? null : target.lastName());
   }
 }

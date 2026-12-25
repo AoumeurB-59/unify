@@ -9,7 +9,9 @@ import fr.unify.identity.application.InvalidPersonDraftException;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonDraft;
 import fr.unify.identity.application.PersonProvisioningPort;
+import fr.unify.identity.application.PersonPseudonymizer;
 import fr.unify.identity.application.PersonSummary;
+import fr.unify.identity.application.PseudonymPersonDirectoryPort;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AuditEventType;
 import fr.unify.person.application.CurrentActorPort;
@@ -20,8 +22,10 @@ import fr.unify.person.application.PersonAuditPort;
 import fr.unify.person.application.PersonRepository;
 import fr.unify.person.domain.Person;
 import fr.unify.person.domain.PersonValidationException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -37,6 +41,25 @@ class IdentityPersonBridgeConfiguration {
   @Bean
   PersonDirectoryPort personDirectoryPort(PersonRepository persons) {
     return personId -> persons.findById(personId).map(IdentityPersonBridgeConfiguration::summary);
+  }
+
+  @Bean
+  PseudonymPersonDirectoryPort pseudonymPersonDirectoryPort(
+      PersonRepository persons, PersonPseudonymizer pseudonymizer) {
+    return pseudonyms -> {
+      if (pseudonyms.isEmpty()) {
+        return Map.of();
+      }
+      Set<String> wanted = Set.copyOf(pseudonyms);
+      Map<String, PersonSummary> found = new HashMap<>();
+      for (Person person : persons.findAll()) {
+        String pseudonym = pseudonymizer.pseudonymize(person.id());
+        if (wanted.contains(pseudonym)) {
+          found.put(pseudonym, summary(person));
+        }
+      }
+      return Map.copyOf(found);
+    };
   }
 
   @Bean

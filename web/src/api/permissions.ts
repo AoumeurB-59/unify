@@ -48,6 +48,8 @@ export interface PermissionMatrixChange {
   sequence: number;
   occurredAt: string;
   actor: string;
+  actorFirstName: string | null;
+  actorLastName: string | null;
   personPseudonym: string;
   profile: ProfileCode;
   permission: Permission;
@@ -133,6 +135,17 @@ function requireString(record: Record<string, unknown>, field: string): string {
 function requireBoolean(record: Record<string, unknown>, field: string): boolean {
   const value = record[field];
   if (typeof value !== 'boolean') {
+    throw invalidResponse();
+  }
+  return value;
+}
+
+function requireNullableString(record: Record<string, unknown>, field: string): string | null {
+  const value = record[field];
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== 'string') {
     throw invalidResponse();
   }
   return value;
@@ -231,6 +244,8 @@ export function parsePermissionMatrixChange(value: unknown): PermissionMatrixCha
     sequence: requirePositiveInteger(value, 'sequence'),
     occurredAt: requireString(value, 'occurredAt'),
     actor: requireString(value, 'actor'),
+    actorFirstName: requireNullableString(value, 'actorFirstName'),
+    actorLastName: requireNullableString(value, 'actorLastName'),
     personPseudonym: requireString(value, 'personPseudonym'),
     profile: parseProfileCode(value.profile),
     permission: parsePermission(value.permission),

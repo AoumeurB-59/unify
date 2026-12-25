@@ -1,6 +1,7 @@
 package fr.unify.person.application;
 
 import fr.unify.person.domain.Person;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -10,6 +11,9 @@ public interface PersonRepository {
   Person save(Person person);
 
   Optional<Person> findById(UUID id);
+
+  /** Retourne toutes les Personnes, sans pagination. */
+  List<Person> findAll();
 
   Optional<Person> findByEmail(String email);
 

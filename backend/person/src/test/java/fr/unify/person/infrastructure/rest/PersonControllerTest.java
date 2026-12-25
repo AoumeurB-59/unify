@@ -354,6 +354,11 @@ class PersonControllerTest {
     }
 
     @Override
+    public List<Person> findAll() {
+      return List.copyOf(persons.values());
+    }
+
+    @Override
     public boolean existsByEmail(String email) {
       return persons.values().stream().anyMatch(person -> person.email().equals(email));
     }

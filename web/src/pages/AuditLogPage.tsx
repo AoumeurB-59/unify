@@ -23,11 +23,12 @@ import {
 import { auditErrorKey, classifyAuditError, type AuditErrorReason } from '../audit/errors';
 import { auditEventLabel } from '../audit/labels';
 import { auditPeriodToInstants, type AuditPeriodInstants } from '../audit/period';
-import { formatDateTime } from '../formats/formatters';
+import { formatDateTime, formatPersonName } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/translations';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SPECIAL_ACTORS = new Set(['system', 'anonymous', 'keycloak']);
 
 interface AuditFilterValues {
   fromDate: string;
@@ -207,6 +208,25 @@ interface AuditTableProps {
   onNext: () => void;
 }
 
+function auditActorLabel(entry: AuditEntry, unknownLabel: string): string {
+  const fullName = formatPersonName(entry.actorFirstName, entry.actorLastName);
+  if (fullName !== null) {
+    return fullName;
+  }
+  return SPECIAL_ACTORS.has(entry.actor) ? entry.actor : unknownLabel;
+}
+
+function auditTargetLabel(
+  entry: AuditEntry,
+  notProvidedLabel: string,
+  unknownLabel: string,
+): string {
+  if (entry.personPseudonym === null) {
+    return notProvidedLabel;
+  }
+  return formatPersonName(entry.personFirstName, entry.personLastName) ?? unknownLabel;
+}
+
 function AuditTable({ page, onPrevious, onNext }: AuditTableProps) {
   const { t } = useI18n();
   if (page.items.length === 0) {
@@ -224,7 +244,7 @@ function AuditTable({ page, onPrevious, onNext }: AuditTableProps) {
     {
       key: 'actor',
       header: t('audit.columnActor'),
-      cell: (entry) => <bdi>{entry.actor}</bdi>,
+      cell: (entry) => <bdi>{auditActorLabel(entry, t('audit.unknownActor'))}</bdi>,
     },
     {
       key: 'eventType',
@@ -235,9 +255,7 @@ function AuditTable({ page, onPrevious, onNext }: AuditTableProps) {
       key: 'target',
       header: t('audit.columnTarget'),
       cell: (entry) => (
-        <bdi className="font-mono text-xs break-all">
-          {entry.personPseudonym ?? t('audit.notProvided')}
-        </bdi>
+        <bdi>{auditTargetLabel(entry, t('audit.notProvided'), t('audit.unknownTarget'))}</bdi>
       ),
     },
   ];

@@ -14,8 +14,12 @@ const VALID_ENTRY: AuditEntry = {
   sequence: 1,
   occurredAt: '2026-12-21T10:15:30.123456Z',
   actor: 'system',
+  actorFirstName: null,
+  actorLastName: null,
   eventType: 'FIRST_ADMINISTRATOR_BOOTSTRAPPED',
   personPseudonym: '15b683fb496a5d2b5f34824686c1e656446d716a2029b66a707e9ffefad52a37',
+  personFirstName: 'Amina',
+  personLastName: 'Demo',
   correlationId: '4bf92f3577b34da6a3ce929d0e0e4736',
   details: { reason: 'BOOTSTRAP' },
   previousHash: null,
@@ -47,6 +51,27 @@ describe('parseAuditEntry', () => {
     expect(parseAuditEntry(entry)).toEqual(entry);
   });
 
+  it('accepte des noms d’acteur et de Personne cible absents', () => {
+    const entry = {
+      ...VALID_ENTRY,
+      actorFirstName: null,
+      actorLastName: null,
+      personFirstName: null,
+      personLastName: null,
+    };
+    expect(parseAuditEntry(entry)).toEqual(entry);
+  });
+
+  it('lit le nom de l’acteur lorsqu’il est rattaché à un Compte utilisateur', () => {
+    const entry = {
+      ...VALID_ENTRY,
+      actor: 'subject-admin',
+      actorFirstName: 'Marie',
+      actorLastName: 'Dupont',
+    };
+    expect(parseAuditEntry(entry)).toEqual(entry);
+  });
+
   it('rejette une réponse qui n’est pas un objet', () => {
     expect(() => parseAuditEntry(null)).toThrow(AuditApiError);
     expect(() => parseAuditEntry('entrée')).toThrow(AuditApiError);
@@ -60,6 +85,10 @@ describe('parseAuditEntry', () => {
 
   it('rejette des champs obligatoires mal typés', () => {
     expect(() => parseAuditEntry({ ...VALID_ENTRY, actor: 42 })).toThrow(AuditApiError);
+    expect(() => parseAuditEntry({ ...VALID_ENTRY, actorFirstName: 42 })).toThrow(AuditApiError);
+    expect(() => parseAuditEntry({ ...VALID_ENTRY, actorLastName: 42 })).toThrow(AuditApiError);
+    expect(() => parseAuditEntry({ ...VALID_ENTRY, personFirstName: 42 })).toThrow(AuditApiError);
+    expect(() => parseAuditEntry({ ...VALID_ENTRY, personLastName: 42 })).toThrow(AuditApiError);
     expect(() => parseAuditEntry({ ...VALID_ENTRY, personPseudonym: 42 })).toThrow(AuditApiError);
     expect(() => parseAuditEntry({ ...VALID_ENTRY, previousHash: 42 })).toThrow(AuditApiError);
     expect(() => parseAuditEntry({ ...VALID_ENTRY, hash: null })).toThrow(AuditApiError);
