@@ -51,6 +51,10 @@ describe('LoginHistorySection en français', () => {
       screen.getByRole('heading', { level: 3, name: 'Historique de mes connexions' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Chargement de l’historique des connexions…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveAccessibleName(
+      'Chargement de l’historique des connexions…',
+    );
+    expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
     expect(listMyLoginHistory).toHaveBeenCalledWith(ACCESS_TOKEN, { page: 0, size: 20 });
 
     await act(async () => {

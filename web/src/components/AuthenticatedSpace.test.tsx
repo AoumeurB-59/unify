@@ -89,6 +89,8 @@ describe('AuthenticatedSpace', () => {
     renderSpace({ getMyProfile });
 
     expect(screen.getByRole('status')).toHaveTextContent('Chargement de votre espace…');
+    expect(screen.getByRole('status')).toHaveAccessibleName('Chargement de votre espace…');
+    expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
     expect(getMyProfile).toHaveBeenCalledWith(TEST_USER.accessToken);
 
     await act(async () => {

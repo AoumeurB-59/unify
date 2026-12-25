@@ -772,7 +772,7 @@ describe('langue, direction et thème', () => {
       await screen.findByRole('heading', { level: 2, name: 'لوحة التحكم' }),
     ).toBeInTheDocument();
     expect(document.documentElement.dir).toBe('rtl');
-    expect(screen.getByText('مسؤول')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByText('مسؤول')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: 'الملف الشخصي' }));
 
