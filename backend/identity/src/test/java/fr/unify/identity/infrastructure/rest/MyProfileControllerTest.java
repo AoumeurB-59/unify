@@ -5,7 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.GetMyProfileUseCase;
+import fr.unify.identity.application.PersonProfileAnonymizedException;
+import fr.unify.identity.application.PersonProfileFieldError;
+import fr.unify.identity.application.PersonProfileUpdateResult;
+import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.PersonSummary;
+import fr.unify.identity.application.UpdateMyPersonUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AccountStatus;
 import fr.unify.identity.domain.AuditEntry;
@@ -16,11 +21,13 @@ import fr.unify.shared.infrastructure.rest.ApiExceptionHandler;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
@@ -31,7 +38,13 @@ class MyProfileControllerTest {
   private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000050");
   private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 12);
   private static final PersonSummary PERSON =
-      new PersonSummary(PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test");
+      new PersonSummary(
+          PERSON_ID,
+          "Dupont",
+          "Marie",
+          BIRTH_DATE,
+          "marie.dupont@example.test",
+          "+33 6 12 34 56 78");
 
   private static final AuditLogRecorder NO_OP_RECORDER =
       new AuditLogRecorder() {
@@ -76,6 +89,7 @@ class MyProfileControllerTest {
     assertThat(body.path("firstName").asString()).isEqualTo("Marie");
     assertThat(body.path("birthDate").asString()).isEqualTo("1990-05-12");
     assertThat(body.path("email").asString()).isEqualTo("marie.dupont@example.test");
+    assertThat(body.path("phone").asString()).isEqualTo("+33 6 12 34 56 78");
     assertThat(body.path("profiles").toString())
         .isEqualTo("[\"ADMINISTRATEUR\",\"INTERVENANT\",\"ELEVE_ADHERENT\"]");
   }
@@ -124,8 +138,123 @@ class MyProfileControllerTest {
     assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
   }
 
+  @Test
+  void updatesMyPersonAndMapsUpdatedProfile() {
+    RestTestClient client =
+        clientFor(
+            Optional.of("subject-marie"),
+            Map.of(
+                "subject-marie",
+                UserAccount.create(PERSON_ID, "subject-marie", EnumSet.of(Profile.INTERVENANT))),
+            (personId, update) ->
+                new PersonProfileUpdateResult(
+                    new PersonSummary(
+                        personId,
+                        "Martin",
+                        "Claire",
+                        BIRTH_DATE,
+                        "marie.dupont@example.test",
+                        null),
+                    List.of("lastName", "firstName", "phone")));
+
+    EntityExchangeResult<String> response =
+        client
+            .put()
+            .uri("/api/v1/me/person")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {"lastName":" Martin ","firstName":"Claire","phone":null}
+                """)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = body(response);
+    assertThat(body.path("lastName").asString()).isEqualTo("Martin");
+    assertThat(body.path("firstName").asString()).isEqualTo("Claire");
+    assertThat(body.path("phone").isNull()).isTrue();
+    assertThat(body.path("profiles").toString()).isEqualTo("[\"INTERVENANT\",\"ELEVE_ADHERENT\"]");
+  }
+
+  @Test
+  void mapsUpdateValidationErrorsToValidationErrorCode() {
+    RestTestClient client =
+        clientFor(
+            Optional.of("subject-marie"),
+            Map.of(
+                "subject-marie",
+                UserAccount.create(PERSON_ID, "subject-marie", EnumSet.of(Profile.INTERVENANT))),
+            (personId, update) -> {
+              throw new PersonProfileValidationException(
+                  List.of(new PersonProfileFieldError("lastName", "REQUIRED")));
+            });
+
+    EntityExchangeResult<String> response =
+        client
+            .put()
+            .uri("/api/v1/me/person")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {"lastName":"","firstName":"Claire","phone":null}
+                """)
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = body(response);
+    assertThat(body.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.path("details").get(0).path("field").asString()).isEqualTo("lastName");
+    assertThat(body.path("details").get(0).path("code").asString()).isEqualTo("REQUIRED");
+  }
+
+  @Test
+  void mapsAnonymizedRefusalToPersonAnonymizedCode() {
+    RestTestClient client =
+        clientFor(
+            Optional.of("subject-marie"),
+            Map.of(
+                "subject-marie",
+                UserAccount.create(PERSON_ID, "subject-marie", EnumSet.of(Profile.INTERVENANT))),
+            (personId, update) -> {
+              throw new PersonProfileAnonymizedException();
+            });
+
+    EntityExchangeResult<String> response =
+        client
+            .put()
+            .uri("/api/v1/me/person")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {"lastName":"Martin","firstName":"Claire","phone":null}
+                """)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(body(response).path("code").asString()).isEqualTo("PERSON_ANONYMIZED");
+  }
+
   private RestTestClient clientFor(
       Optional<String> subject, Map<String, UserAccount> accountsBySubject) {
+    return clientFor(
+        subject,
+        accountsBySubject,
+        (personId, update) -> new PersonProfileUpdateResult(PERSON, List.of()));
+  }
+
+  private RestTestClient clientFor(
+      Optional<String> subject,
+      Map<String, UserAccount> accountsBySubject,
+      fr.unify.identity.application.PersonProfileUpdatePort personProfileUpdatePort) {
     UserAccountRepository accounts =
         new UserAccountRepository() {
           @Override
@@ -165,7 +294,7 @@ class MyProfileControllerTest {
             return Optional.empty();
           }
         };
-    GetMyProfileUseCase useCase =
+    GetMyProfileUseCase getUseCase =
         new GetMyProfileUseCase(
             () -> subject,
             accounts,
@@ -173,7 +302,15 @@ class MyProfileControllerTest {
             NO_OP_RECORDER,
             new fr.unify.identity.application.AcceptPendingInvitationUseCase(
                 accounts, NO_OP_RECORDER));
-    return RestTestClient.bindToController(new MyProfileController(useCase))
+    UpdateMyPersonUseCase updateUseCase =
+        new UpdateMyPersonUseCase(
+            () -> subject,
+            accounts,
+            personProfileUpdatePort,
+            NO_OP_RECORDER,
+            new fr.unify.identity.application.AcceptPendingInvitationUseCase(
+                accounts, NO_OP_RECORDER));
+    return RestTestClient.bindToController(new MyProfileController(getUseCase, updateUseCase))
         .configureServer(builder ->
             builder.setControllerAdvice(new IdentityExceptionHandler(), new ApiExceptionHandler()))
         .build();

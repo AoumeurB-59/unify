@@ -43,6 +43,15 @@ describe('parseMyProfile', () => {
     expect(() => parseMyProfile({ ...TEST_PROFILE, lastName: undefined })).toThrow(ProfileApiError);
   });
 
+  it('lit un téléphone présent ou absent (null) et rejette un type invalide', () => {
+    expect(parseMyProfile({ ...TEST_PROFILE, phone: null }).phone).toBeNull();
+    expect(parseMyProfile({ ...TEST_PROFILE, phone: '+33 6 12 34 56 78' }).phone).toBe(
+      '+33 6 12 34 56 78',
+    );
+    expect(() => parseMyProfile({ ...TEST_PROFILE, phone: 42 })).toThrow(ProfileApiError);
+    expect(() => parseMyProfile({ ...TEST_PROFILE, phone: undefined })).toThrow(ProfileApiError);
+  });
+
   it('rejette une liste de Profils invalide', () => {
     expect(() => parseMyProfile({ ...TEST_PROFILE, profiles: 'ADMINISTRATEUR' })).toThrow(
       ProfileApiError,
@@ -68,7 +77,28 @@ describe('HttpProfileApi', () => {
     });
   });
 
-  it('signale une erreur HTTP avec son statut', async () => {
+  it('signale une erreur HTTP avec son statut, son code et ses détails', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(
+      jsonResponse(
+        {
+          code: 'PERSON_ANONYMIZED',
+          message: 'Personne anonymisée.',
+          details: [],
+        },
+        409,
+      ),
+    );
+    const api = new HttpProfileApi('http://api.example.test', fetchImpl);
+
+    await expect(api.getMyProfile('jeton')).rejects.toMatchObject({
+      name: 'ProfileApiError',
+      status: 409,
+      code: 'PERSON_ANONYMIZED',
+      details: [],
+    });
+  });
+
+  it('signale une erreur HTTP sans corps exploitable avec son statut', async () => {
     const fetchImpl = vi
       .fn<FetchLike>()
       .mockResolvedValue(new Response('', { status: 401, statusText: 'Unauthorized' }));
@@ -77,6 +107,65 @@ describe('HttpProfileApi', () => {
     await expect(api.getMyProfile('jeton-expire')).rejects.toMatchObject({
       name: 'ProfileApiError',
       status: 401,
+      code: null,
+      details: [],
+    });
+  });
+
+  it('modifie les champs éditables via PUT /api/v1/me/person et retourne le profil actualisé', async () => {
+    const updated = {
+      ...TEST_PROFILE,
+      lastName: 'Martin',
+      firstName: 'Claire',
+      phone: null,
+    };
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(updated));
+    const api = new HttpProfileApi('http://api.example.test', fetchImpl);
+
+    await expect(
+      api.updateMyPerson('jeton-123', {
+        lastName: ' Martin ',
+        firstName: 'Claire',
+        phone: null,
+      }),
+    ).resolves.toEqual(updated);
+    expect(fetchImpl).toHaveBeenCalledWith('http://api.example.test/api/v1/me/person', {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer jeton-123',
+      },
+      body: JSON.stringify({ lastName: ' Martin ', firstName: 'Claire', phone: null }),
+    });
+  });
+
+  it('expose les erreurs de validation par champ lors de la mise à jour', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(
+      jsonResponse(
+        {
+          code: 'VALIDATION_ERROR',
+          message: 'Champs invalides.',
+          details: [
+            { field: 'lastName', code: 'REQUIRED' },
+            { field: 'phone', code: 'TOO_LONG' },
+          ],
+        },
+        400,
+      ),
+    );
+    const api = new HttpProfileApi('http://api.example.test', fetchImpl);
+
+    await expect(
+      api.updateMyPerson('jeton-123', { lastName: '', firstName: 'Claire', phone: '' }),
+    ).rejects.toMatchObject({
+      name: 'ProfileApiError',
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      details: [
+        { field: 'lastName', code: 'REQUIRED' },
+        { field: 'phone', code: 'TOO_LONG' },
+      ],
     });
   });
 

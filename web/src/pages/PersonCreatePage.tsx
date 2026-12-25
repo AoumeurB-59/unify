@@ -1,14 +1,14 @@
 import { useState, type SubmitEvent } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/patterns/page-header';
+import { PersonFieldInput } from '../components/PersonFieldInput';
 import type { CreatePersonInput, Person, PersonApi } from '../api/persons';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/translations';
 import { mapCreatePersonError } from '../persons/errors';
 import {
+  clearFieldError,
   personFieldErrorKey,
   validatePersonForm,
   type PersonField,
@@ -31,53 +31,6 @@ interface PersonCreatePageProps {
   onCancel: () => void;
 }
 
-interface PersonFieldInputProps {
-  id: PersonField;
-  label: string;
-  type: 'text' | 'email' | 'date' | 'tel';
-  value: string;
-  required?: boolean;
-  autoComplete: string;
-  errorMessage?: string;
-  onChange: (field: PersonField, value: string) => void;
-}
-
-function PersonFieldInput({
-  id,
-  label,
-  type,
-  value,
-  required = false,
-  autoComplete,
-  errorMessage,
-  onChange,
-}: PersonFieldInputProps) {
-  const errorId = `${id}-error`;
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        name={id}
-        type={type}
-        value={value}
-        required={required}
-        autoComplete={autoComplete}
-        aria-invalid={errorMessage === undefined ? undefined : true}
-        aria-describedby={errorMessage === undefined ? undefined : errorId}
-        onChange={(event) => {
-          onChange(id, event.target.value);
-        }}
-      />
-      {errorMessage !== undefined && (
-        <p id={errorId} className="m-0 text-sm text-destructive">
-          {errorMessage}
-        </p>
-      )}
-    </div>
-  );
-}
-
 function toCreateInput(values: PersonFormValues): CreatePersonInput {
   const phone = values.phone.trim();
   return {
@@ -87,17 +40,6 @@ function toCreateInput(values: PersonFormValues): CreatePersonInput {
     email: values.email.trim(),
     ...(phone.length > 0 ? { phone } : {}),
   };
-}
-
-function clearFieldError(errors: PersonFormErrors, field: PersonField): PersonFormErrors {
-  const next: PersonFormErrors = {};
-  for (const key of Object.keys(errors) as PersonField[]) {
-    const code = errors[key];
-    if (key !== field && code !== undefined) {
-      next[key] = code;
-    }
-  }
-  return next;
 }
 
 export function PersonCreatePage({
@@ -180,7 +122,9 @@ export function PersonCreatePage({
             required
             autoComplete="family-name"
             errorMessage={fieldErrorMessage('lastName')}
-            onChange={handleFieldChange}
+            onChange={(value) => {
+              handleFieldChange('lastName', value);
+            }}
           />
           <PersonFieldInput
             id="firstName"
@@ -190,7 +134,9 @@ export function PersonCreatePage({
             required
             autoComplete="given-name"
             errorMessage={fieldErrorMessage('firstName')}
-            onChange={handleFieldChange}
+            onChange={(value) => {
+              handleFieldChange('firstName', value);
+            }}
           />
           <PersonFieldInput
             id="birthDate"
@@ -200,7 +146,9 @@ export function PersonCreatePage({
             required
             autoComplete="bday"
             errorMessage={fieldErrorMessage('birthDate')}
-            onChange={handleFieldChange}
+            onChange={(value) => {
+              handleFieldChange('birthDate', value);
+            }}
           />
           <PersonFieldInput
             id="email"
@@ -210,7 +158,9 @@ export function PersonCreatePage({
             required
             autoComplete="email"
             errorMessage={fieldErrorMessage('email')}
-            onChange={handleFieldChange}
+            onChange={(value) => {
+              handleFieldChange('email', value);
+            }}
           />
           <PersonFieldInput
             id="phone"
@@ -219,7 +169,9 @@ export function PersonCreatePage({
             value={values.phone}
             autoComplete="tel"
             errorMessage={fieldErrorMessage('phone')}
-            onChange={handleFieldChange}
+            onChange={(value) => {
+              handleFieldChange('phone', value);
+            }}
           />
         </div>
 

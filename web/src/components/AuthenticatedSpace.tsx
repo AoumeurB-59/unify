@@ -73,6 +73,7 @@ function isAdminOnlyRoute(route: AppRoute): boolean {
 interface AuthenticatedRouteProps {
   profile: UserProfile;
   route: AppRoute;
+  profileApi: ProfileApi;
   personApi: PersonApi;
   accountApi: UserAccountApi;
   permissionApi: PermissionMatrixApi;
@@ -80,11 +81,13 @@ interface AuthenticatedRouteProps {
   loginHistoryApi: LoginHistoryApi;
   accessToken: string;
   onNavigate: (route: AppRoute) => void;
+  onProfileUpdated: (profile: UserProfile) => void;
 }
 
 function AuthenticatedRoute({
   profile,
   route,
+  profileApi,
   personApi,
   accountApi,
   permissionApi,
@@ -92,6 +95,7 @@ function AuthenticatedRoute({
   loginHistoryApi,
   accessToken,
   onNavigate,
+  onProfileUpdated,
 }: AuthenticatedRouteProps) {
   const isAdmin = profile.profiles.includes('ADMINISTRATEUR');
   if (isAdminOnlyRoute(route) && !isAdmin) {
@@ -102,8 +106,10 @@ function AuthenticatedRoute({
       return (
         <ProfilePage
           profile={profile}
+          profileApi={profileApi}
           loginHistoryApi={loginHistoryApi}
           accessToken={accessToken}
+          onProfileUpdated={onProfileUpdated}
         />
       );
     case 'permissions':
@@ -166,6 +172,7 @@ interface AuthenticatedSpaceProps {
   onNavigate: (route: AppRoute) => void;
   onSessionCheck: () => Promise<AuthenticatedUser | null>;
   onProfileResolved?: (profile: UserProfile | null) => void;
+  onProfileUpdated?: (profile: UserProfile) => void;
 }
 
 export function AuthenticatedSpace({
@@ -180,6 +187,7 @@ export function AuthenticatedSpace({
   onNavigate,
   onSessionCheck,
   onProfileResolved,
+  onProfileUpdated,
 }: AuthenticatedSpaceProps) {
   const { t } = useI18n();
   const [state, setState] = useState<ProfileState>({ status: 'loading' });
@@ -239,6 +247,12 @@ export function AuthenticatedSpace({
     setAttempt((value) => value + 1);
   }
 
+  function handleProfileUpdated(updated: UserProfile) {
+    setState({ status: 'ready', profile: updated });
+    onProfileResolved?.(updated);
+    onProfileUpdated?.(updated);
+  }
+
   if (state.status === 'loading') {
     return (
       <LoadingSkeleton
@@ -273,6 +287,7 @@ export function AuthenticatedSpace({
     <AuthenticatedRoute
       profile={state.profile}
       route={route}
+      profileApi={profileApi}
       personApi={personApi}
       accountApi={accountApi}
       permissionApi={permissionApi}
@@ -280,6 +295,7 @@ export function AuthenticatedSpace({
       loginHistoryApi={loginHistoryApi}
       accessToken={user.accessToken}
       onNavigate={onNavigate}
+      onProfileUpdated={handleProfileUpdated}
     />
   );
 }

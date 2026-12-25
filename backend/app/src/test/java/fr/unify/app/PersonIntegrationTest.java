@@ -111,7 +111,14 @@ class PersonIntegrationTest extends SharedIntegrationTest {
     assertThat(appliedMigrations).isEqualTo(1);
     assertThat(columns)
         .containsExactly(
-            "id", "last_name", "first_name", "birth_date", "email", "phone", "created_at");
+            "id",
+            "last_name",
+            "first_name",
+            "birth_date",
+            "email",
+            "phone",
+            "created_at",
+            "anonymized");
     assertThat(emailUniqueConstraint).isEqualTo(1);
   }
 
@@ -488,6 +495,10 @@ class PersonIntegrationTest extends SharedIntegrationTest {
     assertThat(stored.toString()).doesNotContain("Dupont", "Marie", "1990-05-12", "0612345678");
     assertThat(stored.get("email")).isEqualTo(anonymized.path("email").asString());
     assertThat(stored.get("phone")).isNull();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select anonymized from persons where id = ?", Boolean.class, target.id()))
+        .isTrue();
     assertThat(personRepository.existsByEmail("marie.dupont@example.test")).isFalse();
     assertThat(
             jdbcTemplate.queryForObject(

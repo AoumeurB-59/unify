@@ -20,6 +20,7 @@ export const TEST_PROFILE: UserProfile = {
   firstName: 'Marie',
   birthDate: '1990-05-12',
   email: 'marie.dupont@example.test',
+  phone: '+33 6 12 34 56 78',
   profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
 };
 
@@ -55,7 +56,10 @@ export function makeAuth(overrides: Partial<AuthClient> = {}): AuthClient {
 }
 
 export function makeProfileApi(profile: UserProfile = TEST_PROFILE): ProfileApi {
-  return { getMyProfile: vi.fn(() => Promise.resolve(profile)) };
+  return {
+    getMyProfile: vi.fn(() => Promise.resolve(profile)),
+    updateMyPerson: vi.fn(() => Promise.resolve(profile)),
+  };
 }
 
 export const TEST_PERSON: Person = {

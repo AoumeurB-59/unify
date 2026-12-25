@@ -15,6 +15,10 @@ import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.application.InvalidPersonDraftException;
 import fr.unify.identity.application.PersonDraft;
+import fr.unify.identity.application.PersonProfileAnonymizedException;
+import fr.unify.identity.application.PersonProfileUpdate;
+import fr.unify.identity.application.PersonProfileUpdatePort;
+import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AuditEventType;
@@ -23,8 +27,13 @@ import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.LinkedAccountAnonymizationPort;
 import fr.unify.person.application.NewPerson;
 import fr.unify.person.application.PersonAuditPort;
+import fr.unify.person.application.PersonNotFoundException;
+import fr.unify.person.application.UpdatePerson;
+import fr.unify.person.application.UpdatePersonDetailsUseCase;
 import fr.unify.person.domain.Person;
+import fr.unify.person.domain.PersonAnonymizedException;
 import fr.unify.person.domain.PersonFieldError;
+import fr.unify.person.domain.PersonUpdate;
 import fr.unify.person.domain.PersonValidationException;
 import java.time.LocalDate;
 import java.util.List;
@@ -54,7 +63,8 @@ class IdentityPersonBridgeConfigurationTest {
             "Premier",
             BIRTH_DATE,
             "admin.premier@example.test",
-            null);
+            "+33 6 00 00 00 00",
+            false);
     when(findOrCreatePerson.findOrCreate(
             new NewPerson(
                 "Admin", "Premier", BIRTH_DATE, "admin.premier@example.test", "+33 6 00 00 00 00")))
@@ -70,6 +80,69 @@ class IdentityPersonBridgeConfigurationTest {
     assertThat(summary.firstName()).isEqualTo("Premier");
     assertThat(summary.birthDate()).isEqualTo(BIRTH_DATE);
     assertThat(summary.email()).isEqualTo("admin.premier@example.test");
+    assertThat(summary.phone()).isEqualTo("+33 6 00 00 00 00");
+  }
+
+  @Test
+  void bridgesProfileUpdateAndMapsUpdatedPersonSummary() {
+    UpdatePersonDetailsUseCase updatePersonDetails = mock(UpdatePersonDetailsUseCase.class);
+    Person updated =
+        Person.reconstitute(
+            PERSON_ID, "Martin", "Claire", BIRTH_DATE, "admin.premier@example.test", null, false);
+    when(updatePersonDetails.update(PERSON_ID, new UpdatePerson(" Martin ", "Claire", null)))
+        .thenReturn(new PersonUpdate(updated, List.of("lastName", "firstName", "phone")));
+
+    PersonProfileUpdatePort port = configuration.personProfileUpdatePort(updatePersonDetails);
+    var result = port.update(PERSON_ID, new PersonProfileUpdate(" Martin ", "Claire", null));
+
+    assertThat(result.person().lastName()).isEqualTo("Martin");
+    assertThat(result.person().firstName()).isEqualTo("Claire");
+    assertThat(result.person().phone()).isNull();
+    assertThat(result.changedFields()).containsExactly("lastName", "firstName", "phone");
+  }
+
+  @Test
+  void bridgesProfileValidationErrorsToIdentityOwnedException() {
+    UpdatePersonDetailsUseCase updatePersonDetails = mock(UpdatePersonDetailsUseCase.class);
+    when(updatePersonDetails.update(PERSON_ID, new UpdatePerson("", "Claire", null)))
+        .thenThrow(
+            new PersonValidationException(List.of(new PersonFieldError("lastName", "REQUIRED"))));
+    PersonProfileUpdatePort port = configuration.personProfileUpdatePort(updatePersonDetails);
+
+    assertThatThrownBy(() -> port.update(PERSON_ID, new PersonProfileUpdate("", "Claire", null)))
+        .isInstanceOf(PersonProfileValidationException.class)
+        .satisfies(exception -> {
+          PersonProfileValidationException invalid = (PersonProfileValidationException) exception;
+          assertThat(invalid.errors())
+              .containsExactly(
+                  new fr.unify.identity.application.PersonProfileFieldError(
+                      "lastName", "REQUIRED"));
+        });
+  }
+
+  @Test
+  void bridgesAnonymizedPersonRefusalToIdentityOwnedException() {
+    UpdatePersonDetailsUseCase updatePersonDetails = mock(UpdatePersonDetailsUseCase.class);
+    when(updatePersonDetails.update(PERSON_ID, new UpdatePerson("Martin", "Claire", null)))
+        .thenThrow(new PersonAnonymizedException(PERSON_ID));
+    PersonProfileUpdatePort port = configuration.personProfileUpdatePort(updatePersonDetails);
+
+    assertThatThrownBy(
+            () -> port.update(PERSON_ID, new PersonProfileUpdate("Martin", "Claire", null)))
+        .isInstanceOf(PersonProfileAnonymizedException.class);
+  }
+
+  @Test
+  void failsWithIllegalStateWhenPersonOfAccountIsMissing() {
+    UpdatePersonDetailsUseCase updatePersonDetails = mock(UpdatePersonDetailsUseCase.class);
+    when(updatePersonDetails.update(PERSON_ID, new UpdatePerson("Martin", "Claire", null)))
+        .thenThrow(new PersonNotFoundException(PERSON_ID));
+    PersonProfileUpdatePort port = configuration.personProfileUpdatePort(updatePersonDetails);
+
+    assertThatThrownBy(
+            () -> port.update(PERSON_ID, new PersonProfileUpdate("Martin", "Claire", null)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasCauseInstanceOf(PersonNotFoundException.class);
   }
 
   @Test
