@@ -1,0 +1,159 @@
+export type ThemeName = 'light' | 'dark';
+
+export type DesignSystemLanguage = 'fr' | 'ar';
+
+export type FontCategory = 'latin' | 'arabic' | 'mono';
+
+export type FontKey =
+  'geist' | 'inter' | 'ibm-plex-sans-arabic' | 'noto-sans-arabic' | 'cairo' | 'geist-mono';
+
+export interface FontDefinition {
+  key: FontKey;
+  label: string;
+  category: FontCategory;
+  stack: string;
+  weights: readonly number[];
+}
+
+export interface BrandTokens {
+  primary: string;
+  secondary: string;
+  accent: string;
+  onPrimary: string;
+  onSecondary: string;
+  onAccent: string;
+  focus: string;
+}
+
+export interface NeutralTokens {
+  background: string;
+  surface: string;
+  surfaceMuted: string;
+  text: string;
+  textMuted: string;
+  border: string;
+  borderStrong: string;
+}
+
+export interface SemanticTokens {
+  danger: string;
+  dangerSurface: string;
+  success: string;
+  successSurface: string;
+  warning: string;
+  warningSurface: string;
+  info: string;
+  infoSurface: string;
+}
+
+export interface ThemeTokens {
+  brand: BrandTokens;
+  neutral: NeutralTokens;
+  semantic: SemanticTokens;
+}
+
+export interface TypographyTokens {
+  latin: FontKey;
+  arabic: FontKey;
+  mono: FontKey;
+  baseSize: number;
+  headingWeight: number;
+}
+
+export interface ShapeTokens {
+  radius: number;
+}
+
+export interface ResolvedDesignSystem {
+  typography: TypographyTokens;
+  shape: ShapeTokens;
+  light: ThemeTokens;
+  dark: ThemeTokens;
+}
+
+export interface BrandOverride {
+  primary?: string;
+  secondary?: string;
+  accent?: string;
+  onPrimary?: string;
+  onSecondary?: string;
+  onAccent?: string;
+  focus?: string;
+}
+
+export interface NeutralOverride {
+  background?: string;
+  surface?: string;
+  surfaceMuted?: string;
+  text?: string;
+  textMuted?: string;
+  border?: string;
+  borderStrong?: string;
+}
+
+export interface SemanticOverride {
+  danger?: string;
+  dangerSurface?: string;
+  success?: string;
+  successSurface?: string;
+  warning?: string;
+  warningSurface?: string;
+  info?: string;
+  infoSurface?: string;
+}
+
+export interface ThemeOverride {
+  brand?: BrandOverride;
+  neutral?: NeutralOverride;
+  semantic?: SemanticOverride;
+}
+
+export interface TypographyOverride {
+  latin?: FontKey;
+  arabic?: FontKey;
+  mono?: FontKey;
+  baseSize?: number;
+  headingWeight?: number;
+}
+
+export interface ShapeOverride {
+  radius?: number;
+}
+
+export interface DesignSystemOverride {
+  schemaVersion?: number;
+  typography?: TypographyOverride;
+  shape?: ShapeOverride;
+  light?: ThemeOverride;
+  dark?: ThemeOverride;
+}
+
+export type DesignSystemIssueCode =
+  | 'malformed-json'
+  | 'invalid-root'
+  | 'unknown-key'
+  | 'unsupported-schema-version'
+  | 'invalid-type'
+  | 'invalid-color'
+  | 'unknown-font'
+  | 'font-category-mismatch'
+  | 'out-of-range'
+  | 'unsupported-weight'
+  | 'insufficient-contrast';
+
+export interface DesignSystemIssue {
+  code: DesignSystemIssueCode;
+  key: string;
+  message: string;
+  comparedWith?: string;
+  ratio?: number;
+  minimum?: number;
+}
+
+export type DesignSystemLoadStatus = 'applied' | 'invalid' | 'missing' | 'unavailable' | 'timeout';
+
+export interface DesignSystemLoadResult {
+  config: ResolvedDesignSystem;
+  status: DesignSystemLoadStatus;
+  issues: DesignSystemIssue[];
+}

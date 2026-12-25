@@ -281,7 +281,7 @@ function ConfirmationDialog({ change, submitting, onConfirm, onCancel }: Confirm
   }
 
   return (
-    <div className="fixed inset-0 z-20 grid place-items-center bg-black/55 p-4">
+    <div className="fixed inset-0 z-20 grid place-items-center bg-overlay p-4">
       <section
         ref={dialogRef}
         className="w-full max-w-lg rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg"

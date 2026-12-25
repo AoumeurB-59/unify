@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { getActiveDesignSystem } from '../design-system/active';
+import { applyDesignSystemTokens } from '../design-system/variables';
 import {
   LANGUAGE_STORAGE_KEY,
   isRtl,
@@ -8,11 +10,6 @@ import {
   type TranslationKey,
   type TranslationParams,
 } from './translations';
-
-export const FONT_FAMILIES: Record<Language, string> = {
-  fr: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
-  ar: "'Noto Sans Arabic', 'Noto Naskh Arabic', 'Segoe UI', Tahoma, Arial, sans-serif",
-};
 
 export interface I18nContextValue {
   language: Language;
@@ -39,7 +36,8 @@ export function applyLanguage(language: Language): void {
   const root = document.documentElement;
   root.lang = language;
   root.dir = isRtl(language) ? 'rtl' : 'ltr';
-  root.style.setProperty('--font-family-base', FONT_FAMILIES[language]);
+  const theme = root.dataset.theme === 'dark' ? 'dark' : 'light';
+  applyDesignSystemTokens(getActiveDesignSystem(), theme, language);
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
