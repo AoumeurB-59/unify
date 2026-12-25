@@ -51,9 +51,28 @@ class GetMyProfileUseCaseTest {
     assertThat(profile.firstName()).isEqualTo("Marie");
     assertThat(profile.birthDate()).isEqualTo(BIRTH_DATE);
     assertThat(profile.email()).isEqualTo("marie.dupont@example.test");
+    assertThat(profile.phone()).isNull();
     assertThat(profile.profiles())
         .containsExactly(
             Profile.INTERVENANT, Profile.ELEVE_ADHERENT, Profile.PARENT_RESPONSABLE_LEGAL);
+  }
+
+  @Test
+  void returnsPhoneOfAuthenticatedAccountPersonWhenProvided() {
+    accounts.add(UserAccount.create(PERSON_ID, SUBJECT, Set.of(Profile.INTERVENANT)));
+    persons.put(
+        PERSON_ID,
+        new PersonSummary(
+            PERSON_ID,
+            "Dupont",
+            "Marie",
+            BIRTH_DATE,
+            "marie.dupont@example.test",
+            "+33 6 12 34 56 78"));
+
+    MyProfile profile = useCase.get();
+
+    assertThat(profile.phone()).isEqualTo("+33 6 12 34 56 78");
   }
 
   @Test

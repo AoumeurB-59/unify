@@ -33,6 +33,9 @@ class PersonEntity {
   @Column(name = "phone", length = Person.MAX_PHONE_LENGTH)
   private String phone;
 
+  @Column(name = "anonymized", nullable = false)
+  private boolean anonymized;
+
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
@@ -47,6 +50,7 @@ class PersonEntity {
       LocalDate birthDate,
       String email,
       String phone,
+      boolean anonymized,
       Instant createdAt) {
     this.id = id;
     this.lastName = lastName;
@@ -54,6 +58,7 @@ class PersonEntity {
     this.birthDate = birthDate;
     this.email = email;
     this.phone = phone;
+    this.anonymized = anonymized;
     this.createdAt = createdAt;
   }
 
@@ -65,10 +70,11 @@ class PersonEntity {
         person.birthDate(),
         person.email(),
         person.phone(),
+        person.anonymized(),
         Instant.now());
   }
 
   Person toDomain() {
-    return Person.reconstitute(id, lastName, firstName, birthDate, email, phone);
+    return Person.reconstitute(id, lastName, firstName, birthDate, email, phone, anonymized);
   }
 }

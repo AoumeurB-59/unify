@@ -64,6 +64,10 @@ function authenticatedAuth(overrides: Partial<AuthClient> = {}): AuthClient {
   });
 }
 
+function profileApiWith(getMyProfile: ProfileApi['getMyProfile']): ProfileApi {
+  return { getMyProfile, updateMyPerson: vi.fn() };
+}
+
 function mockSystemDark() {
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query: string) =>
@@ -255,7 +259,7 @@ describe('expiration et renouvellement de session', () => {
     const restoreSession = restoredUser(makeUser({ expiresAt: Date.now() + 300 }));
     const getCurrentUser = vi.fn<AuthClient['getCurrentUser']>().mockResolvedValueOnce(renewed);
     const getMyProfile = vi.fn<ProfileApi['getMyProfile']>().mockResolvedValue(TEST_PROFILE);
-    renderApp(makeAuth({ restoreSession, getCurrentUser }), { getMyProfile });
+    renderApp(makeAuth({ restoreSession, getCurrentUser }), profileApiWith(getMyProfile));
 
     expect(await screen.findByText('Marie Renouvelée')).toBeInTheDocument();
     expect(getMyProfile).toHaveBeenNthCalledWith(1, TEST_USER.accessToken);
@@ -279,7 +283,7 @@ describe('expiration et renouvellement de session', () => {
       .fn<ProfileApi['getMyProfile']>()
       .mockRejectedValueOnce(new ProfileApiError(401, 'HTTP 401'))
       .mockResolvedValueOnce(TEST_PROFILE);
-    renderApp(authenticatedAuth({ getCurrentUser }), { getMyProfile });
+    renderApp(authenticatedAuth({ getCurrentUser }), profileApiWith(getMyProfile));
 
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' }),
@@ -292,7 +296,7 @@ describe('expiration et renouvellement de session', () => {
     const getMyProfile = vi
       .fn<ProfileApi['getMyProfile']>()
       .mockRejectedValue(new ProfileApiError(401, 'HTTP 401'));
-    renderApp(authenticatedAuth({ getCurrentUser }), { getMyProfile });
+    renderApp(authenticatedAuth({ getCurrentUser }), profileApiWith(getMyProfile));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Votre session a expiré. Veuillez vous reconnecter.',
@@ -321,12 +325,40 @@ describe('profil et navigation', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Tableau de bord' })).toBeInTheDocument();
   });
 
+  it('met à jour le nom affiché dans la coquille après édition du profil sans recharger', async () => {
+    const user = userEvent.setup();
+    const updated = makeProfile({
+      lastName: 'Martin',
+      firstName: 'Claire',
+      phone: '+33 6 00 00 00 00',
+    });
+    const getMyProfile = vi.fn<ProfileApi['getMyProfile']>().mockResolvedValue(TEST_PROFILE);
+    const updateMyPerson = vi.fn<ProfileApi['updateMyPerson']>().mockResolvedValue(updated);
+    renderApp(authenticatedAuth(), { getMyProfile, updateMyPerson });
+    await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
+    expect(screen.getByText('Marie Dupont')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Profil' }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Mon profil' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Modifier mes informations' }));
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Martin' } });
+    fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: 'Claire' } });
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Profil mis à jour.');
+    expect(screen.getByText('Claire Martin')).toBeInTheDocument();
+    expect(screen.queryByText('Marie Dupont')).not.toBeInTheDocument();
+    expect(getMyProfile).toHaveBeenCalledTimes(1);
+  }, 15_000);
+
   it('réessaie le chargement du profil après une erreur réseau', async () => {
     const getMyProfile = vi
       .fn<ProfileApi['getMyProfile']>()
       .mockRejectedValueOnce(new Error('réseau'))
       .mockResolvedValueOnce(makeProfile());
-    renderApp(authenticatedAuth(), { getMyProfile });
+    renderApp(authenticatedAuth(), profileApiWith(getMyProfile));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Impossible de charger votre profil.',
@@ -343,7 +375,7 @@ describe('profil et navigation', () => {
     const getMyProfile = vi
       .fn<ProfileApi['getMyProfile']>()
       .mockRejectedValue(new ProfileApiError(403, 'HTTP 403'));
-    renderApp(authenticatedAuth(), { getMyProfile });
+    renderApp(authenticatedAuth(), profileApiWith(getMyProfile));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /Votre Compte utilisateur est désactivé ou introuvable/,

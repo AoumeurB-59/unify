@@ -61,7 +61,7 @@ final class SharedKeycloakInfrastructure {
             .waitingFor(
                 Wait.forHttp("/health/ready")
                     .forPort(9000)
-                    .withStartupTimeout(Duration.ofMinutes(5)));
+                    .withStartupTimeout(Duration.ofMinutes(10)));
     MAILPIT.start();
     KEYCLOAK.start();
     Runtime.getRuntime()

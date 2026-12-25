@@ -10,6 +10,7 @@ export interface FakeProfile {
   firstName: string;
   birthDate: string;
   email: string;
+  phone: string | null;
   profiles: string[];
 }
 
@@ -19,6 +20,7 @@ export const DEFAULT_PROFILE: FakeProfile = {
   firstName: 'Camille',
   birthDate: '1990-05-12',
   email: 'camille.martin@example.test',
+  phone: '+33 6 12 34 56 78',
   profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
 };
 

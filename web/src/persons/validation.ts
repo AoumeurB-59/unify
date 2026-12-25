@@ -20,6 +20,16 @@ export interface PersonFormValues {
   phone: string;
 }
 
+export type ProfileEditableField = 'lastName' | 'firstName' | 'phone';
+
+export type ProfileFormErrors = Partial<Record<ProfileEditableField, PersonFormErrorCode>>;
+
+export interface ProfileFormValues {
+  lastName: string;
+  firstName: string;
+  phone: string;
+}
+
 export const MAX_NAME_LENGTH = 200;
 export const MAX_EMAIL_LENGTH = 320;
 export const MAX_PHONE_LENGTH = 40;
@@ -139,4 +149,35 @@ export function personFieldErrorKey(code: PersonFormErrorCode): TranslationKey {
     case 'INVALID':
       return 'persons.validation.invalid';
   }
+}
+
+export function validateProfileForm(values: ProfileFormValues): ProfileFormErrors {
+  const errors: ProfileFormErrors = {};
+  const lastNameError = validateRequiredText(values.lastName, MAX_NAME_LENGTH);
+  if (lastNameError !== undefined) {
+    errors.lastName = lastNameError;
+  }
+  const firstNameError = validateRequiredText(values.firstName, MAX_NAME_LENGTH);
+  if (firstNameError !== undefined) {
+    errors.firstName = firstNameError;
+  }
+  const phoneError = validatePhone(values.phone);
+  if (phoneError !== undefined) {
+    errors.phone = phoneError;
+  }
+  return errors;
+}
+
+export function clearFieldError<K extends string>(
+  errors: Partial<Record<K, PersonFormErrorCode>>,
+  field: K,
+): Partial<Record<K, PersonFormErrorCode>> {
+  const next: Partial<Record<K, PersonFormErrorCode>> = {};
+  for (const key of Object.keys(errors) as K[]) {
+    const code = errors[key];
+    if (key !== field && code !== undefined) {
+      next[key] = code;
+    }
+  }
+  return next;
 }

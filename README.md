@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me` et édition self-service du profil `PUT /api/v1/me/person`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 > Un `UNIFY_AUDIT_PSEUDONYM_KEY`, un `APP_DB_PASSWORD` et un `UNIFY_AUTH_EVENTS_SECRET` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
@@ -174,7 +174,22 @@ déclarée hors du contexte appelant.
 
 | Endpoint         | Rôle                                                                                                                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/me` | Profil de l'utilisateur authentifié : identité (nom, prénom, date de naissance), e-mail et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
+| `GET /api/v1/me` | Profil de l'utilisateur authentifié : identité (nom, prénom, date de naissance), e-mail, téléphone facultatif (`phone`, nullable) et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
+| `PUT /api/v1/me/person` | Modifie les seuls nom, prénom et téléphone de la Personne liée au Compte utilisateur actif (`200` avec le profil actualisé) ; aucun identifiant de Personne n'est accepté, la date de naissance et l'e-mail restent inchangés ; `400 VALIDATION_ERROR`/`INVALID_REQUEST`, `401`, `403 ACCESS_DENIED`, `404 ACCOUNT_NOT_FOUND`, `409 PERSON_ANONYMIZED` |
+
+L'édition self-service (`PUT /api/v1/me/person`) n'exige aucune permission de la matrice de
+permissions : un jeton valide et un **Compte utilisateur** actif suffisent, la cible étant toujours
+la **Personne** du compte du sujet. Les règles de validation sont celles de la création (nom et
+prénom obligatoires, trim, 200 caractères ; téléphone facultatif, trim, 40 caractères ; absent,
+`null` ou vide efface le téléphone). Une modification sans changement réel renvoie `200` sans
+écriture ni entrée d'audit ; une modification effective est tracée dans le journal d'audit
+(`PERSON_UPDATED`, migration `V15__add_person_anonymization_marker_and_update_audit_event.sql`)
+dans la même transaction, avec l'acteur et la **Personne** référencée par identifiant pseudonymisé,
+et pour seul détail la liste stable des noms des champs modifiés (`fields`, jamais les valeurs). Une
+**Personne** anonymisée (colonne `persons.anonymized`) est refusée en `409 PERSON_ANONYMIZED` sans
+écriture ni audit. L'application expose aussi `phone` sur `GET /api/v1/me` et l'écran « Mon profil »
+permet l'édition (nom, prénom, téléphone ; date de naissance et e-mail en lecture seule) en
+français et en arabe RTL.
 
 Au lot 1, seul le Profil Administrateur détient des permissions (gestion des comptes `identity/account/*`
 et des Personnes `person/person/{READ,CREATE,DELETE}`) ; aucun autre Profil ne peut gérer les comptes ni
@@ -261,9 +276,10 @@ Validation manuelle : `docs/operations/ticket-19-validation-manuelle.md`.
 ### Journal d'audit append-only à chaîne de hachage (ADR 0027, ADR 0030)
 
 Le journal d'audit (`audit_logs`, migration `V5__create_audit_log.sql`) trace les actions sensibles
-de façon inaltérable : amorçage du premier Administrateur (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`) et
+de façon inaltérable : amorçage du premier Administrateur (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`),
 refus d'accès significatifs (`ACCESS_DENIED` : sujet sans compte, compte désactivé ou permission
-manquante). Chaque entrée porte l'acteur, la date, le type d'événement, la Personne référencée par
+manquante), anonymisation RGPD (`PERSON_ANONYMIZED`) et modification self-service du profil
+(`PERSON_UPDATED`, détails limités aux noms des champs modifiés). Chaque entrée porte l'acteur, la date, le type d'événement, la Personne référencée par
 un identifiant pseudonymisé (HMAC-SHA256 de son `id` avec `UNIFY_AUDIT_PSEUDONYM_KEY`, stable pour
 le filtrage et non réversible sans la clé), l'identifiant de corrélation (`trace_id` OpenTelemetry
 ou identifiant généré) et le hachage SHA-256 chaîné à l'entrée précédente. Les ajouts sont

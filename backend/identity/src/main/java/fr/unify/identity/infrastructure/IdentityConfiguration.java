@@ -24,6 +24,7 @@ import fr.unify.identity.application.PermissionCatalogPort;
 import fr.unify.identity.application.PermissionMatrixChangeRepository;
 import fr.unify.identity.application.PermissionMatrixRepository;
 import fr.unify.identity.application.PersonDirectoryPort;
+import fr.unify.identity.application.PersonProfileUpdatePort;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
 import fr.unify.identity.application.PersonSearchPort;
@@ -34,6 +35,7 @@ import fr.unify.identity.application.RecordAuthenticationEventUseCase;
 import fr.unify.identity.application.RemoveProfileUseCase;
 import fr.unify.identity.application.ResendInvitationUseCase;
 import fr.unify.identity.application.RevokeAccountSessionsUseCase;
+import fr.unify.identity.application.UpdateMyPersonUseCase;
 import fr.unify.identity.application.UpdatePermissionMatrixUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.application.VerifyAuditChainUseCase;
@@ -143,6 +145,17 @@ public class IdentityConfiguration {
       AcceptPendingInvitationUseCase acceptPendingInvitation) {
     return new GetMyProfileUseCase(
         currentSubject, accounts, personDirectory, auditLog, acceptPendingInvitation);
+  }
+
+  @Bean
+  UpdateMyPersonUseCase updateMyPersonUseCase(
+      CurrentSubjectPort currentSubject,
+      UserAccountRepository accounts,
+      PersonProfileUpdatePort personUpdater,
+      AuditLogRecorder auditLog,
+      AcceptPendingInvitationUseCase acceptPendingInvitation) {
+    return new UpdateMyPersonUseCase(
+        currentSubject, accounts, personUpdater, auditLog, acceptPendingInvitation);
   }
 
   @Bean

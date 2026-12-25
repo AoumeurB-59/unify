@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { validatePersonForm, type PersonFormValues } from './validation';
+import {
+  validatePersonForm,
+  validateProfileForm,
+  type PersonFormValues,
+  type ProfileFormValues,
+} from './validation';
 
 const VALID_VALUES: PersonFormValues = {
   lastName: 'Dupont',
@@ -95,5 +100,55 @@ describe('validatePersonForm', () => {
 
   it('accepte la date du jour', () => {
     expect(validatePersonForm({ ...VALID_VALUES, birthDate: '2026-12-22' }, TODAY)).toEqual({});
+  });
+});
+
+const VALID_PROFILE_VALUES: ProfileFormValues = {
+  lastName: 'Dupont',
+  firstName: 'Marie',
+  phone: '+33 6 12 34 56 78',
+};
+
+describe('validateProfileForm', () => {
+  it('accepte nom, prénom et téléphone valides', () => {
+    expect(validateProfileForm(VALID_PROFILE_VALUES)).toEqual({});
+  });
+
+  it('accepte un téléphone vide', () => {
+    expect(validateProfileForm({ ...VALID_PROFILE_VALUES, phone: '   ' })).toEqual({});
+  });
+
+  it('exige nom et prénom et trim les espaces', () => {
+    expect(validateProfileForm({ lastName: '  Dupont  ', firstName: '\t ', phone: '' })).toEqual({
+      firstName: 'REQUIRED',
+    });
+    expect(validateProfileForm({ lastName: '', firstName: '', phone: '' })).toEqual({
+      lastName: 'REQUIRED',
+      firstName: 'REQUIRED',
+    });
+  });
+
+  it('rejette les champs trop longs', () => {
+    expect(
+      validateProfileForm({
+        lastName: 'a'.repeat(201),
+        firstName: 'b'.repeat(201),
+        phone: '0'.repeat(41),
+      }),
+    ).toEqual({
+      lastName: 'TOO_LONG',
+      firstName: 'TOO_LONG',
+      phone: 'TOO_LONG',
+    });
+  });
+
+  it('accepte exactement les longueurs maximales', () => {
+    expect(
+      validateProfileForm({
+        lastName: 'a'.repeat(200),
+        firstName: 'b'.repeat(200),
+        phone: '0'.repeat(40),
+      }),
+    ).toEqual({});
   });
 });

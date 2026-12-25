@@ -3,7 +3,10 @@ package fr.unify.identity.application;
 import fr.unify.identity.domain.UserAccount;
 import java.util.Objects;
 
-/** Cas d'usage « mon profil » : retourne l'identité, l'e-mail et les Profils de l'utilisateur. */
+/**
+ * Cas d'usage « mon profil » : retourne l'identité, l'e-mail, le téléphone facultatif et les
+ * Profils de l'utilisateur.
+ */
 public final class GetMyProfileUseCase {
 
   private final CurrentSubjectPort currentSubject;
@@ -44,6 +47,7 @@ public final class GetMyProfileUseCase {
         person.firstName(),
         person.birthDate(),
         person.email(),
+        person.phone(),
         resolved.profiles());
   }
 }

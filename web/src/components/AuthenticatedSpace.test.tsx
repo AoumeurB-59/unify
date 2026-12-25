@@ -26,6 +26,10 @@ import { AuthenticatedSpace } from './AuthenticatedSpace';
 type SessionCheck = (() => Promise<AuthenticatedUser | null>) &
   ReturnType<typeof vi.fn<() => Promise<AuthenticatedUser | null>>>;
 
+function profileApiWith(getMyProfile: ProfileApi['getMyProfile']): ProfileApi {
+  return { getMyProfile, updateMyPerson: vi.fn() };
+}
+
 function mockSessionCheck(result: AuthenticatedUser | null = null): SessionCheck {
   return vi.fn(() => Promise.resolve(result));
 }
@@ -86,7 +90,7 @@ describe('AuthenticatedSpace', () => {
       resolveProfile = resolve;
     });
     const getMyProfile = vi.fn<ProfileApi['getMyProfile']>().mockReturnValue(pending);
-    renderSpace({ getMyProfile });
+    renderSpace(profileApiWith(getMyProfile));
 
     expect(screen.getByRole('status')).toHaveTextContent('Chargement de votre espace…');
     expect(screen.getByRole('status')).toHaveAccessibleName('Chargement de votre espace…');
@@ -106,7 +110,7 @@ describe('AuthenticatedSpace', () => {
     const getMyProfile = vi
       .fn<ProfileApi['getMyProfile']>()
       .mockRejectedValue(new ProfileApiError(401, 'HTTP 401'));
-    renderSpace({ getMyProfile }, onSessionCheck);
+    renderSpace(profileApiWith(getMyProfile), onSessionCheck);
 
     await waitFor(() => {
       expect(onSessionCheck).toHaveBeenCalledOnce();
@@ -118,7 +122,7 @@ describe('AuthenticatedSpace', () => {
     const getMyProfile = vi
       .fn<ProfileApi['getMyProfile']>()
       .mockRejectedValue(new ProfileApiError(401, 'HTTP 401'));
-    renderSpace({ getMyProfile }, onSessionCheck);
+    renderSpace(profileApiWith(getMyProfile), onSessionCheck);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Votre session a expiré. Veuillez vous reconnecter.',
@@ -131,7 +135,7 @@ describe('AuthenticatedSpace', () => {
     const getMyProfile = vi
       .fn<ProfileApi['getMyProfile']>()
       .mockRejectedValue(new ProfileApiError(403, 'HTTP 403'));
-    renderSpace({ getMyProfile });
+    renderSpace(profileApiWith(getMyProfile));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /Votre Compte utilisateur est désactivé ou introuvable/,
@@ -143,7 +147,7 @@ describe('AuthenticatedSpace', () => {
     const getMyProfile = vi
       .fn<ProfileApi['getMyProfile']>()
       .mockRejectedValue(new ProfileApiError(null, 'Réponse du profil invalide'));
-    renderSpace({ getMyProfile });
+    renderSpace(profileApiWith(getMyProfile));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Impossible de charger votre profil.',
@@ -158,7 +162,7 @@ describe('AuthenticatedSpace', () => {
       <PreferencesProvider>
         <AuthenticatedSpace
           user={TEST_USER}
-          profileApi={{ getMyProfile }}
+          profileApi={profileApiWith(getMyProfile)}
           personApi={makePersonApi()}
           accountApi={makeUserAccountApi()}
           permissionApi={makePermissionMatrixApi()}
