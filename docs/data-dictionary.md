@@ -41,6 +41,7 @@
 | `V12`   | `V12__add_authentication_audit_events.sql` | Ajout des types d'événements d'authentification Keycloak `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET` et de l'index `ix_audit_logs_person_event_type` (historique des connexions par Personne). |
 | `V13`   | `V13__create_jobs_and_retention_tables.sql` | Tables `jobs` (outbox transactionnelle et file de jobs du worker), `connection_history` et `technical_logs` soumises à la rétention de 6 mois. |
 | `V14`   | `V14__create_session_revocations.sql` | Table `session_revocations` : instant de la dernière révocation des sessions par sujet Keycloak, pour refuser immédiatement (`401`) les jetons d'accès émis avant. |
+| `V15`   | `V15__add_person_anonymization_marker_and_update_audit_event.sql` | Colonne `anonymized` sur `persons` (marqueur d'anonymisation persistant, avec reprise des Personnes déjà anonymisées) et ajout du type d'événement d'audit `PERSON_UPDATED` (modification self-service du profil). |
 
 ### Table technique `flyway_schema_history`
 
@@ -107,6 +108,7 @@ indépendamment d'un **Compte utilisateur** (ticket 05).
 | `birth_date`  | `date`         | `not null`                               | Date de naissance (au plus la date du jour) |
 | `email`       | `varchar(320)` | `not null`, `uq_persons_email`, `ck_persons_email_normalized` | E-mail normalisé en minuscules, unique sans distinction de casse |
 | `phone`       | `varchar(40)`  | nullable                                 | Téléphone facultatif ; vide stocké comme `null` |
+| `anonymized`  | `boolean`      | `not null`, défaut `false`               | Marqueur d'anonymisation persistante ; `true` interdit toute modification ultérieure |
 | `created_at`  | `timestamptz`  | `not null`, défaut `now()`               | Date/heure de création (UTC) |
 
 Index : `ix_persons_last_name_first_name` sur `(last_name, first_name)` pour le tri par défaut des
@@ -114,11 +116,19 @@ listes paginées.
 
 **Anonymisation RGPD** (ticket 11, ADR 0027) : sur demande, l'identité civile et les coordonnées
 sont remplacées de façon irréversible par des valeurs neutres (`Anonymisé`, date de naissance
-`1900-01-01`, téléphone `NULL`, e-mail aléatoire unique `anonyme-<uuid>@anonyme.invalid`) ; seule la
-clé `id` est conservée pour les rattachements et la corrélation avec le journal d'audit
-(`PERSON_ANONYMIZED`, référence pseudonymisée HMAC-SHA256). Si un Compte utilisateur est rattaché,
-l'identité personnelle du compte dans Keycloak (nom d'utilisateur, e-mail, nom, prénom) est remplacée
-par les mêmes valeurs anonymes. Aucune valeur d'origine n'est conservée.
+`1900-01-01`, téléphone `NULL`, e-mail aléatoire unique `anonyme-<uuid>@anonyme.invalid`) et la
+colonne `anonymized` passe à `true` ; seule la clé `id` est conservée pour les rattachements et la
+corrélation avec le journal d'audit (`PERSON_ANONYMIZED`, référence pseudonymisée HMAC-SHA256). Si
+un Compte utilisateur est rattaché, l'identité personnelle du compte dans Keycloak (nom
+d'utilisateur, e-mail, nom, prénom) est remplacée par les mêmes valeurs anonymes. Aucune valeur
+d'origine n'est conservée. La migration `V15` reprend les Personnes déjà anonymisées en
+reconnaissant ces valeurs neutres.
+
+**Modification self-service** (ticket 01) : seuls `last_name`, `first_name` et `phone` peuvent être
+modifiés par la Personne elle-même via `PUT /api/v1/me/person`, sans toucher à la date de naissance
+ni à l'e-mail ; une Personne dont `anonymized` vaut `true` est refusée (`409 PERSON_ANONYMIZED`).
+Une modification effective écrit une entrée `PERSON_UPDATED` dans `audit_logs` avec les seuls noms
+des champs modifiés (`details.fields`).
 
 ## Table `user_accounts`
 
@@ -206,7 +216,7 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
 | `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system`, `anonymous` ou `keycloak` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`) | Type d'événement d'audit |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `PERSON_UPDATED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`) | Type d'événement d'audit (dont `PERSON_UPDATED` : modification self-service du profil, détails limités aux noms des champs modifiés) |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
 | `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
 | `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante, `profiles` d'une invitation…) |

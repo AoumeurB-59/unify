@@ -9,6 +9,8 @@ import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.InvitationAlreadyAcceptedException;
 import fr.unify.identity.application.InvitationValidationException;
 import fr.unify.identity.application.PersonNotFoundException;
+import fr.unify.identity.application.PersonProfileAnonymizedException;
+import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.ProfileAlreadyAssignedException;
 import fr.unify.identity.application.ProfileNotAssignedException;
 import fr.unify.identity.application.SelfServiceProfileRequiredException;
@@ -37,6 +39,7 @@ public class IdentityExceptionHandler {
   public static final String SELF_SERVICE_PROFILE_REQUIRED = "SELF_SERVICE_PROFILE_REQUIRED";
   public static final String ACCOUNT_ALREADY_DISABLED = "ACCOUNT_ALREADY_DISABLED";
   public static final String ACCOUNT_ALREADY_ACTIVE = "ACCOUNT_ALREADY_ACTIVE";
+  public static final String PERSON_ANONYMIZED = "PERSON_ANONYMIZED";
 
   @ExceptionHandler(AccountNotFoundException.class)
   ResponseEntity<ApiError> handleNotFound(AccountNotFoundException exception) {
@@ -138,5 +141,26 @@ public class IdentityExceptionHandler {
   ResponseEntity<ApiError> handleAccountAlreadyActive(AccountAlreadyActiveException exception) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(ApiError.of(ACCOUNT_ALREADY_ACTIVE, "Le Compte utilisateur est déjà actif."));
+  }
+
+  @ExceptionHandler(PersonProfileValidationException.class)
+  ResponseEntity<ApiError> handlePersonProfileValidation(
+      PersonProfileValidationException exception) {
+    List<ApiError.FieldError> details =
+        exception.errors().stream()
+            .map(error -> new ApiError.FieldError(error.field(), error.code()))
+            .toList();
+    return ResponseEntity.badRequest()
+        .body(new ApiError(VALIDATION_ERROR, "La requête contient des champs invalides.", details));
+  }
+
+  @ExceptionHandler(PersonProfileAnonymizedException.class)
+  ResponseEntity<ApiError> handlePersonProfileAnonymized(
+      PersonProfileAnonymizedException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                PERSON_ANONYMIZED,
+                "Cette Personne a été anonymisée et ne peut plus être modifiée."));
   }
 }

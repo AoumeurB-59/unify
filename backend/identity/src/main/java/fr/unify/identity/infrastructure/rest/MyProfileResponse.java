@@ -8,7 +8,10 @@ import java.util.List;
 import java.util.UUID;
 
 /** Représentation REST du profil de l'utilisateur authentifié. */
-@Schema(description = "Profil de l'utilisateur authentifié : identité, e-mail et Profils cumulés.")
+@Schema(
+    description =
+        "Profil de l'utilisateur authentifié : identité, e-mail, téléphone facultatif et Profils"
+            + " cumulés.")
 public record MyProfileResponse(
     @Schema(format = "uuid", requiredMode = Schema.RequiredMode.REQUIRED) UUID personId,
     @Schema(description = "Nom de famille.", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -16,6 +19,11 @@ public record MyProfileResponse(
     @Schema(description = "Prénom.", requiredMode = Schema.RequiredMode.REQUIRED) String firstName,
     @Schema(format = "date", requiredMode = Schema.RequiredMode.REQUIRED) LocalDate birthDate,
     @Schema(format = "email", requiredMode = Schema.RequiredMode.REQUIRED) String email,
+    @Schema(
+            description = "Téléphone facultatif (non renseigné si `null`).",
+            nullable = true,
+            requiredMode = Schema.RequiredMode.REQUIRED)
+        String phone,
     @Schema(
             description =
                 "Profils attribués au compte, triés ; inclut toujours le Profil self-service"
@@ -30,6 +38,7 @@ public record MyProfileResponse(
         profile.firstName(),
         profile.birthDate(),
         profile.email(),
+        profile.phone(),
         List.copyOf(profile.profiles()));
   }
 }

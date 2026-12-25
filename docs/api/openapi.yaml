@@ -26,7 +26,7 @@ tags:
   - name: Socle
     description: Endpoints techniques du socle (santé, disponibilité).
   - name: Profil
-    description: Profil de l'utilisateur authentifié (identité, e-mail, Profils).
+    description: Profil de l'utilisateur authentifié (identité, e-mail, téléphone, Profils) et édition self-service.
   - name: Personnes
     description: Création, consultation, recherche et anonymisation RGPD des Personnes.
   - name: Comptes utilisateur
@@ -61,8 +61,9 @@ paths:
       operationId: getMyProfile
       summary: Consulter mon profil
       description: |
-        Retourne l'identité, l'e-mail et les Profils cumulés de l'utilisateur authentifié.
-        Endpoint self-service : un jeton valide et un Compte utilisateur actif suffisent.
+        Retourne l'identité, l'e-mail, le téléphone facultatif et les Profils cumulés de
+        l'utilisateur authentifié. Endpoint self-service : un jeton valide et un Compte
+        utilisateur actif suffisent.
       responses:
         '200':
           description: Profil de l'utilisateur authentifié
@@ -76,9 +77,16 @@ paths:
                 firstName: Marie
                 birthDate: '1990-05-12'
                 email: marie.dupont@example.test
+                phone: '+33 6 12 34 56 78'
                 profiles:
                   - ADMINISTRATEUR
                   - ELEVE_ADHERENT
+        '401':
+          description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '403':
           description: Compte désactivé (`ACCESS_DENIED`).
           content:
@@ -98,6 +106,102 @@ paths:
               example:
                 code: ACCOUNT_NOT_FOUND
                 message: Compte utilisateur introuvable.
+                details: []
+  /api/v1/me/person:
+    put:
+      tags:
+        - Profil
+      operationId: updateMyPerson
+      summary: Modifier les informations de mon profil
+      description: |
+        Modifie les seuls `lastName`, `firstName` et `phone` de la **Personne** liée au
+        **Compte utilisateur** actif du sujet du jeton. Aucun identifiant de **Personne** n'est
+        accepté : la cible est toujours la Personne du Compte utilisateur du sujet. La date de
+        naissance et l'e-mail ne sont jamais modifiés, même s'ils sont présents dans le corps.
+
+        Les règles de validation sont celles de la création : nom et prénom obligatoires (espaces
+        retirés, 200 caractères maximum), téléphone facultatif (espaces retirés, 40 caractères
+        maximum) ; un téléphone absent, `null` ou vide efface la coordonnée. Une modification sans
+        changement réel renvoie `200` sans écriture ni entrée d'audit ; une modification effective
+        est tracée dans le journal d'audit (`PERSON_UPDATED`) avec les seuls noms des champs
+        modifiés. Une **Personne** anonymisée ne peut plus être modifiée (`409`). Endpoint
+        self-service : un jeton valide et un Compte utilisateur actif suffisent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMyPersonRequest'
+            example:
+              lastName: Dupont
+              firstName: Marie
+              phone: '+33 6 12 34 56 78'
+      responses:
+        '200':
+          description: Profil actualisé de l'utilisateur authentifié
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyProfileResponse'
+              example:
+                personId: 00000000-0000-0000-0000-000000000001
+                lastName: Dupont
+                firstName: Marie
+                birthDate: '1990-05-12'
+                email: marie.dupont@example.test
+                phone: '+33 6 12 34 56 78'
+                profiles:
+                  - ADMINISTRATEUR
+                  - ELEVE_ADHERENT
+        '400':
+          description: |
+            Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
+            `TOO_LONG`) ou requête mal formée (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: lastName
+                    code: REQUIRED
+        '401':
+          description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: Compte désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '404':
+          description: Aucun Compte utilisateur pour le sujet authentifié (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCOUNT_NOT_FOUND
+                message: Compte utilisateur introuvable.
+                details: []
+        '409':
+          description: La Personne liée au Compte utilisateur est anonymisée (`PERSON_ANONYMIZED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PERSON_ANONYMIZED
+                message: Cette Personne a été anonymisée et ne peut plus être modifiée.
                 details: []
   /api/v1/me/login-history:
     get:
@@ -1531,6 +1635,37 @@ components:
         - INTERVENANT
         - ELEVE_ADHERENT
         - PARENT_RESPONSABLE_LEGAL
+    UpdateMyPersonRequest:
+      type: object
+      description: |
+        Champs éditables du profil. La date de naissance et l'e-mail ne sont jamais modifiés, même
+        s'ils sont présents dans le corps ; aucun identifiant de Personne n'est accepté.
+      required:
+        - lastName
+        - firstName
+      properties:
+        lastName:
+          type: string
+          maxLength: 200
+          description: Nom de famille (espaces de début et de fin retirés).
+          examples:
+            - Dupont
+        firstName:
+          type: string
+          maxLength: 200
+          description: Prénom (espaces de début et de fin retirés).
+          examples:
+            - Marie
+        phone:
+          type:
+            - string
+            - 'null'
+          maxLength: 40
+          description: |
+            Téléphone facultatif (espaces de début et de fin retirés ; absent, `null` ou vide
+            efface la coordonnée).
+          examples:
+            - '+33 6 12 34 56 78'
     MyProfileResponse:
       type: object
       description: Profil de l'utilisateur authentifié (identité, e-mail et Profils cumulés).
@@ -1540,6 +1675,7 @@ components:
         - firstName
         - birthDate
         - email
+        - phone
         - profiles
       properties:
         personId:
@@ -1555,6 +1691,11 @@ components:
         email:
           type: string
           format: email
+        phone:
+          type:
+            - string
+            - 'null'
+          description: Téléphone facultatif (`null` s'il n'est pas renseigné).
         profiles:
           type: array
           description: |
@@ -1933,6 +2074,7 @@ components:
         - ACCOUNT_SESSIONS_REVOKED
         - ACCOUNT_DELETED
         - PERSON_ANONYMIZED
+        - PERSON_UPDATED
         - LOGIN_SUCCEEDED
         - LOGIN_FAILED
         - MFA_ENABLED
@@ -2081,6 +2223,7 @@ components:
             - SELF_SERVICE_PROFILE_REQUIRED
             - ACCOUNT_ALREADY_DISABLED
             - ACCOUNT_ALREADY_ACTIVE
+            - PERSON_ANONYMIZED
         message:
           type: string
           description: Message descriptif non localisé (journalisation, débogage).

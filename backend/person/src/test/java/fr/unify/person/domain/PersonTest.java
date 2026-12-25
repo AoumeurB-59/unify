@@ -94,7 +94,8 @@ class PersonTest {
             "Marie",
             BIRTH_DATE,
             "marie.dupont@example.test",
-            "0612345678");
+            "0612345678",
+            false);
 
     assertThat(person.id())
         .isEqualTo(java.util.UUID.fromString("00000000-0000-0000-0000-000000000001"));
@@ -103,6 +104,119 @@ class PersonTest {
     assertThat(person.birthDate()).isEqualTo(BIRTH_DATE);
     assertThat(person.email()).isEqualTo("marie.dupont@example.test");
     assertThat(person.phone()).isEqualTo("0612345678");
+    assertThat(person.anonymized()).isFalse();
+  }
+
+  @Test
+  void reconstitutesAnonymizationMarker() {
+    Person person =
+        Person.reconstitute(
+            java.util.UUID.fromString("00000000-0000-0000-0000-000000000001"),
+            Person.ANONYMIZED_NAME,
+            Person.ANONYMIZED_NAME,
+            Person.ANONYMIZED_BIRTH_DATE,
+            "anonyme-1@anonyme.invalid",
+            null,
+            true);
+
+    assertThat(person.anonymized()).isTrue();
+  }
+
+  @Test
+  void updatesOnlyEditableFieldsAndPreservesIdentityAndEmail() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    PersonUpdate update = person.update("  Martin  ", "  Claire ", " 0711223344 ");
+
+    assertThat(update.changedFields()).containsExactly("lastName", "firstName", "phone");
+    Person updated = update.person();
+    assertThat(updated.id()).isEqualTo(person.id());
+    assertThat(updated.lastName()).isEqualTo("Martin");
+    assertThat(updated.firstName()).isEqualTo("Claire");
+    assertThat(updated.birthDate()).isEqualTo(BIRTH_DATE);
+    assertThat(updated.email()).isEqualTo("marie.dupont@example.test");
+    assertThat(updated.phone()).isEqualTo("0711223344");
+    assertThat(updated.anonymized()).isFalse();
+    assertThat(person.lastName()).isEqualTo("Dupont");
+  }
+
+  @Test
+  void reportsOnlyChangedFieldsInStableOrder() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    assertThat(person.update(" Dupont ", "Claire", "0612345678").changedFields())
+        .containsExactly("firstName");
+    assertThat(person.update("Martin", "Marie", null).changedFields())
+        .containsExactly("lastName", "phone");
+  }
+
+  @Test
+  void treatsUnchangedUpdateAsNoOpWithoutChangingValues() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    PersonUpdate update = person.update("  Dupont ", "Marie", "  0612345678  ");
+
+    assertThat(update.changedFields()).isEmpty();
+    assertThat(update.person()).isSameAs(person);
+  }
+
+  @Test
+  void clearsPhoneWithNullOrBlankOrEmptyValue() {
+    Person withPhone =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    PersonUpdate clearedWithNull = withPhone.update("Dupont", "Marie", null);
+    PersonUpdate clearedWithBlank = withPhone.update("Dupont", "Marie", "   ");
+    PersonUpdate clearedWithEmpty = withPhone.update("Dupont", "Marie", "");
+
+    assertThat(clearedWithNull.changedFields()).containsExactly("phone");
+    assertThat(clearedWithNull.person().phone()).isNull();
+    assertThat(clearedWithBlank.changedFields()).containsExactly("phone");
+    assertThat(clearedWithBlank.person().phone()).isNull();
+    assertThat(clearedWithEmpty.changedFields()).containsExactly("phone");
+    assertThat(clearedWithEmpty.person().phone()).isNull();
+
+    Person withoutPhone =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", null);
+    assertThat(withoutPhone.update("Dupont", "Marie", "   ").changedFields()).isEmpty();
+  }
+
+  @Test
+  void rejectsInvalidUpdateFields() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    assertValidation(
+        () -> person.update(null, "   ", "0".repeat(Person.MAX_PHONE_LENGTH + 1)),
+        tuple("lastName", PersonFieldError.REQUIRED),
+        tuple("firstName", PersonFieldError.REQUIRED),
+        tuple("phone", PersonFieldError.TOO_LONG));
+
+    assertValidation(
+        () ->
+            person.update(
+                "a".repeat(Person.MAX_NAME_LENGTH + 1),
+                "a".repeat(Person.MAX_NAME_LENGTH + 1),
+                null),
+        tuple("lastName", PersonFieldError.TOO_LONG),
+        tuple("firstName", PersonFieldError.TOO_LONG));
+  }
+
+  @Test
+  void refusesToUpdateAnAnonymizedPerson() {
+    Person anonymized =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678")
+            .anonymize();
+
+    assertThatThrownBy(() -> anonymized.update("Dupont", "Marie", null))
+        .isInstanceOf(PersonAnonymizedException.class)
+        .hasMessageContaining(anonymized.id().toString())
+        .satisfies(exception ->
+            assertThat(((PersonAnonymizedException) exception).personId())
+                .isEqualTo(anonymized.id()));
   }
 
   @Test
@@ -122,6 +236,8 @@ class PersonTest {
         .matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
         .isEqualTo(anonymized.email().toLowerCase(Locale.ROOT));
     assertThat(anonymized.phone()).isNull();
+    assertThat(anonymized.anonymized()).isTrue();
+    assertThat(person.anonymized()).isFalse();
   }
 
   @Test
