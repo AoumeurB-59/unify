@@ -850,11 +850,14 @@ describe('accessibilité de base', () => {
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
     const dashboardLink = within(nav).getByRole('link', { name: 'Tableau de bord' });
     const profileLink = within(nav).getByRole('link', { name: 'Profil' });
+    const collapseButton = screen.getByRole('button', { name: 'Réduire la navigation' });
     expect(dashboardLink).toHaveAttribute('aria-current', 'page');
     expect(profileLink).not.toHaveAttribute('aria-current');
 
     await user.tab();
     expect(screen.getByRole('link', { name: 'Aller au contenu principal' })).toHaveFocus();
+    await user.tab();
+    expect(collapseButton).toHaveFocus();
     await user.tab();
     expect(dashboardLink).toHaveFocus();
     await user.tab();
