@@ -1,13 +1,13 @@
 ---
 name: parallel-tickets
-description: Traite des tickets du tracker local par lots de un ou deux tickets via des sous-agents en worktrees parallèles, avec estimation des durées par ticket et historique de calibration, branche d'intégration par lot puis branche finale de consolidation et gestion des conflits.
+description: Traite des tickets du tracker local par lots de un ou deux tickets via des sous-agents en worktrees parallèles, avec intégration linéaire (un commit par ticket, sans merge), estimation des durées par ticket et historique de calibration.
 disable-model-invocation: true
 argument-hint: "[plage ou liste de tickets, ex. 11-19 ou 11,15,12,13]"
 ---
 
 # Traitement parallèle de tickets
 
-Traite les tickets demandés par **lots de un ou deux tickets** selon le front de déblocage : quand deux tickets sont débloqués, chacun est implémenté par un sous-agent isolé dans son propre worktree Git et les deux branches sont fusionnées dans une nouvelle branche d'intégration ; quand un seul ticket est débloqué, il est implémenté par un unique sous-agent isolé et sa branche devient la nouvelle branche d'intégration. La branche d'intégration du lot devient la base du lot suivant. Jamais de commit sur `main`, jamais de push.
+Traite les tickets demandés par **lots de un ou deux tickets** selon le front de déblocage : quand deux tickets sont débloqués, chacun est implémenté par un sous-agent isolé dans son propre worktree Git, puis leurs changements sont intégrés linéairement dans une nouvelle branche d'intégration — **un commit par ticket, sans commit de merge** ; quand un seul ticket est débloqué, il est implémenté par un unique sous-agent isolé et intégré de la même façon. Chaque lot avance ensuite **`develop` par fast-forward** : `develop` reste linéaire à la fin de chaque lot et peut être rebasé sur `main` sans résolution de merge commits. Jamais de commit sur `main`, jamais de push.
 
 Avant chaque lot, affiche une **estimation de durée par ticket** fondée sur l'historique des lots précédents ; après chaque lot, enregistre les durées réelles dans l'historique pour améliorer les estimations suivantes.
 
@@ -22,7 +22,7 @@ Avant chaque lot, affiche une **estimation de durée par ticket** fondée sur l'
 Un ticket est **débloqué** quand le statut de son fichier est `ready-for-agent` et que tous les tickets listés dans `Blocked by:` sont `done` dans le tracker.
 
 1. Parmi les tickets demandés, prends les deux premiers débloqués. S'il n'y en a qu'un seul, le lot se limite à ce ticket (traitement solo).
-2. Pour limiter les conflits de fusion, privilégie une paire qui touche des zones différentes (backend vs web) quand plusieurs combinaisons sont possibles.
+2. Pour limiter les conflits d'intégration, privilégie une paire qui touche des zones différentes (backend vs web) quand plusieurs combinaisons sont possibles.
 3. Un lot traité peut débloquer les suivants (ex. 11 + 15 débloquent 16) : recalcule après chaque lot.
 4. Continue jusqu'à ce que tous les tickets demandés soient `done`. Si aucun ticket restant n'est débloqué, arrête et rapporte les blocages.
 
@@ -52,7 +52,7 @@ Horloge lot : ~[min–max] min (agents en parallèle : max ; solo : somme) + int
 
 ### 1. Préparation (critère : worktrees propres, base saine)
 
-- Vérifie `git branch --show-current` : la base est la dernière branche d'intégration, jamais `main`.
+- Vérifie `git branch --show-current` : la base est `develop` (ou la dernière branche d'intégration si `develop` n'est pas encore avancé), jamais `main`.
 - `git worktree list` : supprime les worktrees résiduels (`git worktree remove <chemin>`, puis `git branch -D <branche>`), après avoir vérifié qu'ils sont propres.
 - Le répertoire de travail principal ne doit pas contenir de modifications non liées aux tickets.
 
@@ -78,47 +78,48 @@ Chaque ticket est confié à un sous-agent avec :
   - pas de push, pas de commit sur `main`, commit sur la branche courante du worktree ;
   - rapport final : branche, commits, commandes de test et résultats, points de vigilance.
 
-Attends la fin de tous les sous-agents du lot. Si l'un échoue, ne fusionne rien et rapporte.
+Attends la fin de tous les sous-agents du lot. Si l'un échoue, n'intègre rien et rapporte.
 
-### 3. Vérification et fusion (critère : branche d'intégration créée, merge et vérification verts)
+### 3. Vérification et intégration linéaire (critère : branche d'intégration linéaire créée, un commit par ticket, vérification verte)
 
 - Vérifie que chaque branche de worktree contient bien des commits et que son worktree est propre.
 - Crée la branche d'intégration depuis la base courante : `git switch -c integration/tickets-<a>-<b>` pour une paire (ex. `integration/tickets-11-15`), ou `git switch -c integration/tickets-<a>` pour un ticket seul (ex. `integration/tickets-02`).
-- Fusionne la ou les branches `worktree-agent-*` dans cette branche. Si une branche a malgré tout été créée depuis `main` (historique divergé), cherry-picke uniquement ses commits sur la base d'intégration au lieu de la fusionner. En cas de conflit, résous-le en respectant le ou les tickets du lot.
+- Intègre les tickets du lot **un par un**, dans l'ordre numérique (ou dans l'ordre qui limite les conflits), en **un seul commit par ticket** et **sans aucun commit de merge** :
+  - pour chaque ticket : `git merge --squash worktree-agent-*` (n'écrit pas de commit et ne crée pas de `MERGE_HEAD`), puis un unique `git commit` avec le message du ticket ; si la branche du worktree se réduit à un commit unique, `git cherry-pick <commit>` est équivalent et conserve l'auteur ;
+  - ne jamais utiliser `git merge --no-ff` ni créer de commit de merge ;
+  - en cas de conflit entre deux tickets du lot ou avec la base : résous-le en conservant les comportements des tickets concernés, `git add` les fichiers résolus, puis termine par l'unique `git commit` du ticket en cours ;
+  - si une branche a malgré tout été créée depuis `main` (historique divergé), intègre uniquement ses changements sur la base d'intégration (`git merge --squash` ou `git cherry-pick`).
 - Relance la vérification complète selon les zones touchées : `./mvnw -B verify` si le backend/worker est touché, `npm test && npm run typecheck && npm run lint` dans `web/` si le web est touché.
-- Si le merge ou la vérification échoue : conserve les branches, ne passe pas au lot suivant, rapporte l'échec.
+- Si l'intégration ou la vérification échoue : conserve les branches, ne passe pas au lot suivant, rapporte l'échec.
 
-### 4. Nettoyage, clôture et calibration (critère : plus qu'un worktree, tickets marqués, base avancée, historique mis à jour)
+### 4. Nettoyage, clôture, avancement de develop et calibration (critère : plus qu'un worktree, tickets marqués, `develop` linéaire avancé, historique mis à jour)
 
-- Supprime le ou les worktrees et leurs branches devenues inutiles : `git worktree remove <chemin>` puis `git branch -d <branche>`.
+- Avance `develop` par **fast-forward** : `git switch develop && git merge --ff-only integration/tickets-<lot>`. La branche d'intégration doit être un descendant de `develop` ; si `develop` a divergé, rebase-la linéairement (`git switch integration/tickets-<lot> && git rebase develop`), refais la vérification complète, puis fast-forward. Aucun commit de merge n'est créé : `develop` reste linéaire avec un commit par ticket.
+- Supprime le ou les worktrees et leurs branches devenues inutiles : `git worktree remove <chemin>` puis `git branch -d <branche>`. Supprime aussi la branche d'intégration du lot devenue identique à `develop` (`git branch -d integration/tickets-<lot>`), si tu n'as pas besoin de la conserver.
 - `git worktree list` ne doit montrer que le worktree principal.
 - Passe le `**Status:**` de chaque ticket traité à `done` dans `.scratch` (fichier local, non versionné).
 - **Enregistre les durées réelles** pour la calibration :
   - pour chaque ticket, `actual_agent_min` = `duration_ms` de la notification de fin du sous-agent divisé par 60 000 (arrondi à 0,1 ; `null` si indisponible, en le signalant dans `notes`) ;
   - `integration_min` = temps écoulé entre la fin du dernier sous-agent du lot et la fin de l'étape 3 (valeur approximative assumée, identique pour tous les tickets d'un même `lot`) ;
-  - calcule les métriques Git du ticket entre la base du lot et la tête de la branche du sous-agent : `git diff --shortstat <base> <tête>` (fichiers, insertions, suppressions) et le nombre de fichiers de test modifiés ; relève le nombre de commits et de commits de correctifs de revue (commits après le premier commit d'implémentation) ;
+  - calcule les métriques Git du ticket entre la base du lot et la tête de la branche du sous-agent (avant squash) : `git diff --shortstat <base> <tête>` (fichiers, insertions, suppressions) et le nombre de fichiers de test modifiés ; relève le nombre de commits et de commits de correctifs de revue (commits après le premier commit d'implémentation) ;
   - ajoute **une ligne JSON** par ticket à `.scratch/parallel-tickets/history.jsonl` (crée le dossier si besoin), avec les clés : `feature`, `ticket`, `title`, `kind`, `lot`, `estimated_min` (tableau `[min, max]` de l'estimation affichée au lot, ou `null`), `actual_agent_min`, `integration_min`, `parallel_agents` (1 ou 2), `files_changed`, `insertions`, `deletions`, `test_files_changed`, `commits`, `review_fix_commits`, `host_contention` (booléen : timeouts/forte charge constatés), `notes` ;
-  - ne modifie jamais une ligne passée ; ajoute uniquement.
+  - ne modifie jamais une ligne passée ; ajoute uniquement ;
   - affiche l'écart estimation/réel pour chaque ticket estimé (`dans la fourchette` ou `hors fourchette de X min`) afin de calibrer le lot suivant.
-- La nouvelle branche d'intégration est la base de l'itération suivante.
+- La nouvelle base de l'itération suivante est `develop`.
 
-## Branche finale de consolidation
+## Vérification finale
 
 Une fois tous les tickets demandés passés `done` :
 
-1. Crée la branche finale (par défaut `develop`, ou `integration/tickets-<début>-<fin>`) depuis la base initiale du lot.
-2. Intègre chaque branche d'intégration de lot dans l'ordre de traitement : `git merge --no-ff integration/tickets-<lot>` (ex. `integration/tickets-11-15` pour une paire, `integration/tickets-02` pour un ticket seul). Si une branche est déjà contenue dans la précédente (cas d'une chaîne), le merge est sans effet ; sinon il faut la fusionner explicitement.
-3. En cas de conflit :
-   - liste les fichiers en conflit (`git diff --name-only --diff-filter=U`) ;
-   - résous chaque conflit en conservant le comportement des deux tickets (jamais `ours` ou `theirs` en aveugle) ;
-   - vérifie les numérotations de migrations Flyway en double : renumérote la migration la plus récente et mets à jour la documentation associée ;
-   - `git add` les fichiers résolus, termine le merge puis relance la vérification complète.
-4. Vérifie que la branche finale contient bien tous les tickets demandés, avec la vérification complète verte (`./mvnw -B verify` ; côté web `npm ci && npm test && npm run typecheck && npm run lint && npm run build`).
-5. Nettoie les éventuels worktrees et branches de travail restants, puis rapporte : branches d'intégration fusionnées, conflits résolus, commits et résultats de tests.
+1. `develop` a déjà été avancé linéairement à chaque lot par fast-forward ; vérifie qu'il contient tous les tickets demandés et qu'aucun commit de merge n'a été introduit sur la plage du lot (`git log --oneline --merges <base>..develop` doit être vide).
+2. Relance la vérification complète verte (`./mvnw -B verify` ; côté web `npm ci && npm test && npm run typecheck && npm run lint && npm run build`).
+3. Si l'avancée de `develop` a été volontairement différée : intègre chaque branche d'intégration de lot par fast-forward dans l'ordre (`git switch develop && git merge --ff-only integration/tickets-<lot>`), ou, si elles ne forment pas une chaîne, cherry-picke les commits de ticket linéairement ; jamais de `git merge --no-ff`.
+4. Nettoie les éventuels worktrees et branches de travail restants, puis rapporte : commits par ticket sur `develop`, conflits résolus, vérifications et résultats de tests.
 
 ## Garde-fous
 
 - Aucun commit sur `main`, aucun push.
+- Intégration toujours linéaire : jamais de `git merge --no-ff` ni de commit de merge ; un seul commit par ticket sur `develop`, qui avance par `--ff-only`.
 - Un seul `docker compose up` à la fois sur la machine.
-- Ne supprime un worktree qu'après fusion réussie et vérification verte.
+- Ne supprime un worktree qu'après intégration réussie et vérification verte.
 - N'invente jamais une durée réelle ni une statistique : en cas de donnée manquante, écris `null` et signale-le.
