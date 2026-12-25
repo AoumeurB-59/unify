@@ -19,7 +19,8 @@
     "types": ["node", "vite/client"],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@showcase": ["./src/showcase/DesignSystemShowcase.tsx"]
     }
   },
   "include": [

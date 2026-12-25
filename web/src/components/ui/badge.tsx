@@ -3,18 +3,24 @@ import type * as React from 'react';
 import { cn } from '@/lib/utils';
 
 const badgeVariants = cva(
-  'inline-flex w-fit shrink-0 items-center justify-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap transition-colors [&>svg]:pointer-events-none [&>svg]:size-3',
+  'inline-flex w-fit shrink-0 items-center justify-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none [&>svg]:pointer-events-none [&>svg]:size-3',
   {
     variants: {
       variant: {
-        default: 'border-border border-s-4 border-s-primary bg-secondary text-foreground',
-        secondary: 'border-border bg-secondary text-foreground',
-        destructive: 'border-border border-s-4 border-s-destructive bg-secondary text-foreground',
-        outline: 'border-border text-foreground',
+        neutral: 'border-border bg-secondary text-secondary-foreground',
+        primary: 'border-primary/25 bg-primary/10 text-primary',
+        info: 'border-info/25 bg-info-surface text-info',
+        success: 'border-success/25 bg-success-surface text-success',
+        warning: 'border-warning/25 bg-warning-surface text-warning',
+        danger: 'border-danger/25 bg-danger-surface text-danger',
+        default: 'border-primary/25 bg-primary/10 text-primary',
+        secondary: 'border-border bg-secondary text-secondary-foreground',
+        destructive: 'border-danger/25 bg-danger-surface text-danger',
+        outline: 'border-border bg-transparent text-foreground',
       },
     },
     defaultVariants: {
-      variant: 'default',
+      variant: 'neutral',
     },
   },
 );

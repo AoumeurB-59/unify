@@ -1,3 +1,4 @@
+import { DirectionProvider } from '@radix-ui/react-direction';
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getActiveDesignSystem } from '../design-system/active';
@@ -62,7 +63,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [language, setLanguage, t],
   );
 
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  return (
+    <I18nContext.Provider value={value}>
+      <DirectionProvider dir={isRtl(language) ? 'rtl' : 'ltr'}>{children}</DirectionProvider>
+    </I18nContext.Provider>
+  );
 }
 
 export function useI18n(): I18nContextValue {

@@ -1,4 +1,6 @@
 import { buttonVariants } from '@/components/ui/button';
+import { Toaster } from '@/components/ui/sonner';
+import ShowcasePage from '@showcase';
 import { useCallback, useState, type ReactNode } from 'react';
 import { httpUserAccountApi, type UserAccountApi } from './api/accounts';
 import { httpAuditApi, type AuditApi } from './api/audit';
@@ -13,7 +15,8 @@ import { AuthenticatedSpace } from './components/AuthenticatedSpace';
 import { useI18n } from './i18n/I18nProvider';
 import type { TranslationKey } from './i18n/translations';
 import { PreferencesProvider } from './preferences/PreferencesProvider';
-import { useRoute } from './routing';
+import { useRoute, type AppRoute } from './routing';
+import { isShowcaseEnabled } from './showcase/enabled';
 
 export interface AppProps {
   auth?: AuthClient;
@@ -79,6 +82,11 @@ function AnonymousScreen({ sessionExpired, actionError, onLogin }: AnonymousScre
   );
 }
 
+interface AppContentProps extends Required<AppProps> {
+  route: AppRoute;
+  navigate: (route: AppRoute) => void;
+}
+
 function AppContent({
   auth,
   profileApi,
@@ -87,9 +95,10 @@ function AppContent({
   permissionApi,
   auditApi,
   loginHistoryApi,
-}: Required<AppProps>) {
+  route,
+  navigate,
+}: AppContentProps) {
   const { t, language } = useI18n();
-  const { route, navigate } = useRoute();
   const { state, actionError, login, logout, checkSession } = useAuthSession(auth);
   const [adminAccess, setAdminAccess] = useState<AdminAccess | null>(null);
   const authenticatedUser = state.status === 'authenticated' ? state.user : null;
@@ -192,6 +201,20 @@ function AppContent({
   );
 }
 
+function RoutedApplication(props: Required<AppProps>) {
+  const { route, navigate } = useRoute();
+
+  if (route.name === 'showcase' && isShowcaseEnabled()) {
+    return (
+      <main id="contenu" className="mx-auto w-full max-w-6xl px-4 py-8 md:px-6">
+        <ShowcasePage />
+      </main>
+    );
+  }
+
+  return <AppContent {...props} route={route} navigate={navigate} />;
+}
+
 export function App({
   auth = oidcAuthClient,
   profileApi = httpProfileApi,
@@ -203,7 +226,7 @@ export function App({
 }: AppProps) {
   return (
     <PreferencesProvider>
-      <AppContent
+      <RoutedApplication
         auth={auth}
         profileApi={profileApi}
         personApi={personApi}
@@ -212,6 +235,7 @@ export function App({
         auditApi={auditApi}
         loginHistoryApi={loginHistoryApi}
       />
+      <Toaster />
     </PreferencesProvider>
   );
 }
