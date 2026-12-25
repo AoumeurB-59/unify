@@ -54,7 +54,7 @@ function PersonFieldInput({
 }: PersonFieldInputProps) {
   const errorId = `${id}-error`;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
@@ -171,7 +171,7 @@ export function PersonCreatePage({
           </Alert>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem]">
           <PersonFieldInput
             id="lastName"
             label={t('persons.lastName')}

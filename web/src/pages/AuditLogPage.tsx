@@ -105,6 +105,7 @@ function FilterForm({ values, errors, onChange, onSubmit, onReset }: FilterFormP
   return (
     <FilterBar
       label={t('audit.filtersLabel')}
+      className="lg:grid-cols-[9.5rem_9.5rem_minmax(12rem,1fr)_minmax(12rem,1fr)]"
       onSubmit={onSubmit}
       actions={
         <>
