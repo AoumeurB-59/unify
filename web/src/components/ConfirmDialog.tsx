@@ -1,5 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, type ButtonProps } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -16,6 +16,7 @@ export interface ConfirmDialogProps {
   cancelLabel: string;
   submittingLabel: string;
   submitting: boolean;
+  confirmVariant?: NonNullable<ButtonProps['variant']>;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -45,6 +46,7 @@ export function ConfirmDialog({
   cancelLabel,
   submittingLabel,
   submitting,
+  confirmVariant = 'destructive',
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -97,7 +99,7 @@ export function ConfirmDialog({
           <Button
             ref={confirmRef}
             type="button"
-            variant="destructive"
+            variant={confirmVariant}
             onClick={onConfirm}
             disabled={submitting}
           >

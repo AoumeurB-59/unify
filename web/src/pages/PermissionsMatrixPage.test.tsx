@@ -103,9 +103,10 @@ describe('PermissionsMatrixPage en français', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: 'Matrice des permissions' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Chargement de la matrice des permissions…',
-    );
+    const loadingStatus = screen.getByRole('status');
+    expect(loadingStatus).toHaveTextContent('Chargement de la matrice des permissions…');
+    expect(loadingStatus).toHaveAccessibleName('Chargement de la matrice des permissions…');
+    expect(loadingStatus).toHaveAttribute('aria-busy', 'true');
     expect(getMatrix).toHaveBeenCalledWith(ACCESS_TOKEN);
 
     await act(async () => {
@@ -467,6 +468,34 @@ describe('PermissionsMatrixPage en français', () => {
     });
     expect(within(firstTableAgain).getByRole('row', { name: /subject-admin/ })).toBeInTheDocument();
     expect(listHistory).toHaveBeenLastCalledWith(ACCESS_TOKEN, { page: 0, size: 20 });
+  }, 15_000);
+
+  it('annonce le chargement de l’historique dans un état accessible', async () => {
+    const pendingHistory = new Promise<PermissionMatrixChangePage>(() => undefined);
+    const listHistory = vi.fn<PermissionMatrixApi['listHistory']>().mockReturnValue(pendingHistory);
+    renderPermissions({ api: makePermissionMatrixApi({ listHistory }) });
+
+    await screen.findByRole('table', { name: 'Matrice Profil → permissions' });
+    const historyLoading = screen.getByRole('status');
+    expect(historyLoading).toHaveTextContent('Chargement de l’historique…');
+    expect(historyLoading).toHaveAccessibleName('Chargement de l’historique…');
+    expect(historyLoading).toHaveAttribute('aria-busy', 'true');
+  }, 15_000);
+
+  it('signale un catalogue vide et un historique vide sans rendre de tableau', async () => {
+    const getMatrix = vi
+      .fn<PermissionMatrixApi['getMatrix']>()
+      .mockResolvedValue(makePermissionMatrix({ catalog: [] }));
+    const listHistory = vi
+      .fn<PermissionMatrixApi['listHistory']>()
+      .mockResolvedValue(makePermissionChangePage({ items: [], totalElements: 0, totalPages: 0 }));
+    renderPermissions({ api: makePermissionMatrixApi({ getMatrix, listHistory }) });
+
+    expect(
+      await screen.findByText('Aucune permission n’est déclarée dans le catalogue.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Aucune modification enregistrée.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   }, 15_000);
 
   it('signale un historique vide et permet de réessayer après une erreur', async () => {
