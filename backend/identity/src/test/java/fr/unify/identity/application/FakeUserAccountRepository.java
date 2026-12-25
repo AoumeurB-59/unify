@@ -2,7 +2,9 @@ package fr.unify.identity.application;
 
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,6 +58,13 @@ final class FakeUserAccountRepository implements UserAccountRepository {
     return accounts.values().stream()
         .filter(account -> account.personId().equals(personId))
         .findFirst();
+  }
+
+  @Override
+  public List<UserAccount> findByPersonIds(Collection<UUID> personIds) {
+    return accounts.values().stream()
+        .filter(account -> personIds.contains(account.personId()))
+        .toList();
   }
 
   @Override

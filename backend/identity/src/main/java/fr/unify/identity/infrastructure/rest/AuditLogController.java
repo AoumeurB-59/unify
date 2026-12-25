@@ -36,9 +36,10 @@ public class AuditLogController {
       description =
           "Retourne les écritures du journal d'audit triées de la plus récente à la plus ancienne."
               + " Filtre par période (`from` inclus, `to` exclu, instants ISO 8601), type"
-              + " d'événement et Personne (identifiant UUID, résolu en identifiant pseudonymisé)."
-              + " Exige la permission `identity/audit/READ` (détenue par le seul Profil"
-              + " Administrateur au lot 1).")
+              + " d'événement, Personne cible exacte (`personId`, UUID résolu en identifiant"
+              + " pseudonymisé) et recherche libre (`search`, nom, prénom ou UUID d'un acteur ou"
+              + " d'une cible). Exige la permission `identity/audit/READ` (détenue par le seul"
+              + " Profil Administrateur au lot 1).")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -71,9 +72,17 @@ public class AuditLogController {
           Instant to,
       @Parameter(description = "Type d'événement d'audit") @RequestParam(required = false)
           AuditEventType eventType,
-      @Parameter(description = "Identifiant UUID de la Personne référencée")
+      @Parameter(
+              description =
+                  "Identifiant UUID de la Personne référencée" + " (filtre exact sur la cible)")
           @RequestParam(required = false)
           UUID personId,
+      @Parameter(
+              description =
+                  "Recherche par nom, prénom ou identifiant UUID d'une Personne"
+                      + " actrice ou cible")
+          @RequestParam(required = false)
+          String search,
       @Parameter(
               description = "Numéro de page, à partir de 0",
               schema = @Schema(type = "integer", minimum = "0"))
@@ -85,6 +94,6 @@ public class AuditLogController {
           @RequestParam(defaultValue = "20")
           int size) {
     return AuditEntryPageResponse.from(
-        listAuditEntries.list(page, size, from, to, eventType, personId));
+        listAuditEntries.list(page, size, from, to, eventType, personId, search));
   }
 }

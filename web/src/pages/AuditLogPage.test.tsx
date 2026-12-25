@@ -13,7 +13,6 @@ import { makeAuditApi, makeAuditEntry, makeAuditEntryPage } from '../test/fixtur
 import { AuditLogPage } from './AuditLogPage';
 
 const ACCESS_TOKEN = 'jeton-test';
-const PERSON_ID = '00000000-0000-0000-0000-000000000010';
 
 interface RenderOptions {
   api?: AuditApi;
@@ -190,7 +189,7 @@ describe('AuditLogPage en français', () => {
     expect(within(table).queryByText('pseudonyme-inconnu')).not.toBeInTheDocument();
   }, 15_000);
 
-  it('filtre par période, type d’événement et Personne puis réinitialise', async () => {
+  it('filtre par période, type d’événement et recherche de Personne puis réinitialise', async () => {
     const user = userEvent.setup();
     const listAuditEntries = vi
       .fn<AuditApi['listAuditEntries']>()
@@ -218,7 +217,9 @@ describe('AuditLogPage en français', () => {
     fireEvent.change(screen.getByLabelText('Du'), { target: { value: '2026-12-21' } });
     fireEvent.change(screen.getByLabelText('Au'), { target: { value: '2026-12-22' } });
     await user.selectOptions(screen.getByLabelText('Type d’événement'), 'ACCESS_DENIED');
-    fireEvent.change(screen.getByLabelText('Personne'), { target: { value: PERSON_ID } });
+    fireEvent.change(screen.getByLabelText('Personne (acteur ou cible)'), {
+      target: { value: '  Paul Martin  ' },
+    });
     await user.click(screen.getByRole('button', { name: 'Filtrer' }));
 
     expect(await screen.findByText('Paul Martin')).toBeInTheDocument();
@@ -228,7 +229,7 @@ describe('AuditLogPage en français', () => {
       from: '2026-12-20T23:00:00.000Z',
       to: '2026-12-22T23:00:00.000Z',
       eventType: 'ACCESS_DENIED',
-      personId: PERSON_ID,
+      search: 'Paul Martin',
     });
 
     await user.click(screen.getByRole('button', { name: 'Réinitialiser' }));
@@ -236,12 +237,26 @@ describe('AuditLogPage en français', () => {
     expect(screen.getByLabelText('Du')).toHaveValue('');
     expect(screen.getByLabelText('Au')).toHaveValue('');
     expect(screen.getByLabelText('Type d’événement')).toHaveValue('');
-    expect(screen.getByLabelText('Personne')).toHaveValue('');
+    expect(screen.getByLabelText('Personne (acteur ou cible)')).toHaveValue('');
     expect(await screen.findByText('system')).toBeInTheDocument();
     expect(listAuditEntries).toHaveBeenLastCalledWith(ACCESS_TOKEN, { page: 0, size: 20 });
   }, 15_000);
 
-  it('refuse un identifiant de Personne invalide et une période inversée sans appeler l’API', async () => {
+  it('affiche le placeholder court et l’aide de recherche dans une info-bulle', async () => {
+    renderAudit();
+    await screen.findByRole('table', { name: 'Écritures du journal d’audit' });
+
+    const input = screen.getByLabelText('Personne (acteur ou cible)');
+    expect(input).toHaveAttribute('placeholder', 'Nom, prénom, UUID');
+    const help = screen.getByRole('button', { name: 'Aide sur la recherche de Personne' });
+    fireEvent.focus(help);
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Recherche par nom, prénom ou identifiant UUID de la Personne actrice ou cible.',
+    );
+  }, 15_000);
+
+  it('refuse une période inversée sans appeler l’API', async () => {
     const user = userEvent.setup();
     const listAuditEntries = vi
       .fn<AuditApi['listAuditEntries']>()
@@ -258,17 +273,6 @@ describe('AuditLogPage en français', () => {
       await screen.findByText('La date de début doit précéder ou être égale à la date de fin.'),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Du')).toHaveAttribute('aria-invalid', 'true');
-    expect(listAuditEntries).toHaveBeenCalledTimes(1);
-
-    fireEvent.change(screen.getByLabelText('Du'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Au'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Personne'), { target: { value: 'pas-un-uuid' } });
-    await user.click(screen.getByRole('button', { name: 'Filtrer' }));
-
-    expect(
-      await screen.findByText('L’identifiant de la Personne doit être un UUID valide.'),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText('Personne')).toHaveAttribute('aria-invalid', 'true');
     expect(listAuditEntries).toHaveBeenCalledTimes(1);
   }, 15_000);
 
@@ -430,7 +434,7 @@ describe('AuditLogPage en arabe', () => {
     expect(screen.getByLabelText('من')).toBeInTheDocument();
     expect(screen.getByLabelText('إلى')).toBeInTheDocument();
     expect(screen.getByLabelText('نوع الحدث')).toBeInTheDocument();
-    expect(screen.getByLabelText('الشخص')).toBeInTheDocument();
+    expect(screen.getByLabelText('الشخص (المنفّذ أو الهدف)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'تصفية' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'إعادة تعيين' })).toBeInTheDocument();
 

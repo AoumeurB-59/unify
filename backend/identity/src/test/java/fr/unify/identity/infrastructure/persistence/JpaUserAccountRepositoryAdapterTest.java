@@ -10,6 +10,7 @@ import fr.unify.identity.domain.AccountStatus;
 import fr.unify.identity.domain.InvitationStatus;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -69,6 +70,24 @@ class JpaUserAccountRepositoryAdapterTest {
         .extracting(UserAccount::subject)
         .isEqualTo("subject-42");
     assertThat(adapter.findByPersonId(UUID.randomUUID())).isEmpty();
+  }
+
+  @Test
+  void findsAccountsByPersonIds() {
+    UUID otherPersonId = UUID.randomUUID();
+    UserAccount first = UserAccount.create(PERSON_ID, "subject-42", Set.of());
+    UserAccount second = UserAccount.create(otherPersonId, "subject-43", Set.of());
+    when(springRepository.findByPersonIdIn(List.of(PERSON_ID, otherPersonId)))
+        .thenReturn(List.of(UserAccountEntity.from(first), UserAccountEntity.from(second)));
+
+    assertThat(adapter.findByPersonIds(List.of(PERSON_ID, otherPersonId)))
+        .extracting(UserAccount::subject)
+        .containsExactly("subject-42", "subject-43");
+  }
+
+  @Test
+  void returnsEmptyAccountsForEmptyPersonIdCollection() {
+    assertThat(adapter.findByPersonIds(List.of())).isEmpty();
   }
 
   @Test

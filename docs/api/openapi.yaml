@@ -1028,7 +1028,9 @@ paths:
         Retourne les écritures du journal d'audit append-only (ADR 0030), triées de la plus
         récente à la plus ancienne (séquence décroissante). Chaque entrée porte l'acteur, la date,
         le type d'événement, la Personne référencée par identifiant pseudonymisé (HMAC-SHA256),
-        la corrélation et le hachage chaîné à l'entrée précédente. Exige la permission
+        la corrélation et le hachage chaîné à l'entrée précédente. Filtre par période, type
+        d'événement, Personne cible exacte (`personId`) et recherche libre par nom, prénom ou
+        identifiant UUID d'une Personne actrice ou cible (`search`). Exige la permission
         `identity/audit/READ` (détenue par le seul Profil Administrateur au lot 1).
       parameters:
         - name: from
@@ -1056,10 +1058,20 @@ paths:
         - name: personId
           in: query
           required: false
-          description: Identifiant UUID de la Personne référencée (résolu en identifiant pseudonymisé).
+          description: Identifiant UUID de la Personne référencée (filtre exact sur la cible).
           schema:
             type: string
             format: uuid
+        - name: search
+          in: query
+          required: false
+          description: |
+            Recherche libre par nom, prénom ou identifiant UUID d'une Personne actrice ou cible.
+            La correspondance sur les noms est insensible à la casse, aux accents et à l'ordre
+            nom/prénom ; l'identifiant UUID doit être complet.
+          schema:
+            type: string
+          example: Marie Dupont
         - name: page
           in: query
           required: false

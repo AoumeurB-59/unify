@@ -30,6 +30,13 @@ class ListAuditEntriesUseCaseTest {
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
   private final Map<UUID, PersonSummary> persons = new HashMap<>();
   private final Map<String, PersonSummary> personsByPseudonym = new HashMap<>();
+  private final List<PersonSummary> searchMatches = new ArrayList<>();
+  private String lastSearchQuery;
+  private final PersonSearchPort personSearch =
+      query -> {
+        lastSearchQuery = query;
+        return searchMatches;
+      };
   private final List<Permission> requiredPermissions = new ArrayList<>();
   private boolean authorized = true;
   private final ListAuditEntriesUseCase useCase =
@@ -44,13 +51,14 @@ class ListAuditEntriesUseCaseTest {
           personId -> "psn-" + personId,
           accounts,
           personId -> Optional.ofNullable(persons.get(personId)),
-          pseudonyms -> personsByPseudonym);
+          pseudonyms -> personsByPseudonym,
+          personSearch);
 
   @Test
   void requiresAuditReadPermissionBeforeQuerying() {
     authorized = false;
 
-    assertThatThrownBy(() -> useCase.list(0, 20, null, null, null, null))
+    assertThatThrownBy(() -> useCase.list(0, 20, null, null, null, null, null))
         .isInstanceOf(AccessDeniedException.class);
     assertThat(requiredPermissions).containsExactly(IdentityPermissions.AUDIT_READ);
     assertThat(repository.lastQuery()).isNull();
@@ -61,7 +69,7 @@ class ListAuditEntriesUseCaseTest {
     Instant from = Instant.parse("2026-12-21T00:00:00Z");
     Instant to = Instant.parse("2026-12-22T00:00:00Z");
 
-    useCase.list(1, 50, from, to, AuditEventType.ACCESS_DENIED, PERSON_ID);
+    useCase.list(1, 50, from, to, AuditEventType.ACCESS_DENIED, PERSON_ID, null);
 
     assertThat(requiredPermissions).containsExactly(IdentityPermissions.AUDIT_READ);
     assertThat(repository.lastQuery())
@@ -71,7 +79,7 @@ class ListAuditEntriesUseCaseTest {
 
   @Test
   void rejectsInvalidPaginationAndInvertedPeriod() {
-    assertThatThrownBy(() -> useCase.list(-1, 101, null, null, null, null))
+    assertThatThrownBy(() -> useCase.list(-1, 101, null, null, null, null, null))
         .isInstanceOf(AuditValidationException.class)
         .satisfies(exception -> {
           AuditValidationException validation = (AuditValidationException) exception;
@@ -80,7 +88,7 @@ class ListAuditEntriesUseCaseTest {
                   new AuditFieldError("page", AuditFieldError.OUT_OF_RANGE),
                   new AuditFieldError("size", AuditFieldError.OUT_OF_RANGE));
         });
-    assertThatThrownBy(() -> useCase.list(0, 0, null, null, null, null))
+    assertThatThrownBy(() -> useCase.list(0, 0, null, null, null, null, null))
         .isInstanceOf(AuditValidationException.class)
         .satisfies(exception ->
             assertThat(((AuditValidationException) exception).errors())
@@ -92,6 +100,7 @@ class ListAuditEntriesUseCaseTest {
                 Instant.parse("2026-12-22T00:00:00Z"),
                 Instant.parse("2026-12-21T00:00:00Z"),
                 null,
+                null,
                 null))
         .isInstanceOf(AuditValidationException.class)
         .satisfies(exception ->
@@ -102,7 +111,7 @@ class ListAuditEntriesUseCaseTest {
 
   @Test
   void acceptsInclusiveFromAndNullFilters() {
-    useCase.list(0, 20, null, null, null, null);
+    useCase.list(0, 20, null, null, null, null, null);
 
     assertThat(repository.lastQuery()).isEqualTo(new AuditLogQuery(0, 20, null, null, null, null));
   }
@@ -137,9 +146,10 @@ class ListAuditEntriesUseCaseTest {
             personId -> "psn",
             accounts,
             personId -> Optional.ofNullable(persons.get(personId)),
-            pseudonyms -> personsByPseudonym);
+            pseudonyms -> personsByPseudonym,
+            personSearch);
 
-    AuditEntryViewPage result = returningUseCase.list(0, 20, null, null, null, null);
+    AuditEntryViewPage result = returningUseCase.list(0, 20, null, null, null, null, null);
 
     assertThat(result.page()).isZero();
     assertThat(result.size()).isEqualTo(20);
@@ -171,10 +181,51 @@ class ListAuditEntriesUseCaseTest {
             personId -> "psn",
             accounts,
             personId -> Optional.ofNullable(persons.get(personId)),
-            pseudonyms -> personsByPseudonym);
+            pseudonyms -> personsByPseudonym,
+            personSearch);
 
-    assertThat(returningUseCase.list(0, 20, null, null, null, null).items())
+    assertThat(returningUseCase.list(0, 20, null, null, null, null, null).items())
         .singleElement()
         .isEqualTo(new AuditEntryView(entry, null, null, null, null));
+  }
+
+  @Test
+  void resolvesSearchTermToActorSubjectsAndTargetPseudonyms() {
+    accounts.add(UserAccount.create(PERSON_ID, ADMIN_SUBJECT, Set.of(Profile.ADMINISTRATEUR)));
+    searchMatches.add(
+        new PersonSummary(PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test"));
+
+    useCase.list(0, 20, null, null, null, null, "  Marie ");
+
+    assertThat(lastSearchQuery).isEqualTo("Marie");
+    assertThat(repository.lastQuery())
+        .isEqualTo(
+            new AuditLogQuery(
+                0,
+                20,
+                null,
+                null,
+                null,
+                null,
+                new AuditPersonSearch(Set.of(ADMIN_SUBJECT), Set.of("psn-" + PERSON_ID))));
+  }
+
+  @Test
+  void returnsNoResultsWhenSearchMatchesNoPerson() {
+    useCase.list(0, 20, null, null, null, null, "inconnu");
+
+    assertThat(lastSearchQuery).isEqualTo("inconnu");
+    assertThat(repository.lastQuery())
+        .isEqualTo(
+            new AuditLogQuery(
+                0, 20, null, null, null, null, new AuditPersonSearch(Set.of(), Set.of())));
+  }
+
+  @Test
+  void treatsBlankSearchAsNoFilter() {
+    useCase.list(0, 20, null, null, null, null, "   ");
+
+    assertThat(lastSearchQuery).isNull();
+    assertThat(repository.lastQuery()).isEqualTo(new AuditLogQuery(0, 20, null, null, null, null));
   }
 }

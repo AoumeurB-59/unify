@@ -3,13 +3,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SelectNative } from '@/components/ui/select-native';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { DataTable, type DataTableColumn } from '@/components/patterns/data-table';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { ErrorPanel } from '@/components/patterns/error-panel';
 import { FilterBar } from '@/components/patterns/filter-bar';
 import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
 import { PageHeader } from '@/components/patterns/page-header';
-import { ScrollTextIcon } from 'lucide-react';
+import { InfoIcon, ScrollTextIcon } from 'lucide-react';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import {
   AUDIT_EVENT_TYPES,
@@ -27,26 +28,24 @@ import { formatDateTime, formatPersonName } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/translations';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SPECIAL_ACTORS = new Set(['system', 'anonymous', 'keycloak']);
 
 interface AuditFilterValues {
   fromDate: string;
   toDate: string;
   eventType: '' | AuditEventType;
-  personId: string;
+  search: string;
 }
 
 interface AuditFilterErrors {
   period?: TranslationKey;
-  person?: TranslationKey;
 }
 
 const EMPTY_FILTERS: AuditFilterValues = {
   fromDate: '',
   toDate: '',
   eventType: '',
-  personId: '',
+  search: '',
 };
 
 type AuditState =
@@ -68,10 +67,6 @@ function validateFilters(filters: AuditFilterValues): AuditFilterErrors {
   ) {
     errors.period = 'audit.error.invalidPeriod';
   }
-  const personId = filters.personId.trim();
-  if (personId.length > 0 && !UUID_PATTERN.test(personId)) {
-    errors.person = 'audit.error.invalidPerson';
-  }
   return errors;
 }
 
@@ -90,9 +85,9 @@ function buildSearchParams(
   if (filters.eventType !== '') {
     params.eventType = filters.eventType;
   }
-  const personId = filters.personId.trim();
-  if (personId.length > 0) {
-    params.personId = personId;
+  const search = filters.search.trim();
+  if (search.length > 0) {
+    params.search = search;
   }
   return params;
 }
@@ -167,35 +162,41 @@ function FilterForm({ values, errors, onChange, onSubmit, onReset }: FilterFormP
         </SelectNative>
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="audit-person">{t('audit.filterPerson')}</Label>
+        <div className="flex items-center gap-1">
+          <Label htmlFor="audit-person">{t('audit.filterPerson')}</Label>
+          <TooltipProvider delayDuration={0}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="-my-0.5 size-4 min-h-0 rounded-full p-0 text-muted-foreground hover:text-foreground"
+                  aria-label={t('audit.filterPersonHelpLabel')}
+                >
+                  <InfoIcon className="size-4" aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-56 text-xs leading-relaxed">
+                {t('audit.filterPersonHint')}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
         <Input
           id="audit-person"
-          name="personId"
+          name="search"
           type="text"
-          value={values.personId}
+          value={values.search}
           placeholder={t('audit.filterPersonPlaceholder')}
-          aria-invalid={errors.person !== undefined ? true : undefined}
-          aria-describedby={
-            errors.person !== undefined
-              ? 'audit-person-hint audit-person-error'
-              : 'audit-person-hint'
-          }
           onChange={(event) => {
-            onChange({ personId: event.target.value });
+            onChange({ search: event.target.value });
           }}
         />
-        <p id="audit-person-hint" className="m-0 text-xs text-muted-foreground">
-          {t('audit.filterPersonHint')}
-        </p>
       </div>
       {errors.period !== undefined && (
         <Alert variant="danger" id="audit-period-error" className="col-span-full">
           <AlertDescription>{t(errors.period)}</AlertDescription>
-        </Alert>
-      )}
-      {errors.person !== undefined && (
-        <Alert variant="danger" id="audit-person-error" className="col-span-full">
-          <AlertDescription>{t(errors.person)}</AlertDescription>
         </Alert>
       )}
     </FilterBar>
@@ -340,15 +341,12 @@ export function AuditLogPage({ auditApi, accessToken }: AuditLogPageProps) {
     if (next.fromDate !== undefined || next.toDate !== undefined) {
       setErrors((current) => ({ ...current, period: undefined }));
     }
-    if (next.personId !== undefined) {
-      setErrors((current) => ({ ...current, person: undefined }));
-    }
   }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const validation = validateFilters(filters);
-    if (validation.period !== undefined || validation.person !== undefined) {
+    if (validation.period !== undefined) {
       setErrors(validation);
       return;
     }

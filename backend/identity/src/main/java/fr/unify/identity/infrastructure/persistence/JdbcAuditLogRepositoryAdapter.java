@@ -3,6 +3,7 @@ package fr.unify.identity.infrastructure.persistence;
 import fr.unify.identity.application.AuditLogQuery;
 import fr.unify.identity.application.AuditLogRepository;
 import fr.unify.identity.application.AuditPageResult;
+import fr.unify.identity.application.AuditPersonSearch;
 import fr.unify.identity.domain.AuditEntry;
 import fr.unify.identity.domain.AuditEventType;
 import java.sql.PreparedStatement;
@@ -115,6 +116,9 @@ public class JdbcAuditLogRepositoryAdapter implements AuditLogRepository {
       where.append(" and person_pseudonym = ?");
       parameters.add(query.personPseudonym());
     }
+    if (query.personSearch() != null) {
+      appendPersonSearch(where, parameters, query.personSearch());
+    }
     Long total =
         jdbcTemplate.queryForObject(
             "select count(*) from audit_logs" + where, Long.class, parameters.toArray());
@@ -135,6 +139,28 @@ public class JdbcAuditLogRepositoryAdapter implements AuditLogRepository {
     int totalPages =
         query.size() == 0 ? 0 : (int) ((totalElements + query.size() - 1) / query.size());
     return new AuditPageResult(items, query.page(), query.size(), totalElements, totalPages);
+  }
+
+  private static void appendPersonSearch(
+      StringBuilder where, List<Object> parameters, AuditPersonSearch search) {
+    List<String> clauses = new ArrayList<>();
+    if (!search.actorSubjects().isEmpty()) {
+      clauses.add("actor in (" + placeholders(search.actorSubjects().size()) + ")");
+    }
+    if (!search.personPseudonyms().isEmpty()) {
+      clauses.add("person_pseudonym in (" + placeholders(search.personPseudonyms().size()) + ")");
+    }
+    if (clauses.isEmpty()) {
+      where.append(" and 1 = 0");
+      return;
+    }
+    where.append(" and (").append(String.join(" or ", clauses)).append(")");
+    parameters.addAll(search.actorSubjects());
+    parameters.addAll(search.personPseudonyms());
+  }
+
+  private static String placeholders(int count) {
+    return String.join(", ", Collections.nCopies(count, "?"));
   }
 
   @Override
