@@ -1,8 +1,9 @@
-import { SearchXIcon, UsersIcon } from 'lucide-react';
+import { InfoIcon, SearchXIcon, UsersIcon } from 'lucide-react';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { DataTable, type DataTableColumn } from '@/components/patterns/data-table';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { FilterBar } from '@/components/patterns/filter-bar';
@@ -254,7 +255,27 @@ export function PersonsPage({
         onSubmit={handleSearchSubmit}
       >
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="person-search">{t('persons.searchLabel')}</Label>
+          <div className="flex items-center gap-1">
+            <Label htmlFor="person-search">{t('persons.searchLabel')}</Label>
+            <TooltipProvider delayDuration={0}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="-my-0.5 size-4 min-h-0 rounded-full p-0 text-muted-foreground hover:text-foreground"
+                    aria-label={t('persons.searchHelpLabel')}
+                  >
+                    <InfoIcon className="size-4" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-56 text-xs leading-relaxed">
+                  {t('persons.searchHint')}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </div>
           <Input
             id="person-search"
             name="search"
