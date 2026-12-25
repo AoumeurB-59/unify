@@ -33,7 +33,8 @@ public record ApiError(
               "PROFILE_NOT_ASSIGNED",
               "SELF_SERVICE_PROFILE_REQUIRED",
               "ACCOUNT_ALREADY_DISABLED",
-              "ACCOUNT_ALREADY_ACTIVE"
+              "ACCOUNT_ALREADY_ACTIVE",
+              "PERSON_ANONYMIZED"
             },
             requiredMode = Schema.RequiredMode.REQUIRED)
         String code,

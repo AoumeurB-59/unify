@@ -35,15 +35,23 @@ public final class Person {
   private final LocalDate birthDate;
   private final String email;
   private final String phone;
+  private final boolean anonymized;
 
   private Person(
-      UUID id, String lastName, String firstName, LocalDate birthDate, String email, String phone) {
+      UUID id,
+      String lastName,
+      String firstName,
+      LocalDate birthDate,
+      String email,
+      String phone,
+      boolean anonymized) {
     this.id = Objects.requireNonNull(id, "id");
     this.lastName = Objects.requireNonNull(lastName, "lastName");
     this.firstName = Objects.requireNonNull(firstName, "firstName");
     this.birthDate = Objects.requireNonNull(birthDate, "birthDate");
     this.email = Objects.requireNonNull(email, "email");
     this.phone = phone;
+    this.anonymized = anonymized;
   }
 
   /** Crée une Personne après validation des champs et normalisation de l'e-mail. */
@@ -64,13 +72,20 @@ public final class Person {
         normalizedFirstName,
         birthDate,
         normalizedEmail,
-        normalizedPhone);
+        normalizedPhone,
+        false);
   }
 
   /** Reconstitue une Personne lue depuis la persistance (données déjà validées). */
   public static Person reconstitute(
-      UUID id, String lastName, String firstName, LocalDate birthDate, String email, String phone) {
-    return new Person(id, lastName, firstName, birthDate, email, phone);
+      UUID id,
+      String lastName,
+      String firstName,
+      LocalDate birthDate,
+      String email,
+      String phone,
+      boolean anonymized) {
+    return new Person(id, lastName, firstName, birthDate, email, phone, anonymized);
   }
 
   public UUID id() {
@@ -97,6 +112,46 @@ public final class Person {
     return phone;
   }
 
+  /** Indique si cette Personne a été irréversiblement anonymisée (ADR 0027). */
+  public boolean anonymized() {
+    return anonymized;
+  }
+
+  /**
+   * Modifie les seuls champs éditables (nom, prénom, téléphone) en validant et normalisant les
+   * valeurs comme à la création, sans jamais toucher à l'identifiant, à la date de naissance ni à
+   * l'e-mail. Une Personne anonymisée ne peut plus être modifiée.
+   */
+  public PersonUpdate update(String lastName, String firstName, String phone) {
+    if (anonymized) {
+      throw new PersonAnonymizedException(id);
+    }
+    List<PersonFieldError> errors = new ArrayList<>();
+    String normalizedLastName = requiredText(lastName, "lastName", MAX_NAME_LENGTH, errors);
+    String normalizedFirstName = requiredText(firstName, "firstName", MAX_NAME_LENGTH, errors);
+    String normalizedPhone = normalizePhone(phone, errors);
+    if (!errors.isEmpty()) {
+      throw new PersonValidationException(errors);
+    }
+    List<String> changedFields = new ArrayList<>();
+    if (!Objects.equals(this.lastName, normalizedLastName)) {
+      changedFields.add("lastName");
+    }
+    if (!Objects.equals(this.firstName, normalizedFirstName)) {
+      changedFields.add("firstName");
+    }
+    if (!Objects.equals(this.phone, normalizedPhone)) {
+      changedFields.add("phone");
+    }
+    if (changedFields.isEmpty()) {
+      return new PersonUpdate(this, changedFields);
+    }
+    Person updated =
+        new Person(
+            id, normalizedLastName, normalizedFirstName, birthDate, email, normalizedPhone, false);
+    return new PersonUpdate(updated, changedFields);
+  }
+
   /**
    * Retourne une copie irréversiblement anonymisée de cette Personne (ADR 0027, ticket 11) :
    * l'identité civile et les coordonnées sont remplacées par des valeurs neutres non
@@ -111,7 +166,8 @@ public final class Person {
         ANONYMIZED_NAME,
         ANONYMIZED_BIRTH_DATE,
         "anonyme-" + UUID.randomUUID() + "@" + ANONYMIZED_EMAIL_DOMAIN,
-        null);
+        null,
+        true);
   }
 
   private static String requiredText(

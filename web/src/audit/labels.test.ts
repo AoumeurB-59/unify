@@ -21,5 +21,11 @@ describe('libellés des types d’événements d’audit', () => {
     );
     expect(auditEventLabel((key) => translate('fr', key), 'ACCESS_DENIED')).toBe('Accès refusé');
     expect(auditEventLabel((key) => translate('ar', key), 'ACCESS_DENIED')).toBe('رفض الوصول');
+    expect(auditEventLabel((key) => translate('fr', key), 'PERSON_UPDATED')).toBe(
+      'Personne modifiée',
+    );
+    expect(auditEventLabel((key) => translate('ar', key), 'PERSON_UPDATED')).toBe(
+      'تعديل بيانات شخص',
+    );
   });
 });

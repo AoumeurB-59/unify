@@ -1,6 +1,13 @@
 import { PersonApiError, type PersonFieldErrorDetail } from '../api/persons';
+import { ProfileApiError } from '../api/profile';
 import type { TranslationKey } from '../i18n/translations';
-import type { PersonField, PersonFormErrorCode, PersonFormErrors } from './validation';
+import type {
+  PersonField,
+  PersonFormErrorCode,
+  PersonFormErrors,
+  ProfileEditableField,
+  ProfileFormErrors,
+} from './validation';
 
 export type PersonLoadErrorReason = 'accessDenied' | 'sessionExpired' | 'notFound' | 'retryable';
 
@@ -67,10 +74,13 @@ const DETAIL_CODE_BY_NAME: Record<string, PersonFormErrorCode> = {
   INVALID_BIRTH_DATE: 'INVALID_BIRTH_DATE',
 };
 
-function mapFieldDetails(details: PersonFieldErrorDetail[]): PersonFormErrors {
-  const fieldErrors: PersonFormErrors = {};
+function mapFieldDetails<F extends string>(
+  details: PersonFieldErrorDetail[],
+  fieldsByName: Record<string, F>,
+): Partial<Record<F, PersonFormErrorCode>> {
+  const fieldErrors: Partial<Record<F, PersonFormErrorCode>> = {};
   for (const detail of details) {
-    const field = FIELD_BY_NAME[detail.field];
+    const field = fieldsByName[detail.field];
     if (field === undefined || fieldErrors[field] !== undefined) {
       continue;
     }
@@ -91,7 +101,7 @@ export function mapCreatePersonError(error: unknown): CreatePersonErrorMapping {
       return { fieldErrors: {}, generalError: 'auth.sessionExpired' };
     }
     if (error.code === 'VALIDATION_ERROR') {
-      const fieldErrors = mapFieldDetails(error.details);
+      const fieldErrors = mapFieldDetails(error.details, FIELD_BY_NAME);
       return {
         fieldErrors,
         generalError: Object.keys(fieldErrors).length === 0 ? 'persons.error.validation' : null,
@@ -102,4 +112,56 @@ export function mapCreatePersonError(error: unknown): CreatePersonErrorMapping {
     }
   }
   return { fieldErrors: {}, generalError: 'persons.error.create' };
+}
+
+export interface UpdateProfileErrorMapping {
+  fieldErrors: ProfileFormErrors;
+  generalError: TranslationKey | null;
+}
+
+const PROFILE_FIELD_BY_NAME: Record<string, ProfileEditableField> = {
+  lastName: 'lastName',
+  firstName: 'firstName',
+  phone: 'phone',
+};
+
+const PROFILE_ERROR_KEYS: Record<string, TranslationKey> = {
+  PERSON_ANONYMIZED: 'profile.error.anonymized',
+  ACCESS_DENIED: 'profile.error.accessDenied',
+  ACCOUNT_NOT_FOUND: 'profile.accountInactive',
+  INVALID_REQUEST: 'profile.error.invalidRequest',
+};
+
+function profileGeneralErrorKey(error: ProfileApiError): TranslationKey {
+  const key = error.code === null ? undefined : PROFILE_ERROR_KEYS[error.code];
+  if (key !== undefined) {
+    return key;
+  }
+  if (error.status === 401) {
+    return 'auth.sessionExpired';
+  }
+  if (error.status === 403) {
+    return 'profile.error.accessDenied';
+  }
+  if (error.status === 404) {
+    return 'profile.accountInactive';
+  }
+  if (error.status === 409) {
+    return 'profile.error.anonymized';
+  }
+  return 'profile.error.update';
+}
+
+export function mapUpdateProfileError(error: unknown): UpdateProfileErrorMapping {
+  if (!(error instanceof ProfileApiError)) {
+    return { fieldErrors: {}, generalError: 'profile.error.update' };
+  }
+  if (error.code === 'VALIDATION_ERROR') {
+    const fieldErrors = mapFieldDetails(error.details, PROFILE_FIELD_BY_NAME);
+    return {
+      fieldErrors,
+      generalError: Object.keys(fieldErrors).length === 0 ? 'profile.error.validation' : null,
+    };
+  }
+  return { fieldErrors: {}, generalError: profileGeneralErrorKey(error) };
 }

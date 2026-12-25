@@ -1,6 +1,10 @@
 import { apiConfig, type FetchLike } from './config';
+import { parseFieldErrorDetails, type FieldErrorDetail } from './errors';
 
 export type { FetchLike } from './config';
+export type { FieldErrorDetail } from './errors';
+
+export type PersonFieldErrorDetail = FieldErrorDetail;
 
 export interface Person {
   id: string;
@@ -31,11 +35,6 @@ export interface CreatePersonInput {
   birthDate: string;
   email: string;
   phone?: string;
-}
-
-export interface PersonFieldErrorDetail {
-  field: string;
-  code: string;
 }
 
 export interface PersonApi {
@@ -125,19 +124,6 @@ export function parsePersonPage(value: unknown): PersonPage {
   };
 }
 
-function parseErrorDetails(value: unknown): PersonFieldErrorDetail[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const details: PersonFieldErrorDetail[] = [];
-  for (const item of value as unknown[]) {
-    if (isRecord(item) && typeof item.field === 'string' && typeof item.code === 'string') {
-      details.push({ field: item.field, code: item.code });
-    }
-  }
-  return details;
-}
-
 async function toApiError(response: Response): Promise<PersonApiError> {
   let body: unknown = null;
   try {
@@ -149,7 +135,7 @@ async function toApiError(response: Response): Promise<PersonApiError> {
     return new PersonApiError(
       response.status,
       body.code,
-      parseErrorDetails(body.details),
+      parseFieldErrorDetails(body.details),
       typeof body.message === 'string' ? body.message : undefined,
     );
   }

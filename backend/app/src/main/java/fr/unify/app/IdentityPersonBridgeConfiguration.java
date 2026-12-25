@@ -8,6 +8,12 @@ import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.application.InvalidPersonDraftException;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonDraft;
+import fr.unify.identity.application.PersonProfileAnonymizedException;
+import fr.unify.identity.application.PersonProfileFieldError;
+import fr.unify.identity.application.PersonProfileUpdate;
+import fr.unify.identity.application.PersonProfileUpdatePort;
+import fr.unify.identity.application.PersonProfileUpdateResult;
+import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
 import fr.unify.identity.application.PersonSearchMatcher;
@@ -21,13 +27,19 @@ import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.LinkedAccountAnonymizationPort;
 import fr.unify.person.application.NewPerson;
 import fr.unify.person.application.PersonAuditPort;
+import fr.unify.person.application.PersonNotFoundException;
 import fr.unify.person.application.PersonRepository;
+import fr.unify.person.application.UpdatePerson;
+import fr.unify.person.application.UpdatePersonDetailsUseCase;
 import fr.unify.person.domain.Person;
+import fr.unify.person.domain.PersonAnonymizedException;
+import fr.unify.person.domain.PersonUpdate;
 import fr.unify.person.domain.PersonValidationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -79,6 +91,11 @@ class IdentityPersonBridgeConfiguration {
   }
 
   @Bean
+  PersonProfileUpdatePort personProfileUpdatePort(UpdatePersonDetailsUseCase updatePersonDetails) {
+    return (personId, update) -> updatePerson(personId, update, updatePersonDetails);
+  }
+
+  @Bean
   CurrentActorPort personCurrentActorPort(CurrentSubjectPort currentSubject) {
     return currentSubject::currentSubject;
   }
@@ -122,8 +139,34 @@ class IdentityPersonBridgeConfiguration {
     }
   }
 
+  private static PersonProfileUpdateResult updatePerson(
+      UUID personId, PersonProfileUpdate update, UpdatePersonDetailsUseCase updatePersonDetails) {
+    try {
+      PersonUpdate result =
+          updatePersonDetails.update(
+              personId, new UpdatePerson(update.lastName(), update.firstName(), update.phone()));
+      return new PersonProfileUpdateResult(summary(result.person()), result.changedFields());
+    } catch (PersonValidationException exception) {
+      List<PersonProfileFieldError> errors =
+          exception.errors().stream()
+              .map(error -> new PersonProfileFieldError(error.field(), error.code()))
+              .toList();
+      throw new PersonProfileValidationException(errors);
+    } catch (PersonAnonymizedException exception) {
+      throw new PersonProfileAnonymizedException();
+    } catch (PersonNotFoundException exception) {
+      throw new IllegalStateException(
+          "Personne introuvable pour le Compte utilisateur : " + personId, exception);
+    }
+  }
+
   private static PersonSummary summary(Person person) {
     return new PersonSummary(
-        person.id(), person.lastName(), person.firstName(), person.birthDate(), person.email());
+        person.id(),
+        person.lastName(),
+        person.firstName(),
+        person.birthDate(),
+        person.email(),
+        person.phone());
   }
 }

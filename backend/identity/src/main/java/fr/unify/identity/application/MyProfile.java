@@ -9,8 +9,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Profil de l'utilisateur authentifié : son identité, son e-mail et ses Profils (cumulables,
- * incluant toujours le Profil self-service).
+ * Profil de l'utilisateur authentifié : son identité, son e-mail, son téléphone facultatif et ses
+ * Profils (cumulables, incluant toujours le Profil self-service).
  */
 public record MyProfile(
     UUID personId,
@@ -18,6 +18,7 @@ public record MyProfile(
     String firstName,
     LocalDate birthDate,
     String email,
+    String phone,
     Set<Profile> profiles) {
 
   public MyProfile {

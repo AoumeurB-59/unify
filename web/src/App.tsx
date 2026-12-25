@@ -155,6 +155,13 @@ interface AppContentProps extends Required<AppProps> {
   navigate: (route: AppRoute) => void;
 }
 
+function shellDisplayName(
+  user: AuthenticatedUser,
+  editedName: { token: string; name: string } | null,
+): string {
+  return editedName?.token === user.accessToken ? editedName.name : user.name;
+}
+
 function AppContent({
   auth,
   profileApi,
@@ -169,6 +176,10 @@ function AppContent({
   const { language } = useI18n();
   const { state, actionError, login, logout, checkSession } = useAuthSession(auth);
   const [profileSnapshot, setProfileSnapshot] = useState<ProfileSnapshot | null>(null);
+  const [editedShellName, setEditedShellName] = useState<{
+    token: string;
+    name: string;
+  } | null>(null);
   const authenticatedUser = state.status === 'authenticated' ? state.user : null;
 
   const handleProfileResolved = useCallback(
@@ -222,12 +233,13 @@ function AppContent({
 
   const profile = resolvedProfile(state.user, profileSnapshot);
   const isAdmin = profile?.profiles.includes('ADMINISTRATEUR') ?? false;
+  const shellUserName = shellDisplayName(state.user, editedShellName);
 
   return (
     <>
       <SkipLink />
       <AppShell
-        userName={state.user.name}
+        userName={shellUserName}
         profiles={profile?.profiles ?? []}
         route={route}
         onNavigate={navigate}
@@ -249,6 +261,12 @@ function AppContent({
           onNavigate={navigate}
           onSessionCheck={checkSession}
           onProfileResolved={handleProfileResolved}
+          onProfileUpdated={(updated) => {
+            setEditedShellName({
+              token: state.user.accessToken,
+              name: `${updated.firstName} ${updated.lastName}`.trim(),
+            });
+          }}
         />
       </AppShell>
     </>
