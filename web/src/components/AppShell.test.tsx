@@ -18,6 +18,13 @@ interface RenderShellOptions {
   onLogout?: () => void;
 }
 
+function precedes(first: Element | null, second: Node): boolean {
+  return (
+    first !== null &&
+    (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  );
+}
+
 function renderShell({
   userName = 'Marie Dupont',
   profiles = ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
@@ -101,6 +108,27 @@ describe('AppShell', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: 'Contenu de la page' }),
     ).toBeInTheDocument();
+  }, 30_000);
+
+  it('place la carte utilisateur et le bouton de réduction en haut de la barre latérale', () => {
+    renderShell();
+
+    const sidebar = document.querySelector<HTMLElement>('[data-slot="app-sidebar"]');
+    if (sidebar === null) {
+      throw new Error('Barre latérale introuvable');
+    }
+    const userCard = sidebar.querySelector('[data-slot="user-card"]');
+    const navigation = within(sidebar).getByRole('navigation', {
+      name: 'Navigation principale',
+    });
+    const collapseButton = screen.getByRole('button', { name: 'Réduire la navigation' });
+
+    if (userCard === null) {
+      throw new Error('Carte utilisateur introuvable');
+    }
+    expect(precedes(collapseButton, userCard)).toBe(true);
+    expect(precedes(userCard, navigation)).toBe(true);
+    expect(precedes(collapseButton, navigation)).toBe(true);
   }, 30_000);
 
   it('navigue au clic simple et déclenche la déconnexion', () => {
@@ -199,6 +227,9 @@ describe('AppShell', () => {
     const mobileNavigation = within(dialog).getByRole('navigation', {
       name: 'Navigation principale',
     });
+    const mobileUserCard = dialog.querySelector('[data-slot="user-card"]');
+    expect(mobileUserCard).not.toBeNull();
+    expect(precedes(mobileUserCard, mobileNavigation)).toBe(true);
     expect(within(mobileNavigation).getByRole('link', { name: 'Tableau de bord' })).toHaveAttribute(
       'aria-current',
       'page',
