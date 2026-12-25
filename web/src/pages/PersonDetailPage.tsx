@@ -1,5 +1,7 @@
-import { buttonVariants } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
+import { PageHeader } from '@/components/patterns/page-header';
 import type { UserAccountApi } from '../api/accounts';
 import type { Person, PersonApi } from '../api/persons';
 import { PersonAccountSection } from '../components/PersonAccountSection';
@@ -25,21 +27,21 @@ interface PersonDetailPageProps {
 function PersonDetails({ person }: { person: Person }) {
   const { t } = useI18n();
   return (
-    <dl className="grid grid-cols-[minmax(9rem,max-content)_1fr] gap-x-5 gap-y-2 rounded-xl border border-border bg-card p-5">
-      <dt>{t('persons.lastName')}</dt>
-      <dd>{person.lastName}</dd>
-      <dt>{t('persons.firstName')}</dt>
-      <dd>{person.firstName}</dd>
-      <dt>{t('persons.birthDate')}</dt>
-      <dd>
+    <dl className="grid grid-cols-[minmax(7rem,max-content)_minmax(0,1fr)] gap-x-6 gap-y-3 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm">
+      <dt className="text-sm font-medium text-muted-foreground">{t('persons.lastName')}</dt>
+      <dd className="m-0 text-foreground">{person.lastName}</dd>
+      <dt className="text-sm font-medium text-muted-foreground">{t('persons.firstName')}</dt>
+      <dd className="m-0 text-foreground">{person.firstName}</dd>
+      <dt className="text-sm font-medium text-muted-foreground">{t('persons.birthDate')}</dt>
+      <dd className="m-0 text-foreground tabular-nums">
         <bdi>{formatIsoDate(person.birthDate)}</bdi>
       </dd>
-      <dt>{t('persons.email')}</dt>
-      <dd>
+      <dt className="text-sm font-medium text-muted-foreground">{t('persons.email')}</dt>
+      <dd className="m-0 break-all text-foreground">
         <bdi>{person.email}</bdi>
       </dd>
-      <dt>{t('persons.phone')}</dt>
-      <dd>
+      <dt className="text-sm font-medium text-muted-foreground">{t('persons.phone')}</dt>
+      <dd className="m-0 text-foreground">
         <bdi>{person.phone ?? t('persons.notProvided')}</bdi>
       </dd>
     </dl>
@@ -89,11 +91,7 @@ export function PersonDetailPage({
 
   let content;
   if (state.status === 'loading') {
-    content = (
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('persons.detailLoading')}
-      </p>
-    );
+    content = <LoadingSkeleton label={t('persons.detailLoading')} variant="list" rows={3} />;
   } else if (state.status === 'error') {
     content = <PersonLoadErrorPanel reason={state.reason} scope="detail" onRetry={handleRetry} />;
   } else {
@@ -119,13 +117,15 @@ export function PersonDetailPage({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2>{t('persons.detailTitle')}</h2>
-        <button type="button" className={buttonVariants({ variant: 'secondary' })} onClick={onBack}>
-          {t('persons.backToList')}
-        </button>
-      </div>
+    <div className="space-y-8">
+      <PageHeader
+        title={t('persons.detailTitle')}
+        actions={
+          <Button type="button" variant="secondary" onClick={onBack}>
+            {t('persons.backToList')}
+          </Button>
+        }
+      />
       {content}
     </div>
   );

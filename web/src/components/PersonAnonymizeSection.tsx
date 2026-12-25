@@ -1,5 +1,6 @@
-import { buttonVariants } from '@/components/ui/button';
 import { useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import type { Person, PersonApi } from '../api/persons';
 import { mapAnonymizeError } from '../accounts/errors';
 import { useI18n } from '../i18n/I18nProvider';
@@ -58,29 +59,30 @@ export function PersonAnonymizeSection({
   }
 
   return (
-    <section className="mt-7 space-y-3" aria-labelledby={TITLE_ID}>
-      <h3 id={TITLE_ID}>{t('accounts.rgpdTitle')}</h3>
-      <p className="text-sm text-muted-foreground">{t('accounts.rgpdHint')}</p>
+    <section
+      className="space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6"
+      aria-labelledby={TITLE_ID}
+    >
+      <div className="space-y-1">
+        <h3 id={TITLE_ID}>{t('accounts.rgpdTitle')}</h3>
+        <p className="m-0 text-sm text-muted-foreground">{t('accounts.rgpdHint')}</p>
+      </div>
       {success && (
-        <p
-          role="status"
-          className="mb-4 rounded-md border-s-4 border-primary bg-secondary px-4 py-3 text-sm font-semibold text-foreground"
-        >
-          {t('accounts.success.personAnonymized')}
-        </p>
+        <Alert variant="success" role="status">
+          <AlertDescription>{t('accounts.success.personAnonymized')}</AlertDescription>
+        </Alert>
       )}
       {error !== null && (
-        <p
-          role="alert"
-          className="rounded-md border-s-4 border-destructive bg-[var(--color-danger-surface)] px-4 py-3 text-sm text-destructive"
-        >
-          {t(error)}
-        </p>
+        <Alert variant="danger">
+          <AlertDescription>{t(error)}</AlertDescription>
+        </Alert>
       )}
       {!success && (
-        <button type="button" className={buttonVariants()} onClick={openDialog}>
-          {t('accounts.anonymizeButton')}
-        </button>
+        <div>
+          <Button type="button" variant="destructive" onClick={openDialog}>
+            {t('accounts.anonymizeButton')}
+          </Button>
+        </div>
       )}
       {confirming && (
         <ConfirmDialog

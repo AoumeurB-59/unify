@@ -1,16 +1,13 @@
+import { SearchXIcon, UsersIcon } from 'lucide-react';
+import { useEffect, useState, type SubmitEvent } from 'react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { buttonVariants } from '@/components/ui/button';
-import { useEffect, useState, type SubmitEvent } from 'react';
+import { DataTable, type DataTableColumn } from '@/components/patterns/data-table';
+import { EmptyState } from '@/components/patterns/empty-state';
+import { FilterBar } from '@/components/patterns/filter-bar';
+import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
+import { PageHeader } from '@/components/patterns/page-header';
 import {
   DEFAULT_PERSON_PAGE_SIZE,
   type Person,
@@ -45,80 +42,86 @@ interface PersonsTableProps {
 function PersonsTable({ data, onOpenPerson, onPreviousPage, onNextPage }: PersonsTableProps) {
   const { t } = useI18n();
 
+  const columns: readonly DataTableColumn<Person>[] = [
+    {
+      key: 'lastName',
+      header: t('persons.columnLastName'),
+      cell: (person) => person.lastName,
+    },
+    {
+      key: 'firstName',
+      header: t('persons.columnFirstName'),
+      cell: (person) => person.firstName,
+    },
+    {
+      key: 'birthDate',
+      header: t('persons.columnBirthDate'),
+      cell: (person) => <bdi className="tabular-nums">{formatIsoDate(person.birthDate)}</bdi>,
+    },
+    {
+      key: 'email',
+      header: t('persons.columnEmail'),
+      cell: (person) => <bdi>{person.email}</bdi>,
+    },
+    {
+      key: 'phone',
+      header: t('persons.columnPhone'),
+      cell: (person) => <bdi>{person.phone ?? t('persons.notProvided')}</bdi>,
+    },
+    {
+      key: 'actions',
+      header: t('persons.columnActions'),
+      cell: (person) => (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            onOpenPerson(person.id);
+          }}
+          aria-label={t('persons.openDetailFor', {
+            name: `${person.firstName} ${person.lastName}`,
+          })}
+        >
+          {t('persons.openDetail')}
+        </Button>
+      ),
+    },
+  ];
+
   return (
     <>
-      <Table>
-        <TableCaption>{t('persons.tableCaption')}</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">{t('persons.columnLastName')}</TableHead>
-            <TableHead scope="col">{t('persons.columnFirstName')}</TableHead>
-            <TableHead scope="col">{t('persons.columnBirthDate')}</TableHead>
-            <TableHead scope="col">{t('persons.columnEmail')}</TableHead>
-            <TableHead scope="col">{t('persons.columnPhone')}</TableHead>
-            <TableHead scope="col">{t('persons.columnActions')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.items.map((person: Person) => (
-            <TableRow key={person.id}>
-              <TableCell>{person.lastName}</TableCell>
-              <TableCell>{person.firstName}</TableCell>
-              <TableCell>
-                <bdi>{formatIsoDate(person.birthDate)}</bdi>
-              </TableCell>
-              <TableCell>
-                <bdi>{person.email}</bdi>
-              </TableCell>
-              <TableCell>
-                <bdi>{person.phone ?? t('persons.notProvided')}</bdi>
-              </TableCell>
-              <TableCell>
-                <button
-                  type="button"
-                  className={buttonVariants({ variant: 'secondary' })}
-                  onClick={() => {
-                    onOpenPerson(person.id);
-                  }}
-                  aria-label={t('persons.openDetailFor', {
-                    name: `${person.firstName} ${person.lastName}`,
-                  })}
-                >
-                  {t('persons.openDetail')}
-                </button>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable
+        caption={t('persons.tableCaption')}
+        columns={columns}
+        rows={data.items}
+        getRowKey={(person) => person.id}
+      />
 
       <nav
-        className="mt-4 flex flex-wrap items-center justify-between gap-3"
+        className="flex flex-wrap items-center justify-between gap-3"
         aria-label={t('persons.paginationLabel')}
       >
-        <button
-          type="button"
-          className={buttonVariants({ variant: 'secondary' })}
-          onClick={onPreviousPage}
-          disabled={data.page <= 0}
-        >
+        <Button type="button" variant="outline" onClick={onPreviousPage} disabled={data.page <= 0}>
           {t('persons.paginationPrevious')}
-        </button>
-        <p className="m-0 font-semibold text-muted-foreground">
-          {t('persons.paginationStatus', {
-            page: data.page + 1,
-            totalPages: data.totalPages,
-            total: data.totalElements,
-          })}
+        </Button>
+        <p className="m-0 text-sm font-semibold text-muted-foreground tabular-nums">
+          <bdi>
+            {t('persons.paginationStatus', {
+              page: data.page + 1,
+              totalPages: data.totalPages,
+              total: data.totalElements,
+            })}
+          </bdi>
         </p>
-        <button
+        <Button
           type="button"
-          className={buttonVariants({ variant: 'secondary' })}
+          variant="outline"
           onClick={onNextPage}
           disabled={data.page >= data.totalPages - 1}
         >
           {t('persons.paginationNext')}
-        </button>
+        </Button>
       </nav>
     </>
   );
@@ -144,20 +147,18 @@ function PersonsContent({
   const { t } = useI18n();
 
   if (state.status === 'loading') {
-    return (
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('persons.loading')}
-      </p>
-    );
+    return <LoadingSkeleton label={t('persons.loading')} variant="table" rows={5} />;
   }
   if (state.status === 'error') {
     return <PersonLoadErrorPanel reason={state.reason} scope="list" onRetry={onRetry} />;
   }
   if (state.data.items.length === 0) {
+    const isSearch = query.length > 0;
     return (
-      <p className="text-sm text-muted-foreground">
-        {t(query.length > 0 ? 'persons.emptySearch' : 'persons.empty')}
-      </p>
+      <EmptyState
+        icon={isSearch ? <SearchXIcon /> : <UsersIcon />}
+        title={t(isSearch ? 'persons.emptySearch' : 'persons.empty')}
+      />
     );
   }
   return (
@@ -233,17 +234,23 @@ export function PersonsPage({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2>{t('persons.title')}</h2>
-        <button type="button" className={buttonVariants()} onClick={onCreatePerson}>
-          {t('persons.createButton')}
-        </button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={t('persons.title')}
+        actions={
+          <Button type="button" onClick={onCreatePerson}>
+            {t('persons.createButton')}
+          </Button>
+        }
+      />
 
-      <form
-        className="mb-5 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4"
-        role="search"
+      <FilterBar
+        label={t('persons.title')}
+        actions={
+          <Button type="submit" variant="secondary">
+            {t('persons.searchButton')}
+          </Button>
+        }
         onSubmit={handleSearchSubmit}
       >
         <div className="flex flex-col gap-1.5">
@@ -259,10 +266,7 @@ export function PersonsPage({
             }}
           />
         </div>
-        <button type="submit" className={buttonVariants({ variant: 'secondary' })}>
-          {t('persons.searchButton')}
-        </button>
-      </form>
+      </FilterBar>
 
       <PersonsContent
         state={state}

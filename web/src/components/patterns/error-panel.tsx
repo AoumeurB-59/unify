@@ -3,13 +3,15 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type * as React from 'react';
 
-interface ErrorPanelProps {
+type ErrorPanelRetryProps =
+  | { onRetry: () => void; retryLabel: React.ReactNode }
+  | { onRetry?: undefined; retryLabel?: undefined };
+
+type ErrorPanelProps = ErrorPanelRetryProps & {
   message: React.ReactNode;
-  onRetry: () => void;
-  retryLabel: React.ReactNode;
   title?: React.ReactNode;
   className?: string;
-}
+};
 
 function ErrorPanel({ message, onRetry, retryLabel, title, className }: ErrorPanelProps) {
   return (
@@ -24,9 +26,11 @@ function ErrorPanel({ message, onRetry, retryLabel, title, className }: ErrorPan
         {title !== undefined && <AlertTitle>{title}</AlertTitle>}
         <AlertDescription>{message}</AlertDescription>
       </Alert>
-      <Button type="button" variant="secondary" onClick={onRetry}>
-        {retryLabel}
-      </Button>
+      {onRetry !== undefined && retryLabel !== undefined && (
+        <Button type="button" variant="secondary" onClick={onRetry}>
+          {retryLabel}
+        </Button>
+      )}
     </section>
   );
 }

@@ -54,7 +54,10 @@ describe('PersonsPage en français', () => {
     renderPersons({ api: makePersonApi({ listPersons }) });
 
     expect(screen.getByRole('heading', { level: 2, name: 'Personnes' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Chargement des Personnes…');
+    const loading = screen.getByRole('status');
+    expect(loading).toHaveTextContent('Chargement des Personnes…');
+    expect(loading).toHaveAttribute('aria-busy', 'true');
+    expect(loading).toHaveAttribute('aria-live', 'polite');
     expect(listPersons).toHaveBeenCalledWith(ACCESS_TOKEN, { page: 0, size: 20 });
 
     const martin = makePerson({
