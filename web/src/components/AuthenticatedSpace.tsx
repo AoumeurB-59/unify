@@ -1,4 +1,6 @@
-import { buttonVariants } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { ErrorPanel } from '@/components/patterns/error-panel';
+import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
 import { useEffect, useRef, useState } from 'react';
 import type { UserAccountApi } from '../api/accounts';
 import type { AuditApi } from '../api/audit';
@@ -49,9 +51,9 @@ function errorMessageKey(reason: ProfileErrorReason): TranslationKey {
 function AccessDeniedPanel({ messageKey }: { messageKey: TranslationKey }) {
   const { t } = useI18n();
   return (
-    <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
-      <p role="alert">{t(messageKey)}</p>
-    </section>
+    <Alert variant="danger" className="max-w-xl">
+      <AlertDescription>{t(messageKey)}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -239,22 +241,31 @@ export function AuthenticatedSpace({
 
   if (state.status === 'loading') {
     return (
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('dashboard.loading')}
-      </p>
+      <LoadingSkeleton
+        label={t('dashboard.loading')}
+        variant="card"
+        rows={3}
+        className="mx-auto max-w-xl"
+      />
     );
   }
 
   if (state.status === 'error') {
+    const message = t(errorMessageKey(state.reason));
+    if (state.reason === 'retryable') {
+      return (
+        <ErrorPanel
+          message={message}
+          onRetry={handleRetry}
+          retryLabel={t('profile.retry')}
+          className="mx-auto"
+        />
+      );
+    }
     return (
-      <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
-        <p role="alert">{t(errorMessageKey(state.reason))}</p>
-        {state.reason === 'retryable' && (
-          <button type="button" className={buttonVariants()} onClick={handleRetry}>
-            {t('profile.retry')}
-          </button>
-        )}
-      </section>
+      <Alert variant="danger" className="max-w-xl">
+        <AlertDescription>{message}</AlertDescription>
+      </Alert>
     );
   }
 

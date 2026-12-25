@@ -1,6 +1,10 @@
-import { buttonVariants } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Toaster } from '@/components/ui/sonner';
+import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
 import ShowcasePage from '@showcase';
+import { LogInIcon, ShieldCheckIcon } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
 import { httpUserAccountApi, type UserAccountApi } from './api/accounts';
 import { httpAuditApi, type AuditApi } from './api/audit';
@@ -11,6 +15,7 @@ import { httpProfileApi, type ProfileApi, type UserProfile } from './api/profile
 import { oidcAuthClient, type AuthClient, type AuthenticatedUser } from './auth/authClient';
 import { useAuthSession } from './auth/useAuthSession';
 import { AppHeader } from './components/AppHeader';
+import { AppShell } from './components/AppShell';
 import { AuthenticatedSpace } from './components/AuthenticatedSpace';
 import { useI18n } from './i18n/I18nProvider';
 import type { TranslationKey } from './i18n/translations';
@@ -28,16 +33,31 @@ export interface AppProps {
   loginHistoryApi?: LoginHistoryApi;
 }
 
-interface AdminAccess {
+interface ProfileSnapshot {
   token: string;
-  allowed: boolean;
+  profile: UserProfile | null;
 }
 
-function hasAdminAccess(user: AuthenticatedUser | null, access: AdminAccess | null): boolean {
-  if (user === null || access === null) {
-    return false;
+function resolvedProfile(
+  user: AuthenticatedUser,
+  access: ProfileSnapshot | null,
+): UserProfile | null {
+  if (access?.token !== user.accessToken) {
+    return null;
   }
-  return access.token === user.accessToken && access.allowed;
+  return access.profile;
+}
+
+function SkipLink() {
+  const { t } = useI18n();
+  return (
+    <a
+      className="sr-only focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-md focus:bg-primary focus:px-4 focus:font-semibold focus:text-primary-foreground"
+      href="#contenu"
+    >
+      {t('a11y.skipToContent')}
+    </a>
+  );
 }
 
 function ActionError({ error }: { error: TranslationKey | null }) {
@@ -46,12 +66,41 @@ function ActionError({ error }: { error: TranslationKey | null }) {
     return null;
   }
   return (
-    <p
-      role="alert"
-      className="rounded-md border-s-4 border-destructive bg-[var(--color-danger-surface)] px-4 py-3 text-sm text-destructive"
-    >
-      {t(error)}
-    </p>
+    <Alert variant="danger" className="w-full max-w-xl">
+      <AlertDescription>{t(error)}</AlertDescription>
+    </Alert>
+  );
+}
+
+function AuthLoading() {
+  const { t } = useI18n();
+  return (
+    <LoadingSkeleton
+      label={t('auth.loading')}
+      variant="card"
+      rows={2}
+      className="mx-auto max-w-xl"
+    />
+  );
+}
+
+interface LoginActionProps {
+  actionError: TranslationKey | null;
+  onLogin: () => void;
+}
+
+function LoginAction({ actionError, onLogin }: LoginActionProps) {
+  const { t } = useI18n();
+  return (
+    <>
+      <ActionError error={actionError} />
+      <div>
+        <Button type="button" onClick={onLogin}>
+          <LogInIcon aria-hidden="true" />
+          {t('auth.login')}
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -64,21 +113,40 @@ interface AnonymousScreenProps {
 function AnonymousScreen({ sessionExpired, actionError, onLogin }: AnonymousScreenProps) {
   const { t } = useI18n();
   return (
-    <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
-      <p className="text-lg font-semibold">{t('app.tagline')}</p>
-      {sessionExpired && (
-        <p
-          role="alert"
-          className="rounded-md border-s-4 border-destructive bg-[var(--color-danger-surface)] px-4 py-3 text-sm text-destructive"
+    <Card className="mx-auto w-full max-w-xl gap-4 p-6 sm:p-8">
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-primary"
         >
-          {t('auth.sessionExpired')}
-        </p>
+          <ShieldCheckIcon className="size-5" />
+        </span>
+        <p className="m-0 text-lg font-semibold text-card-foreground">{t('app.tagline')}</p>
+      </div>
+      {sessionExpired && (
+        <Alert variant="danger">
+          <AlertDescription>{t('auth.sessionExpired')}</AlertDescription>
+        </Alert>
       )}
-      <ActionError error={actionError} />
-      <button type="button" className={buttonVariants()} onClick={onLogin}>
-        {t('auth.login')}
-      </button>
-    </section>
+      <LoginAction actionError={actionError} onLogin={onLogin} />
+    </Card>
+  );
+}
+
+interface LoginErrorScreenProps {
+  actionError: TranslationKey | null;
+  onLogin: () => void;
+}
+
+function LoginErrorScreen({ actionError, onLogin }: LoginErrorScreenProps) {
+  const { t } = useI18n();
+  return (
+    <Card className="mx-auto w-full max-w-xl gap-4 p-6 sm:p-8">
+      <Alert variant="danger">
+        <AlertDescription>{t('auth.loginError')}</AlertDescription>
+      </Alert>
+      <LoginAction actionError={actionError} onLogin={onLogin} />
+    </Card>
   );
 }
 
@@ -98,9 +166,9 @@ function AppContent({
   route,
   navigate,
 }: AppContentProps) {
-  const { t, language } = useI18n();
+  const { language } = useI18n();
   const { state, actionError, login, logout, checkSession } = useAuthSession(auth);
-  const [adminAccess, setAdminAccess] = useState<AdminAccess | null>(null);
+  const [profileSnapshot, setProfileSnapshot] = useState<ProfileSnapshot | null>(null);
   const authenticatedUser = state.status === 'authenticated' ? state.user : null;
 
   const handleProfileResolved = useCallback(
@@ -108,10 +176,7 @@ function AppContent({
       if (authenticatedUser === null) {
         return;
       }
-      setAdminAccess({
-        token: authenticatedUser.accessToken,
-        allowed: profile?.profiles.includes('ADMINISTRATEUR') ?? false,
-      });
+      setProfileSnapshot({ token: authenticatedUser.accessToken, profile });
     },
     [authenticatedUser],
   );
@@ -124,34 +189,53 @@ function AppContent({
     void logout();
   }, [logout]);
 
-  let content: ReactNode;
-  if (state.status === 'loading') {
-    content = (
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('auth.loading')}
-      </p>
-    );
-  } else if (state.status === 'anonymous') {
-    content = (
-      <AnonymousScreen
-        sessionExpired={state.sessionExpired}
-        actionError={actionError}
-        onLogin={handleLogin}
-      />
-    );
-  } else if (state.status === 'error') {
-    content = (
-      <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
-        <p role="alert">{t('auth.loginError')}</p>
-        <ActionError error={actionError} />
-        <button type="button" className={buttonVariants()} onClick={handleLogin}>
-          {t('auth.login')}
-        </button>
-      </section>
-    );
-  } else {
-    content = (
+  if (state.status !== 'authenticated') {
+    let content: ReactNode;
+    if (state.status === 'loading') {
+      content = <AuthLoading />;
+    } else if (state.status === 'anonymous') {
+      content = (
+        <AnonymousScreen
+          sessionExpired={state.sessionExpired}
+          actionError={actionError}
+          onLogin={handleLogin}
+        />
+      );
+    } else {
+      content = <LoginErrorScreen actionError={actionError} onLogin={handleLogin} />;
+    }
+
+    return (
       <>
+        <SkipLink />
+        <AppHeader />
+        <main
+          id="contenu"
+          className="mx-auto w-full max-w-5xl px-4 py-8 outline-none md:px-6"
+          tabIndex={-1}
+        >
+          {content}
+        </main>
+      </>
+    );
+  }
+
+  const profile = resolvedProfile(state.user, profileSnapshot);
+  const isAdmin = profile?.profiles.includes('ADMINISTRATEUR') ?? false;
+
+  return (
+    <>
+      <SkipLink />
+      <AppShell
+        userName={state.user.name}
+        profiles={profile?.profiles ?? []}
+        route={route}
+        onNavigate={navigate}
+        onLogout={handleLogout}
+        canManagePersons={isAdmin}
+        canManagePermissions={isAdmin}
+        canViewAudit={isAdmin}
+      >
         <ActionError error={actionError} />
         <AuthenticatedSpace
           user={state.user}
@@ -166,37 +250,7 @@ function AppContent({
           onSessionCheck={checkSession}
           onProfileResolved={handleProfileResolved}
         />
-      </>
-    );
-  }
-
-  const authenticated = state.status === 'authenticated';
-
-  return (
-    <>
-      <a
-        className="sr-only focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:font-semibold focus:text-primary-foreground"
-        href="#contenu"
-      >
-        {t('a11y.skipToContent')}
-      </a>
-      <AppHeader
-        authenticated={authenticated}
-        route={route}
-        onNavigate={navigate}
-        onLogout={handleLogout}
-        userName={authenticated ? state.user.name : undefined}
-        canManagePersons={hasAdminAccess(authenticatedUser, adminAccess)}
-        canManagePermissions={hasAdminAccess(authenticatedUser, adminAccess)}
-        canViewAudit={hasAdminAccess(authenticatedUser, adminAccess)}
-      />
-      <main
-        id="contenu"
-        className="mx-auto w-full max-w-5xl px-4 py-8 outline-none md:px-6"
-        tabIndex={-1}
-      >
-        {content}
-      </main>
+      </AppShell>
     </>
   );
 }

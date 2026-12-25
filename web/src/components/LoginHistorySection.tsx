@@ -1,17 +1,15 @@
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { buttonVariants } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { DataTable, type DataTableColumn } from '@/components/patterns/data-table';
+import { EmptyState } from '@/components/patterns/empty-state';
+import { ErrorPanel } from '@/components/patterns/error-panel';
+import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
+import { HistoryIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   DEFAULT_LOGIN_HISTORY_PAGE_SIZE,
   type LoginHistoryApi,
+  type LoginHistoryEntry,
   type LoginHistoryPage,
 } from '../api/loginHistory';
 import {
@@ -30,75 +28,69 @@ type HistoryState =
   | { status: 'ready'; page: LoginHistoryPage }
   | { status: 'error'; reason: LoginHistoryErrorReason };
 
-interface LoginHistorySectionProps {
-  loginHistoryApi: LoginHistoryApi;
-  accessToken: string;
-}
-
-function LoginHistoryTable({
-  page,
-  onPrevious,
-  onNext,
-}: {
+interface LoginHistoryTableProps {
   page: LoginHistoryPage;
   onPrevious: () => void;
   onNext: () => void;
-}) {
+}
+
+function LoginHistoryTable({ page, onPrevious, onNext }: LoginHistoryTableProps) {
   const { t } = useI18n();
   if (page.items.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t('loginHistory.empty')}</p>;
+    return <EmptyState icon={<HistoryIcon />} title={t('loginHistory.empty')} />;
   }
+
+  const columns: readonly DataTableColumn<LoginHistoryEntry>[] = [
+    {
+      key: 'date',
+      header: t('loginHistory.columnDate'),
+      cell: (entry) => <bdi>{formatDateTime(entry.occurredAt)}</bdi>,
+    },
+    {
+      key: 'eventType',
+      header: t('loginHistory.columnEventType'),
+      cell: (entry) => auditEventLabel(t, entry.eventType),
+    },
+  ];
+
   return (
-    <>
-      <Table>
-        <TableCaption>{t('loginHistory.tableCaption')}</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">{t('loginHistory.columnDate')}</TableHead>
-            <TableHead scope="col">{t('loginHistory.columnEventType')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {page.items.map((entry) => (
-            <TableRow key={entry.id}>
-              <TableCell>
-                <bdi>{formatDateTime(entry.occurredAt)}</bdi>
-              </TableCell>
-              <TableCell>{auditEventLabel(t, entry.eventType)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+    <div className="space-y-4">
+      <DataTable
+        caption={t('loginHistory.tableCaption')}
+        columns={columns}
+        rows={page.items}
+        getRowKey={(entry) => entry.id}
+      />
       <nav
-        className="mt-4 flex flex-wrap items-center justify-between gap-3"
+        className="flex flex-wrap items-center justify-between gap-3"
         aria-label={t('loginHistory.paginationLabel')}
       >
-        <button
-          type="button"
-          className={buttonVariants({ variant: 'secondary' })}
-          onClick={onPrevious}
-          disabled={page.page <= 0}
-        >
+        <Button type="button" variant="secondary" onClick={onPrevious} disabled={page.page <= 0}>
           {t('loginHistory.paginationPrevious')}
-        </button>
-        <p className="m-0 font-semibold text-muted-foreground">
+        </Button>
+        <p className="m-0 text-sm font-semibold text-muted-foreground">
           {t('loginHistory.paginationStatus', {
             page: page.page + 1,
             totalPages: page.totalPages,
             total: page.totalElements,
           })}
         </p>
-        <button
+        <Button
           type="button"
-          className={buttonVariants({ variant: 'secondary' })}
+          variant="secondary"
           onClick={onNext}
           disabled={page.page >= page.totalPages - 1}
         >
           {t('loginHistory.paginationNext')}
-        </button>
+        </Button>
       </nav>
-    </>
+    </div>
   );
+}
+
+interface LoginHistorySectionProps {
+  loginHistoryApi: LoginHistoryApi;
+  accessToken: string;
 }
 
 export function LoginHistorySection({ loginHistoryApi, accessToken }: LoginHistorySectionProps) {
@@ -150,21 +142,28 @@ export function LoginHistorySection({ loginHistoryApi, accessToken }: LoginHisto
   let content;
   if (state.status === 'loading') {
     content = (
-      <p role="status" className="text-sm text-muted-foreground">
-        {t('loginHistory.loading')}
-      </p>
+      <LoadingSkeleton
+        label={t('loginHistory.loading')}
+        variant="table"
+        rows={3}
+        className="max-w-2xl"
+      />
     );
   } else if (state.status === 'error') {
-    content = (
-      <div className="flex max-w-xl flex-col items-start gap-3 rounded-xl border border-border bg-card p-6 text-card-foreground">
-        <p role="alert">{t(loginHistoryErrorKey(state.reason))}</p>
-        {state.reason === 'retryable' && (
-          <button type="button" className={buttonVariants()} onClick={handleRetry}>
-            {t('profile.retry')}
-          </button>
-        )}
-      </div>
-    );
+    const message = t(loginHistoryErrorKey(state.reason));
+    content =
+      state.reason === 'retryable' ? (
+        <ErrorPanel
+          message={message}
+          onRetry={handleRetry}
+          retryLabel={t('profile.retry')}
+          className="max-w-xl"
+        />
+      ) : (
+        <Alert variant="danger" className="max-w-xl">
+          <AlertDescription>{message}</AlertDescription>
+        </Alert>
+      );
   } else {
     content = (
       <LoginHistoryTable page={state.page} onPrevious={handlePrevious} onNext={handleNext} />
@@ -173,7 +172,9 @@ export function LoginHistorySection({ loginHistoryApi, accessToken }: LoginHisto
 
   return (
     <section className="mt-7 space-y-3" aria-labelledby={TITLE_ID}>
-      <h3 id={TITLE_ID}>{t('loginHistory.title')}</h3>
+      <h3 id={TITLE_ID} className="m-0">
+        {t('loginHistory.title')}
+      </h3>
       {content}
     </section>
   );
