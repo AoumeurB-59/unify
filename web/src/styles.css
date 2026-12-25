@@ -2,26 +2,47 @@
 @import 'tw-animate-css';
 
 /*
- * Les variables de couleurs et de police sont posées par applyTheme/applyLanguage
- * (web/src/preferences/theme.ts, web/src/i18n/I18nProvider.tsx), seule source de vérité.
- * Les valeurs système ci-dessous ne servent qu'avant l'exécution de React.
- * Les tokens shadcn/ui (--background, --primary, …) sont dérivés de ces variables.
+ * Les tokens de couleurs, typographie et forme sont posés sur la racine par
+ * applyDesignSystemTokens (web/src/design-system), seule source de vérité
+ * (défauts « Papier & Encre » + surcharge JSON facultative).
+ * Les valeurs de repli ci-dessous ne servent qu'avant l'exécution de React.
+ * Les tokens shadcn/ui (--background, --primary, …) dérivent des variables --color-*.
  */
 :root {
   --font-family-base: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  --font-family-latin: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  --font-family-arabic: 'Noto Sans Arabic', 'Segoe UI', Tahoma, Arial, sans-serif;
+  --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-size-base: 16px;
+  --font-weight-heading: 600;
+  --letter-spacing-heading: -0.02em;
+  --line-height-base: 1.5;
+
   --color-background: Canvas;
   --color-surface: Canvas;
   --color-surface-muted: ButtonFace;
   --color-text: CanvasText;
   --color-text-muted: GrayText;
-  --color-primary: LinkText;
-  --color-on-primary: Canvas;
   --color-border: ButtonBorder;
+  --color-border-strong: ButtonBorder;
+  --color-primary: LinkText;
+  --color-secondary: LinkText;
+  --color-accent: LinkText;
+  --color-on-primary: Canvas;
+  --color-on-secondary: Canvas;
+  --color-on-accent: Canvas;
   --color-focus: Highlight;
-  --color-danger-text: MarkText;
+  --color-danger: MarkText;
   --color-danger-surface: Canvas;
+  --color-success: MarkText;
+  --color-success-surface: Canvas;
+  --color-warning: MarkText;
+  --color-warning-surface: Canvas;
+  --color-info: MarkText;
+  --color-info-surface: Canvas;
 
-  --radius: 0.5rem;
+  --radius: 0.75rem;
+  --overlay: color-mix(in oklab, var(--color-background) 20%, black);
 
   --background: var(--color-background);
   --foreground: var(--color-text);
@@ -37,15 +58,26 @@
   --muted-foreground: var(--color-text-muted);
   --accent: var(--color-surface-muted);
   --accent-foreground: var(--color-text);
-  --destructive: var(--color-danger-text);
-  --destructive-foreground: var(--color-on-primary);
+  --destructive: var(--color-danger);
+  --destructive-foreground: var(--color-surface);
   --border: var(--color-border);
-  --input: var(--color-border);
+  --input: var(--color-border-strong);
   --ring: var(--color-focus);
+  --brand-secondary: var(--color-secondary);
+  --brand-accent: var(--color-accent);
+  --border-strong: var(--color-border-strong);
+  --focus: var(--color-focus);
+  --danger: var(--color-danger);
+  --danger-surface: var(--color-danger-surface);
+  --success: var(--color-success);
+  --success-surface: var(--color-success-surface);
+  --warning: var(--color-warning);
+  --warning-surface: var(--color-warning-surface);
+  --info: var(--color-info);
+  --info-surface: var(--color-info-surface);
 
   color-scheme: light dark;
   font-family: var(--font-family-base);
-  line-height: 1.5;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -59,6 +91,7 @@
 
 @theme inline {
   --font-sans: var(--font-family-base);
+  --font-mono: var(--font-family-mono);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -80,6 +113,21 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --color-overlay: var(--overlay);
+  --color-brand-primary: var(--color-primary);
+  --color-brand-secondary: var(--brand-secondary);
+  --color-brand-accent: var(--brand-accent);
+  --color-border-strong: var(--border-strong);
+  --color-focus: var(--focus);
+  --color-danger: var(--danger);
+  --color-danger-surface: var(--danger-surface);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-info: var(--info);
+  --color-info-surface: var(--info-surface);
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -91,14 +139,13 @@
     @apply border-border outline-ring/50;
   }
 
-  :root[lang='ar'] {
-    line-height: 1.7;
-  }
   h1,
   h2,
   h3,
   h4 {
-    @apply font-semibold tracking-tight text-foreground;
+    @apply text-foreground;
+    font-weight: var(--font-weight-heading);
+    letter-spacing: var(--letter-spacing-heading);
   }
 
   h2 {
@@ -113,11 +160,15 @@
     @apply text-base;
   }
 
+  html {
+    font-size: var(--font-size-base, 16px);
+  }
+
   body {
     @apply bg-background font-sans text-foreground;
     margin: 0;
     min-height: 100vh;
-    line-height: 1.5;
+    line-height: var(--line-height-base);
     text-align: start;
   }
 

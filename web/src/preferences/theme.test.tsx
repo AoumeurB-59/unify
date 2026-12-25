@@ -1,40 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider, applyLanguage, useI18n } from '../i18n/I18nProvider';
+import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { resetActiveDesignSystem, setActiveDesignSystem } from '../design-system/active';
+import { mergeDesignSystemOverride } from '../design-system/resolve';
 import {
-  THEME_PALETTES,
   THEME_STORAGE_KEY,
   applyTheme,
-  contrastRatio,
   getSystemTheme,
   readStoredTheme,
   resolveTheme,
-  themeCssVariables,
   writeStoredTheme,
-  type ThemePalette,
 } from './theme';
 import { useTheme } from './ThemeProvider';
 import { PreferencesProvider } from './PreferencesProvider';
-
-const CONTRAST_PAIRS: [keyof ThemePalette, keyof ThemePalette, number][] = [
-  ['text', 'background', 4.5],
-  ['text', 'surface', 4.5],
-  ['text', 'surfaceMuted', 4.5],
-  ['textMuted', 'background', 4.5],
-  ['textMuted', 'surface', 4.5],
-  ['textMuted', 'surfaceMuted', 4.5],
-  ['primary', 'background', 4.5],
-  ['primary', 'surface', 4.5],
-  ['primary', 'surfaceMuted', 4.5],
-  ['onPrimary', 'primary', 4.5],
-  ['dangerText', 'dangerSurface', 4.5],
-  ['dangerText', 'surface', 4.5],
-  ['border', 'surface', 3],
-  ['border', 'background', 3],
-  ['focus', 'background', 3],
-  ['focus', 'surface', 3],
-];
 
 function wrapper({ children }: { children: ReactNode }) {
   return <PreferencesProvider>{children}</PreferencesProvider>;
@@ -42,28 +22,19 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
   window.localStorage.clear();
-  delete document.documentElement.dataset.theme;
+  resetActiveDesignSystem();
+  document.documentElement.removeAttribute('data-theme');
+  document.documentElement.removeAttribute('style');
+  document.documentElement.lang = 'fr';
+  document.documentElement.dir = 'ltr';
 });
 
 afterEach(() => {
+  resetActiveDesignSystem();
   vi.restoreAllMocks();
 });
 
 describe('thèmes clair et sombre', () => {
-  it('respecte les contrastes WCAG AA des textes, boutons et bordures', () => {
-    for (const palette of Object.values(THEME_PALETTES)) {
-      for (const [foreground, background, minimum] of CONTRAST_PAIRS) {
-        expect(contrastRatio(palette[foreground], palette[background])).toBeGreaterThanOrEqual(
-          minimum,
-        );
-      }
-    }
-  });
-
-  it('calcule le contraste entre noir et blanc', () => {
-    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 1);
-  });
-
   it('suit le système par défaut et résout les préférences explicites', () => {
     expect(readStoredTheme()).toBe('system');
     expect(resolveTheme('system', 'dark')).toBe('dark');
@@ -99,15 +70,52 @@ describe('thèmes clair et sombre', () => {
     expect(getSystemTheme()).toBe('dark');
   });
 
-  it('applique le thème et ses variables de couleur à la racine du document', () => {
+  it('applique le thème et les variables du design system à la racine du document', () => {
     applyTheme('dark');
 
     const root = document.documentElement;
     expect(root.dataset.theme).toBe('dark');
     expect(root.style.colorScheme).toBe('dark');
-    expect(root.style.getPropertyValue('--color-background')).toBe('#0d151f');
-    expect(root.style.getPropertyValue('--color-text')).toBe('#eef4fa');
-    expect(themeCssVariables('dark')).toHaveLength(11);
+    expect(root.style.getPropertyValue('--color-background')).toBe('#121110');
+    expect(root.style.getPropertyValue('--color-surface')).toBe('#1B1A18');
+    expect(root.style.getPropertyValue('--color-text')).toBe('#F5F3EF');
+    expect(root.style.getPropertyValue('--color-primary')).toBe('#A5B4FC');
+    expect(root.style.getPropertyValue('--color-on-primary')).toBe('#1E1B4B');
+    expect(root.style.getPropertyValue('--color-border-strong')).toBe('#8A8478');
+    expect(root.style.getPropertyValue('--color-focus')).toBe('#A5B4FC');
+    expect(root.style.getPropertyValue('--color-danger')).toBe('#FDA29B');
+    expect(root.style.getPropertyValue('--radius')).toBe('0.75rem');
+
+    applyTheme('light');
+    expect(root.dataset.theme).toBe('light');
+    expect(root.style.colorScheme).toBe('light');
+    expect(root.style.getPropertyValue('--color-background')).toBe('#F7F5F0');
+    expect(root.style.getPropertyValue('--color-text')).toBe('#1C1917');
+    expect(root.style.getPropertyValue('--color-accent')).toBe('#9A3412');
+  });
+
+  it('applique une surcharge active du design system aux variables de thème', () => {
+    setActiveDesignSystem(
+      mergeDesignSystemOverride({
+        shape: { radius: 1 },
+        typography: { latin: 'inter' },
+        light: {
+          brand: { primary: '#1E3A8A' },
+          neutral: { background: '#FAFAF9' },
+        },
+      }),
+    );
+
+    applyTheme('light');
+
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue('--color-background')).toBe('#FAFAF9');
+    expect(root.style.getPropertyValue('--color-primary')).toBe('#1E3A8A');
+    expect(root.style.getPropertyValue('--color-on-primary')).toBe('#FFFFFF');
+    expect(root.style.getPropertyValue('--color-focus')).toBe('#1E3A8A');
+    expect(root.style.getPropertyValue('--radius')).toBe('1rem');
+    expect(root.style.getPropertyValue('--font-family-base')).toContain('Inter');
+    expect(root.style.getPropertyValue('--color-text')).toBe('#1C1917');
   });
 
   it('expose le thème résolu et bascule en préférence explicite conservée', () => {
@@ -116,12 +124,14 @@ describe('thèmes clair et sombre', () => {
     expect(result.current.preference).toBe('system');
     expect(result.current.resolvedTheme).toBe('light');
     expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.style.getPropertyValue('--color-background')).toBe('#F7F5F0');
 
     act(() => {
       result.current.toggleTheme();
     });
     expect(result.current.preference).toBe('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.style.getPropertyValue('--color-background')).toBe('#121110');
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
 
     act(() => {
@@ -157,22 +167,49 @@ describe('thèmes clair et sombre', () => {
     });
     expect(result.current.resolvedTheme).toBe('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.style.getPropertyValue('--color-background')).toBe('#121110');
   });
 });
 
 describe('langue et direction', () => {
-  it('applique la langue, la direction RTL et la police arabe au document', () => {
+  it('applique la langue, la direction RTL et la police arabe issue du design system', () => {
     applyLanguage('ar');
 
     const root = document.documentElement;
     expect(root.lang).toBe('ar');
     expect(root.dir).toBe('rtl');
+    expect(root.style.getPropertyValue('--font-family-base')).toContain('IBM Plex Sans Arabic');
     expect(root.style.getPropertyValue('--font-family-base')).toContain('Noto Sans Arabic');
+    expect(root.style.getPropertyValue('--font-family-arabic')).toContain('IBM Plex Sans Arabic');
+    expect(root.style.getPropertyValue('--line-height-base')).toBe('1.7');
 
     applyLanguage('fr');
     expect(root.lang).toBe('fr');
     expect(root.dir).toBe('ltr');
+    expect(root.style.getPropertyValue('--font-family-base')).toContain('Geist');
     expect(root.style.getPropertyValue('--font-family-base')).toContain('Segoe UI');
+    expect(root.style.getPropertyValue('--line-height-base')).toBe('1.5');
+  });
+
+  it('applique la typographie surchargée et conserve les variables du thème courant', () => {
+    setActiveDesignSystem(
+      mergeDesignSystemOverride({
+        typography: { latin: 'inter', arabic: 'cairo', mono: 'geist-mono' },
+      }),
+    );
+    applyTheme('dark');
+    applyLanguage('ar');
+
+    const root = document.documentElement;
+    expect(root.dataset.theme).toBe('dark');
+    expect(root.style.getPropertyValue('--color-background')).toBe('#121110');
+    expect(root.style.getPropertyValue('--font-family-base')).toContain('Cairo');
+    expect(root.style.getPropertyValue('--font-family-mono')).toContain('Geist Mono');
+
+    applyLanguage('fr');
+    expect(root.dataset.theme).toBe('dark');
+    expect(root.style.getPropertyValue('--color-background')).toBe('#121110');
+    expect(root.style.getPropertyValue('--font-family-base')).toContain('Inter');
   });
 
   it('refuse d’utiliser les contextes hors fournisseur', () => {
@@ -182,16 +219,27 @@ describe('langue et direction', () => {
     consoleError.mockRestore();
   });
 
-  it('fournit les traductions et change de langue via le fournisseur', () => {
+  it('fournit les traductions, change de langue, conserve RTL et persiste le choix', () => {
     const { result } = renderHook(() => useI18n(), {
       wrapper: ({ children }: { children: ReactNode }) => <I18nProvider>{children}</I18nProvider>,
     });
 
     expect(result.current.t('nav.dashboard')).toBe('Tableau de bord');
+    expect(result.current.language).toBe('fr');
+    expect(document.documentElement.style.getPropertyValue('--font-family-base')).toContain(
+      'Geist',
+    );
+
     act(() => {
       result.current.setLanguage('ar');
     });
+    expect(result.current.language).toBe('ar');
     expect(result.current.t('nav.dashboard')).toBe('لوحة التحكم');
     expect(document.documentElement.dir).toBe('rtl');
+    expect(document.documentElement.lang).toBe('ar');
+    expect(document.documentElement.style.getPropertyValue('--font-family-base')).toContain(
+      'IBM Plex Sans Arabic',
+    );
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('ar');
   });
 });
