@@ -1,11 +1,325 @@
-/* Thème de connexion Unify (français / arabe RTL) — surcharge de keycloak.v2. */
+/*
+ * Thème de connexion Unify — surcharge statique de keycloak.v2.
+ *
+ * Aligné sur les valeurs par défaut « Papier & Encre » définies par la spécification du
+ * design system Web : palette claire/sombre, surfaces, primaire indigo, secondaire teal,
+ * accent cuivre, rayons 0,75 rem, polices Geist (latine) et IBM Plex Sans Arabic (arabe)
+ * auto-hébergées.
+ *
+ * Limite assumée : ce thème est statique et n'est pas synchronisé avec la surcharge JSON
+ * du design system de la SPA. Toute évolution d'identité visuelle doit être reportée ici.
+ */
 
-body#keycloak-bg {
-  background: linear-gradient(135deg, #eef4fb 0%, #dce9f7 100%);
+/* --- Polices auto-hébergées dans les ressources du thème --- */
+
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('../fonts/geist-sans-latin-400-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-.pf-v5-theme-dark body#keycloak-bg {
-  background: linear-gradient(135deg, #101923 0%, #162536 100%);
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('../fonts/geist-sans-latin-500-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../fonts/geist-sans-latin-600-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('../fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2') format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E,
+    U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB,
+    U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22,
+    U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49,
+    U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F,
+    U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E,
+    U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('../fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2') format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E,
+    U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB,
+    U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22,
+    U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49,
+    U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F,
+    U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E,
+    U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2') format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E,
+    U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB,
+    U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22,
+    U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49,
+    U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F,
+    U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E,
+    U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('../fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2') format('woff2');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E,
+    U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB,
+    U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22,
+    U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49,
+    U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F,
+    U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E,
+    U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+
+/* --- Jetons par défaut « Papier & Encre » (clair) --- */
+
+:root {
+  color-scheme: light;
+
+  --color-background: #F7F5F0;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #EFEBE3;
+  --color-text: #1C1917;
+  --color-text-muted: #57534E;
+  --color-border: #E2DDD3;
+  --color-border-strong: #8C8477;
+  /* Couleurs posées sur une marque : blanc ou noir choisi par contraste de luminance. */
+  --color-primary: #4338CA;
+  --color-on-primary: #FFFFFF;
+  --color-secondary: #0F766E;
+  --color-on-secondary: #FFFFFF;
+  --color-accent: #9A3412;
+  --color-on-accent: #FFFFFF;
+  --color-focus: #4338CA;
+  --color-danger: #B42318;
+  --color-danger-surface: #FEF3F2;
+  --color-success: #067647;
+  --color-success-surface: #ECFDF3;
+  --color-warning: #B54708;
+  --color-warning-surface: #FFFAEB;
+  --color-info: #175CD3;
+  --color-info-surface: #EFF8FF;
+
+  --radius: 0.75rem;
+
+  --font-family-latin: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-family-arabic:
+    'IBM Plex Sans Arabic', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-family-base: var(--font-family-latin);
+
+  /* États dérivés des couleurs de marque (survol/appui), sans jeton configurable. */
+  --state-primary-hover: color-mix(in srgb, var(--color-primary) 86%, var(--color-text));
+  --state-primary-active: color-mix(in srgb, var(--color-primary) 78%, var(--color-text));
+  --state-link-hover: color-mix(in srgb, var(--color-primary) 80%, var(--color-text));
+  --state-secondary-tint: color-mix(in srgb, var(--color-secondary) 8%, transparent);
+  --state-secondary-tint-strong: color-mix(in srgb, var(--color-secondary) 14%, transparent);
+
+  --keycloak-card-top-color: var(--color-primary);
+
+  --pf-v5-global--FontFamily--text: var(--font-family-base);
+  --pf-v5-global--FontFamily--heading: var(--font-family-base);
+
+  --pf-v5-global--BackgroundColor--100: var(--color-surface);
+  --pf-v5-global--BackgroundColor--200: var(--color-surface-muted);
+  --pf-v5-global--BackgroundColor--300: var(--color-surface-muted);
+  --pf-v5-global--BackgroundColor--light-100: var(--color-surface);
+  --pf-v5-global--BackgroundColor--light-200: var(--color-surface-muted);
+  --pf-v5-global--BackgroundColor--light-300: var(--color-background);
+  --pf-v5-global--BackgroundColor--dark-100: var(--color-surface);
+
+  --pf-v5-global--Color--100: var(--color-text);
+  --pf-v5-global--Color--200: var(--color-text-muted);
+  --pf-v5-global--Color--300: var(--color-text-muted);
+  --pf-v5-global--Color--dark-100: var(--color-text);
+  --pf-v5-global--Color--dark-200: var(--color-text-muted);
+
+  --pf-v5-global--BorderColor--100: var(--color-border);
+  --pf-v5-global--BorderColor--200: var(--color-border-strong);
+  --pf-v5-global--BorderColor--300: var(--color-border-strong);
+  --pf-v5-global--BorderColor--400: var(--color-border-strong);
+  --pf-v5-global--BorderColor--dark-100: var(--color-border);
+  --pf-v5-global--BorderColor--light-100: var(--color-border);
+  --pf-v5-global--BorderRadius--sm: var(--radius);
+
+  --pf-v5-global--primary-color--100: var(--color-primary);
+  --pf-v5-global--primary-color--200: var(--state-primary-hover);
+  --pf-v5-global--primary-color--300: var(--state-primary-active);
+  --pf-v5-global--primary-color--dark-100: var(--color-primary);
+  --pf-v5-global--primary-color--light-100: var(--color-primary);
+  --pf-v5-global--link--Color: var(--color-primary);
+  --pf-v5-global--link--Color--hover: var(--state-link-hover);
+  --pf-v5-global--link--Color--dark: var(--color-primary);
+  --pf-v5-global--link--Color--dark--hover: var(--state-link-hover);
+  --pf-v5-global--link--Color--light: var(--color-primary);
+  --pf-v5-global--link--Color--light--hover: var(--state-link-hover);
+  --pf-v5-global--active-color--100: var(--color-primary);
+  --pf-v5-global--active-color--200: var(--color-primary);
+  --pf-v5-global--active-color--300: var(--color-primary);
+  --pf-v5-global--active-color--400: var(--color-primary);
+  --pf-v5-global--icon--Color--light: var(--color-text-muted);
+  --pf-v5-global--icon--Color--dark: var(--color-text);
+  --pf-v5-global--icon--Color--light--dark: var(--color-text-muted);
+  --pf-v5-global--icon--Color--dark--dark: var(--color-text);
+  --pf-v5-global--icon--Color--light--light: var(--color-text-muted);
+  --pf-v5-global--icon--Color--dark--light: var(--color-text);
+  --pf-v5-global--danger-color--100: var(--color-danger);
+  --pf-v5-global--danger-color--200: var(--color-danger);
+  --pf-v5-global--success-color--100: var(--color-success);
+  --pf-v5-global--success-color--200: var(--color-success);
+  --pf-v5-global--warning-color--100: var(--color-warning);
+  --pf-v5-global--warning-color--200: var(--color-warning);
+  --pf-v5-global--info-color--100: var(--color-info);
+  --pf-v5-global--info-color--200: var(--color-info);
+}
+
+/* --- Jetons sombres (préférence système, classe du thème PatternFly/Keycloak) --- */
+
+:root.pf-v5-theme-dark {
+  color-scheme: dark;
+
+  --color-background: #121110;
+  --color-surface: #1B1A18;
+  --color-surface-muted: #262421;
+  --color-text: #F5F3EF;
+  --color-text-muted: #B8B2A7;
+  --color-border: #35322D;
+  --color-border-strong: #8A8478;
+  --color-primary: #A5B4FC;
+  --color-on-primary: #000000;
+  --color-secondary: #5EEAD4;
+  --color-on-secondary: #000000;
+  --color-accent: #F0B27A;
+  --color-on-accent: #000000;
+  --color-focus: #A5B4FC;
+  --color-danger: #FDA29B;
+  --color-danger-surface: #3A1D1A;
+  --color-success: #6CE9A6;
+  --color-success-surface: #12331F;
+  --color-warning: #FEC84B;
+  --color-warning-surface: #3B2A08;
+  --color-info: #93C5FD;
+  --color-info-surface: #10243E;
+}
+
+/* --- Base, arrière-plan et typographie --- */
+
+html {
+  font-family: var(--font-family-base);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--color-text);
+  background-color: var(--color-background);
+}
+
+html[lang='ar'],
+[dir='rtl'] {
+  --font-family-base: var(--font-family-arabic);
+  --pf-v5-global--FontFamily--text: var(--font-family-arabic);
+  --pf-v5-global--FontFamily--heading: var(--font-family-arabic);
+}
+
+body#keycloak-bg {
+  margin: 0;
+  background: var(--color-background);
+  background-image: none;
+  color: var(--color-text);
+  font-family: var(--font-family-base);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+html[lang='ar'] body#keycloak-bg,
+[dir='rtl'] body#keycloak-bg {
+  font-family: var(--font-family-arabic);
+  line-height: 1.7;
+}
+
+html[lang='ar'] :is(h1, h2, h3, h4, .pf-v5-c-title, .unify-brand-name),
+[dir='rtl'] :is(h1, h2, h3, h4, .pf-v5-c-title, .unify-brand-name) {
+  letter-spacing: normal;
+}
+
+h1,
+h2,
+h3,
+h4,
+.pf-v5-c-title {
+  font-family: var(--font-family-base);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+
+.pf-v5-c-title {
+  --pf-v5-c-title--m-3xl--FontWeight: 600;
+  --pf-v5-c-title--m-3xl--LineHeight: 1.25;
+}
+
+a {
+  color: var(--color-primary);
+}
+
+a:hover {
+  color: var(--state-link-hover);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* --- Coquille de connexion --- */
+
+.pf-v5-c-login__container {
+  grid-template-columns: minmax(0, 34rem);
+  max-width: 100%;
+  padding: 2rem 1rem;
+  box-sizing: border-box;
 }
 
 .unify-header {
@@ -18,6 +332,12 @@ body#keycloak-bg {
   align-items: center;
   gap: 0.75rem;
   text-align: start;
+}
+
+#kc-header-wrapper {
+  color: var(--color-text) !important;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .unify-logo {
@@ -34,31 +354,325 @@ body#keycloak-bg {
 
 .unify-brand-name {
   font-size: 1.75rem;
-  font-weight: 700;
-  color: #1f5f99;
-  letter-spacing: -0.01em;
-}
-
-.pf-v5-theme-dark .unify-brand-name {
-  color: #8fc3f5;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--color-primary);
 }
 
 .unify-brand-tagline {
   font-size: 0.95rem;
-  color: #4a6278;
+  color: var(--color-text-muted);
 }
 
-.pf-v5-theme-dark .unify-brand-tagline {
-  color: #b5c7d8;
-}
-
+.pf-v5-c-login__main,
 .unify-main-card {
-  border-top: 4px solid #1f5f99;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-top: 4px solid var(--color-primary);
+  border-radius: var(--radius);
+  box-shadow:
+    0 1px 2px rgb(28 25 23 / 6%),
+    0 8px 24px rgb(28 25 23 / 8%);
+  overflow: hidden;
 }
 
-.pf-v5-theme-dark .unify-main-card {
-  border-top-color: #8fc3f5;
+.pf-v5-c-login__main-header {
+  border-top: none;
 }
+
+/* PatternFly ré-alias les jalons sur les blocs d'en-tête/pied sombres : on les aligne ici. */
+.pf-v5-c-login__header,
+.pf-v5-c-login__footer {
+  --pf-v5-global--Color--100: var(--color-text);
+  --pf-v5-global--Color--200: var(--color-text-muted);
+  --pf-v5-global--BorderColor--100: var(--color-border);
+  --pf-v5-global--primary-color--100: var(--color-primary);
+  --pf-v5-global--link--Color: var(--color-primary);
+  --pf-v5-global--link--Color--hover: var(--state-link-hover);
+}
+
+.pf-v5-c-login__main-header-utilities .pf-v5-c-form-control {
+  min-width: 8rem;
+}
+
+.pf-v5-c-login__main-footer-band {
+  border-block-start: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+/* --- Champs de formulaire --- */
+
+.pf-v5-c-form__label,
+.pf-v5-c-form__label-text {
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.pf-v5-c-form__label-required {
+  color: var(--color-accent);
+}
+
+.pf-v5-c-helper-text__item.pf-m-error,
+.pf-v5-c-helper-text__item-text.pf-m-error {
+  color: var(--color-danger);
+}
+
+.pf-v5-c-helper-text,
+.pf-v5-c-helper-text__item-text {
+  color: var(--color-text-muted);
+}
+
+.pf-v5-c-form-control {
+  --pf-v5-c-form-control--BackgroundColor: var(--color-surface);
+  --pf-v5-c-form-control--Color: var(--color-text);
+  --pf-v5-c-form-control--m-placeholder--Color: var(--color-text-muted);
+  --pf-v5-c-form-control--PaddingTop: 0.625rem;
+  --pf-v5-c-form-control--PaddingBottom: 0.625rem;
+  --pf-v5-c-form-control--inset--base: 0.75rem;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after {
+  border: 0;
+  content: none;
+}
+
+.pf-v5-c-form-control > :is(input, select, textarea) {
+  color: var(--color-text);
+  background-color: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  min-height: 2.75rem;
+}
+
+.pf-v5-c-form-control > :is(input, select, textarea):focus-visible {
+  outline: none;
+}
+
+.pf-v5-c-form-control:focus-within {
+  border-color: var(--color-focus);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.pf-v5-c-form-control.pf-m-readonly {
+  background-color: var(--color-surface-muted);
+}
+
+.pf-v5-c-form-control.pf-m-error {
+  border-color: var(--color-danger);
+}
+
+.pf-v5-c-form-control.pf-m-error .pf-v5-c-form-control__icon {
+  color: var(--color-danger);
+}
+
+html[lang='ar'] .pf-v5-c-form-control,
+[dir='rtl'] .pf-v5-c-form-control {
+  line-height: 1.7;
+}
+
+.pf-v5-c-form-control > select {
+  cursor: pointer;
+}
+
+.pf-v5-c-form-control > select option {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+.pf-v5-c-input-group {
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.pf-v5-c-input-group__item:where(:not(:first-child)) {
+  margin-inline-start: 0;
+}
+
+.pf-v5-c-check__input {
+  accent-color: var(--color-primary);
+}
+
+.pf-v5-c-check__label {
+  color: var(--color-text);
+}
+
+/* --- Boutons --- */
+
+.pf-v5-c-button {
+  --pf-v5-c-button--BorderRadius: var(--radius);
+  --pf-v5-c-button--after--BorderRadius: var(--radius);
+  font-family: inherit;
+  font-weight: 500;
+  min-height: 2.75rem;
+}
+
+.pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--color-primary);
+  --pf-v5-c-button--m-primary--Color: var(--color-on-primary);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--state-primary-hover);
+  --pf-v5-c-button--m-primary--hover--Color: var(--color-on-primary);
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--state-primary-hover);
+  --pf-v5-c-button--m-primary--focus--Color: var(--color-on-primary);
+  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--state-primary-active);
+  --pf-v5-c-button--m-primary--active--Color: var(--color-on-primary);
+}
+
+.pf-v5-c-button.pf-m-secondary {
+  --pf-v5-c-button--m-secondary--Color: var(--color-secondary);
+  --pf-v5-c-button--m-secondary--BackgroundColor: transparent;
+  --pf-v5-c-button--m-secondary--after--BorderColor: var(--color-secondary);
+  --pf-v5-c-button--m-secondary--hover--Color: var(--color-secondary);
+  --pf-v5-c-button--m-secondary--hover--BackgroundColor: var(--state-secondary-tint);
+  --pf-v5-c-button--m-secondary--hover--after--BorderColor: var(--color-secondary);
+  --pf-v5-c-button--m-secondary--focus--Color: var(--color-secondary);
+  --pf-v5-c-button--m-secondary--focus--BackgroundColor: var(--state-secondary-tint);
+  --pf-v5-c-button--m-secondary--focus--after--BorderColor: var(--color-secondary);
+  --pf-v5-c-button--m-secondary--active--Color: var(--color-secondary);
+  --pf-v5-c-button--m-secondary--active--BackgroundColor: var(--state-secondary-tint-strong);
+  --pf-v5-c-button--m-secondary--active--after--BorderColor: var(--color-secondary);
+}
+
+.pf-v5-c-button.pf-m-tertiary {
+  --pf-v5-c-button--m-tertiary--Color: var(--color-text);
+  --pf-v5-c-button--m-tertiary--BackgroundColor: transparent;
+  --pf-v5-c-button--m-tertiary--after--BorderColor: var(--color-border-strong);
+  --pf-v5-c-button--m-tertiary--hover--Color: var(--color-text);
+  --pf-v5-c-button--m-tertiary--hover--BackgroundColor: var(--color-surface-muted);
+  --pf-v5-c-button--m-tertiary--hover--after--BorderColor: var(--color-primary);
+  --pf-v5-c-button--m-tertiary--focus--Color: var(--color-text);
+  --pf-v5-c-button--m-tertiary--focus--BackgroundColor: var(--color-surface-muted);
+  --pf-v5-c-button--m-tertiary--focus--after--BorderColor: var(--color-primary);
+  --pf-v5-c-button--m-tertiary--active--Color: var(--color-text);
+  --pf-v5-c-button--m-tertiary--active--BackgroundColor: var(--color-surface-muted);
+  --pf-v5-c-button--m-tertiary--active--after--BorderColor: var(--color-primary);
+}
+
+.pf-v5-c-button.pf-m-link {
+  --pf-v5-c-button--m-link--Color: var(--color-primary);
+  --pf-v5-c-button--m-link--BackgroundColor: transparent;
+  --pf-v5-c-button--m-link--hover--Color: var(--state-link-hover);
+  --pf-v5-c-button--m-link--hover--BackgroundColor: transparent;
+  --pf-v5-c-button--m-link--focus--Color: var(--state-link-hover);
+  --pf-v5-c-button--m-link--focus--BackgroundColor: transparent;
+  --pf-v5-c-button--m-link--active--Color: var(--state-primary-active);
+  --pf-v5-c-button--m-link--active--BackgroundColor: transparent;
+  min-height: auto;
+}
+
+.pf-v5-c-button.pf-m-control {
+  --pf-v5-c-button--m-control--BackgroundColor: var(--color-surface);
+  --pf-v5-c-button--m-control--Color: var(--color-text);
+  --pf-v5-c-button--m-control--BorderRadius: var(--radius);
+  --pf-v5-c-button--m-control--after--BorderTopColor: var(--color-border-strong);
+  --pf-v5-c-button--m-control--after--BorderRightColor: var(--color-border-strong);
+  --pf-v5-c-button--m-control--after--BorderBottomColor: var(--color-border-strong);
+  --pf-v5-c-button--m-control--after--BorderLeftColor: var(--color-border-strong);
+}
+
+.pf-v5-c-button.pf-m-control:hover,
+.pf-v5-c-button.pf-m-control:focus,
+.pf-v5-c-button.pf-m-control:active {
+  --pf-v5-c-button--m-control--BackgroundColor: var(--color-surface-muted);
+  --pf-v5-c-button--m-control--Color: var(--color-text);
+  --pf-v5-c-button--m-control--after--BorderBottomColor: var(--color-primary);
+}
+
+/* --- Alertes et messages système --- */
+
+.pf-v5-c-alert {
+  --pf-v5-c-alert--BackgroundColor: var(--color-surface);
+  color: var(--color-text);
+  border-radius: var(--radius);
+}
+
+.pf-v5-c-alert.pf-m-inline {
+  --pf-v5-c-alert--BoxShadow: none;
+  box-shadow: none;
+  border: 1px solid var(--color-border);
+  border-inline-start: 4px solid var(--pf-v5-c-alert--BorderTopColor);
+  border-radius: var(--radius);
+}
+
+.pf-v5-c-alert.pf-m-danger {
+  --pf-v5-c-alert--m-danger--BorderTopColor: var(--color-danger);
+  --pf-v5-c-alert--m-danger__icon--Color: var(--color-danger);
+  --pf-v5-c-alert--m-danger__title--Color: var(--color-danger);
+  --pf-v5-c-alert--m-inline--m-danger--BackgroundColor: var(--color-danger-surface);
+}
+
+.pf-v5-c-alert.pf-m-success {
+  --pf-v5-c-alert--m-success--BorderTopColor: var(--color-success);
+  --pf-v5-c-alert--m-success__icon--Color: var(--color-success);
+  --pf-v5-c-alert--m-success__title--Color: var(--color-success);
+  --pf-v5-c-alert--m-inline--m-success--BackgroundColor: var(--color-success-surface);
+}
+
+.pf-v5-c-alert.pf-m-warning {
+  --pf-v5-c-alert--m-warning--BorderTopColor: var(--color-warning);
+  --pf-v5-c-alert--m-warning__icon--Color: var(--color-warning);
+  --pf-v5-c-alert--m-warning__title--Color: var(--color-warning);
+  --pf-v5-c-alert--m-inline--m-warning--BackgroundColor: var(--color-warning-surface);
+}
+
+.pf-v5-c-alert.pf-m-info {
+  --pf-v5-c-alert--m-info--BorderTopColor: var(--color-info);
+  --pf-v5-c-alert--m-info__icon--Color: var(--color-info);
+  --pf-v5-c-alert--m-info__title--Color: var(--color-info);
+  --pf-v5-c-alert--m-inline--m-info--BackgroundColor: var(--color-info-surface);
+}
+
+/* --- Écrans MFA, codes et éléments secondaires --- */
+
+.pf-v5-c-tile {
+  --pf-v5-c-tile--BackgroundColor: var(--color-surface);
+  --pf-v5-c-tile--before--BorderColor: var(--color-border);
+  background-color: var(--color-surface);
+  border-radius: var(--radius);
+  color: var(--color-text);
+}
+
+.pf-v5-c-tile::before {
+  border-radius: var(--radius);
+}
+
+.pf-v5-c-tile::after {
+  border-end-start-radius: var(--radius);
+  border-end-end-radius: var(--radius);
+}
+
+.pf-v5-c-tile.pf-m-selected {
+  --pf-v5-c-tile--before--BorderColor: var(--color-primary);
+  background-color: var(--color-surface-muted);
+}
+
+.kc-qr-code img {
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  box-shadow: none;
+}
+
+pre,
+code {
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+
+.kc-login-tooltip .kc-tooltip-text {
+  background-color: var(--color-text);
+  color: var(--color-surface);
+  border-radius: calc(var(--radius) / 2);
+}
+
+/* --- Adaptations RTL et petits écrans --- */
 
 [dir='rtl'] .unify-brand {
   text-align: start;
@@ -68,4 +682,19 @@ body#keycloak-bg {
 [dir='rtl'] select,
 [dir='rtl'] textarea {
   text-align: right;
+}
+
+@media (max-width: 34rem) {
+  .pf-v5-c-login__container {
+    padding: 1rem 0.75rem;
+  }
+
+  .pf-v5-c-login__main-header,
+  .pf-v5-c-login__main-body {
+    padding-inline: 1.25rem;
+  }
+
+  .unify-brand-name {
+    font-size: 1.5rem;
+  }
 }
