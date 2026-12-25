@@ -58,6 +58,7 @@ export interface AuditSearchParams {
   to?: string;
   eventType?: AuditEventType;
   personId?: string;
+  search?: string;
 }
 
 export interface AuditFieldErrorDetail {
@@ -244,6 +245,9 @@ function buildQuery(params: AuditSearchParams): URLSearchParams {
   }
   if (params.personId !== undefined) {
     query.set('personId', params.personId);
+  }
+  if (params.search !== undefined) {
+    query.set('search', params.search);
   }
   return query;
 }

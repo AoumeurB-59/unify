@@ -4,6 +4,8 @@ import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.InvitationStatus;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
+import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +40,16 @@ public class JpaUserAccountRepositoryAdapter implements UserAccountRepository {
   @Override
   public Optional<UserAccount> findByPersonId(UUID personId) {
     return repository.findByPersonId(personId).map(UserAccountEntity::toDomain);
+  }
+
+  @Override
+  public List<UserAccount> findByPersonIds(Collection<UUID> personIds) {
+    if (personIds.isEmpty()) {
+      return List.of();
+    }
+    return repository.findByPersonIdIn(personIds).stream()
+        .map(UserAccountEntity::toDomain)
+        .toList();
   }
 
   @Override

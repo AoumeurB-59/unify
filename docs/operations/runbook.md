@@ -368,6 +368,9 @@ curl -fsS -H "Authorization: Bearer $TOKEN" \
   "http://localhost:8080/api/v1/audit-log?page=0&size=20"
 curl -fsS -H "Authorization: Bearer $TOKEN" \
   "http://localhost:8080/api/v1/audit-log?eventType=ACCESS_DENIED&from=2026-01-01T00:00:00Z"
+# Recherche par nom, prénom ou UUID d'une Personne actrice ou cible :
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/v1/audit-log?search=Amina%20Demo"
 ```
 
 Un volume PostgreSQL antérieur au ticket 07 ne contient pas le rôle `unify_app` : réinitialiser

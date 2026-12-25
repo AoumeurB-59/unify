@@ -2,6 +2,8 @@ package fr.unify.identity.application;
 
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,6 +18,15 @@ public interface UserAccountRepository {
   Optional<UserAccount> findBySubject(String subject);
 
   Optional<UserAccount> findByPersonId(UUID personId);
+
+  /**
+   * Retourne les Comptes utilisateur rattachés aux Personnes demandées. L'implémentation par défaut
+   * interroge chaque Personne ; les adaptateurs de persistance peuvent la remplacer par une requête
+   * groupée.
+   */
+  default List<UserAccount> findByPersonIds(Collection<UUID> personIds) {
+    return personIds.stream().map(this::findByPersonId).flatMap(Optional::stream).toList();
+  }
 
   /**
    * Passe atomiquement l'invitation d'un Compte utilisateur de {@code PENDING} à {@code ACCEPTED}

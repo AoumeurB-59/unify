@@ -26,6 +26,7 @@ import fr.unify.identity.application.PermissionMatrixRepository;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
+import fr.unify.identity.application.PersonSearchPort;
 import fr.unify.identity.application.PseudonymPersonDirectoryPort;
 import fr.unify.identity.application.ReactivateAccountUseCase;
 import fr.unify.identity.application.RecordAuditEntryUseCase;
@@ -86,14 +87,16 @@ public class IdentityConfiguration {
       PersonPseudonymizer pseudonymizer,
       UserAccountRepository accounts,
       PersonDirectoryPort personDirectory,
-      PseudonymPersonDirectoryPort pseudonymPersonDirectory) {
+      PseudonymPersonDirectoryPort pseudonymPersonDirectory,
+      PersonSearchPort personSearch) {
     return new ListAuditEntriesUseCase(
         repository,
         authorization,
         pseudonymizer,
         accounts,
         personDirectory,
-        pseudonymPersonDirectory);
+        pseudonymPersonDirectory,
+        personSearch);
   }
 
   @Bean

@@ -10,6 +10,8 @@ import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonDraft;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
+import fr.unify.identity.application.PersonSearchMatcher;
+import fr.unify.identity.application.PersonSearchPort;
 import fr.unify.identity.application.PersonSummary;
 import fr.unify.identity.application.PseudonymPersonDirectoryPort;
 import fr.unify.identity.application.UserAccountRepository;
@@ -41,6 +43,15 @@ class IdentityPersonBridgeConfiguration {
   @Bean
   PersonDirectoryPort personDirectoryPort(PersonRepository persons) {
     return personId -> persons.findById(personId).map(IdentityPersonBridgeConfiguration::summary);
+  }
+
+  @Bean
+  PersonSearchPort personSearchPort(PersonRepository persons) {
+    return query ->
+        persons.findAll().stream()
+            .map(IdentityPersonBridgeConfiguration::summary)
+            .filter(person -> PersonSearchMatcher.matches(person, query))
+            .toList();
   }
 
   @Bean

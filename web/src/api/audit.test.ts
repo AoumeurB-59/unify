@@ -132,7 +132,7 @@ describe('HttpAuditApi', () => {
     );
   });
 
-  it('transmet les filtres de période, type d’événement, Personne et pagination', async () => {
+  it('transmet les filtres de période, type d’événement, Personne et recherche', async () => {
     const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(VALID_PAGE));
     const api = new HttpAuditApi('http://api.example.test', fetchImpl);
 
@@ -143,12 +143,14 @@ describe('HttpAuditApi', () => {
       to: '2026-12-22T23:00:00.000Z',
       eventType: 'ACCESS_DENIED',
       personId: '00000000-0000-0000-0000-000000000010',
+      search: 'Paul Martin',
     });
 
     expect(fetchImpl).toHaveBeenCalledWith(
       'http://api.example.test/api/v1/audit-log?page=2&size=50' +
         '&from=2026-12-20T23%3A00%3A00.000Z&to=2026-12-22T23%3A00%3A00.000Z' +
-        '&eventType=ACCESS_DENIED&personId=00000000-0000-0000-0000-000000000010',
+        '&eventType=ACCESS_DENIED&personId=00000000-0000-0000-0000-000000000010' +
+        '&search=Paul+Martin',
       {
         method: 'GET',
         headers: {

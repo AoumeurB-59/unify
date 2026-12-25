@@ -2,6 +2,8 @@ package fr.unify.identity.infrastructure.persistence;
 
 import fr.unify.identity.domain.InvitationStatus;
 import fr.unify.identity.domain.Profile;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +16,8 @@ interface SpringDataUserAccountRepository extends JpaRepository<UserAccountEntit
   Optional<UserAccountEntity> findBySubject(String subject);
 
   Optional<UserAccountEntity> findByPersonId(UUID personId);
+
+  List<UserAccountEntity> findByPersonIdIn(Collection<UUID> personIds);
 
   boolean existsByPersonId(UUID personId);
 

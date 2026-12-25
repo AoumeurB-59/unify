@@ -19,6 +19,7 @@ import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.person.application.PersonRepository;
 import fr.unify.person.domain.Person;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -28,6 +29,8 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -463,6 +466,118 @@ class AuditLogIntegrationTest extends SharedIntegrationTest {
         .containsEntry("permission", "identity/audit/READ");
 
     client.get().uri("/api/v1/audit-log").exchange().expectStatus().isUnauthorized();
+  }
+
+  @Test
+  void searchesAuditLogByActorOrTargetNameFirstNameOrPersonUuid() throws Exception {
+    BootstrapAdministratorResult admin =
+        bootstrapFirstAdministratorUseCase.bootstrap(
+            new BootstrapAdministratorCommand(
+                "Admin", "Liste", LocalDate.of(1980, 1, 1), "admin.recherche@example.test", null));
+    String adminToken = IDENTITY.tokenFor(admin.subject());
+    client
+        .get()
+        .uri("/api/v1/audit-log?page=0&size=1")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    Person paul =
+        personRepository.save(
+            Person.create(
+                "Martin", "Paul", LocalDate.of(1990, 4, 4), "paul.recherche@example.test", null));
+    userAccountRepository.save(
+        UserAccount.create(paul.id(), "subject-recherche", java.util.Set.of(Profile.INTERVENANT))
+            .acceptInvitation());
+    client
+        .get()
+        .uri("/api/v1/persons")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + IDENTITY.tokenFor("subject-recherche"))
+        .exchange()
+        .expectStatus()
+        .isForbidden();
+
+    List<AuditEntry> entries = auditLogRepository.findAllOrderedBySequence();
+    AuditEntry bootstrap =
+        entries.stream()
+            .filter(entry ->
+                entry.eventType() == AuditEventType.FIRST_ADMINISTRATOR_BOOTSTRAPPED
+                    && expectedPseudonym(admin.personId()).equals(entry.personPseudonym()))
+            .reduce((first, second) -> second)
+            .orElseThrow();
+    AuditEntry denial =
+        entries.stream()
+            .filter(entry ->
+                entry.eventType() == AuditEventType.ACCESS_DENIED
+                    && entry.actor().equals("subject-recherche"))
+            .reduce((first, second) -> second)
+            .orElseThrow();
+    AuditEntry invitationAccepted =
+        entries.stream()
+            .filter(entry ->
+                entry.eventType() == AuditEventType.INVITATION_ACCEPTED
+                    && entry.actor().equals(admin.subject()))
+            .reduce((first, second) -> second)
+            .orElseThrow();
+
+    for (String search :
+        List.of("Admin", "Liste", "Liste Admin", "Admin Liste", admin.personId().toString())) {
+      assertSearchReturns(adminToken, search, invitationAccepted, bootstrap);
+    }
+    for (String search :
+        List.of(
+            "Paul",
+            "Martin",
+            "PAUL",
+            "Paul Martin",
+            "Martin Paul",
+            paul.id().toString(),
+            paul.id().toString().toUpperCase())) {
+      assertSearchReturns(adminToken, search, denial);
+    }
+    assertSearchReturns(adminToken, "inconnu");
+    assertSearchReturns(
+        adminToken,
+        "?eventType=FIRST_ADMINISTRATOR_BOOTSTRAPPED&search="
+            + URLEncoder.encode("Paul", StandardCharsets.UTF_8));
+    assertSearchReturns(
+        adminToken,
+        "?eventType=ACCESS_DENIED&search=" + URLEncoder.encode("Paul", StandardCharsets.UTF_8),
+        denial);
+  }
+
+  private void assertSearchReturns(String adminToken, String search, AuditEntry... expected)
+      throws Exception {
+    String query =
+        search.startsWith("?")
+            ? search
+            : "?search=" + URLEncoder.encode(search, StandardCharsets.UTF_8);
+    JsonNode result =
+        body(
+            client
+                .get()
+                .uri("/api/v1/audit-log" + query)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+
+    List<Long> expectedSequences =
+        Arrays.stream(expected)
+            .map(AuditEntry::sequence)
+            .sorted(Comparator.reverseOrder())
+            .toList();
+    List<Long> actualSequences = new ArrayList<>();
+    for (JsonNode item : result.path("items")) {
+      actualSequences.add(item.path("sequence").asLong());
+    }
+    assertThat(actualSequences)
+        .as("search=%s, réponse=%s", search, result)
+        .isEqualTo(expectedSequences);
+    assertThat(result.path("totalElements").asLong()).isEqualTo(expected.length);
   }
 
   @Test

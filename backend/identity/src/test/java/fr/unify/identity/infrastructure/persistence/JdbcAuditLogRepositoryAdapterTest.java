@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import fr.unify.identity.application.AuditLogQuery;
 import fr.unify.identity.application.AuditPageResult;
+import fr.unify.identity.application.AuditPersonSearch;
 import fr.unify.identity.domain.AuditEntry;
 import fr.unify.identity.domain.AuditEventType;
 import java.nio.file.Files;
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -234,8 +236,99 @@ class JdbcAuditLogRepositoryAdapterTest {
     assertThat(adapter.findLast()).isPresent();
   }
 
+  @Test
+  void searchesByActorSubjectsOrPersonPseudonymsAndRejectsEmptySearchMatches() {
+    AuditEntry first =
+        appendEntry(
+            T0,
+            "subject-a",
+            AuditEventType.ACCESS_DENIED,
+            "psn-1",
+            Map.of("reason", "FIRST"),
+            null);
+    AuditEntry second =
+        appendEntry(
+            T1,
+            "subject-b",
+            AuditEventType.ACCESS_DENIED,
+            "psn-2",
+            Map.of("reason", "SECOND"),
+            first.hash());
+    AuditEntry third =
+        appendEntry(
+            T2,
+            "system",
+            AuditEventType.ACCESS_DENIED,
+            "psn-1",
+            Map.of("reason", "THIRD"),
+            second.hash());
+
+    assertThat(
+            adapter
+                .search(
+                    new AuditLogQuery(
+                        0,
+                        20,
+                        null,
+                        null,
+                        null,
+                        null,
+                        new AuditPersonSearch(Set.of("subject-a"), Set.of())))
+                .items())
+        .extracting(AuditEntry::sequence)
+        .containsExactly(first.sequence());
+
+    assertThat(
+            adapter
+                .search(
+                    new AuditLogQuery(
+                        0,
+                        20,
+                        null,
+                        null,
+                        null,
+                        null,
+                        new AuditPersonSearch(Set.of(), Set.of("psn-1"))))
+                .items())
+        .extracting(AuditEntry::sequence)
+        .containsExactly(third.sequence(), first.sequence());
+
+    assertThat(
+            adapter
+                .search(
+                    new AuditLogQuery(
+                        0,
+                        20,
+                        null,
+                        null,
+                        null,
+                        null,
+                        new AuditPersonSearch(Set.of("subject-b"), Set.of("psn-1"))))
+                .items())
+        .extracting(AuditEntry::sequence)
+        .containsExactly(third.sequence(), second.sequence(), first.sequence());
+
+    AuditPageResult noMatch =
+        adapter.search(
+            new AuditLogQuery(
+                0, 20, null, null, null, null, new AuditPersonSearch(Set.of(), Set.of())));
+    assertThat(noMatch.items()).isEmpty();
+    assertThat(noMatch.totalElements()).isZero();
+    assertThat(noMatch.totalPages()).isZero();
+  }
+
   private static AuditEntry appendEntry(
       Instant occurredAt,
+      AuditEventType eventType,
+      String pseudonym,
+      Map<String, String> details,
+      String previousHash) {
+    return appendEntry(occurredAt, "subject", eventType, pseudonym, details, previousHash);
+  }
+
+  private static AuditEntry appendEntry(
+      Instant occurredAt,
+      String actor,
       AuditEventType eventType,
       String pseudonym,
       Map<String, String> details,
@@ -244,7 +337,7 @@ class JdbcAuditLogRepositoryAdapterTest {
         AuditEntry.create(
             UUID.randomUUID(),
             occurredAt,
-            "subject",
+            actor,
             eventType,
             pseudonym,
             "corr-" + occurredAt,
