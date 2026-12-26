@@ -6,6 +6,7 @@ import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.AuditLogRepository;
 import fr.unify.identity.application.BootstrapFirstAdministratorUseCase;
 import fr.unify.identity.application.CancelEmailChangeUseCase;
+import fr.unify.identity.application.ConfirmEmailChangeUseCase;
 import fr.unify.identity.application.CorrelationIdPort;
 import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
@@ -28,6 +29,7 @@ import fr.unify.identity.application.PermissionMatrixChangeRepository;
 import fr.unify.identity.application.PermissionMatrixRepository;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonEmailDirectoryPort;
+import fr.unify.identity.application.PersonEmailUpdatePort;
 import fr.unify.identity.application.PersonProfileUpdatePort;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
@@ -211,6 +213,27 @@ public class IdentityConfiguration {
       AuditLogRecorder auditLog,
       Clock auditClock) {
     return new CancelEmailChangeUseCase(currentSubject, accounts, requests, auditLog, auditClock);
+  }
+
+  @Bean
+  ConfirmEmailChangeUseCase confirmEmailChangeUseCase(
+      EmailChangeRequestRepository requests,
+      UserAccountRepository accounts,
+      PersonEmailDirectoryPort personEmails,
+      PersonEmailUpdatePort personEmailUpdates,
+      IdentityProviderPort identityProvider,
+      SessionRevocationPort sessionRevocations,
+      AuditLogRecorder auditLog,
+      Clock auditClock) {
+    return new ConfirmEmailChangeUseCase(
+        requests,
+        accounts,
+        personEmails,
+        personEmailUpdates,
+        identityProvider,
+        sessionRevocations,
+        auditLog,
+        auditClock);
   }
 
   @Bean

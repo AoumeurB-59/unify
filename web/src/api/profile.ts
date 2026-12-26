@@ -55,6 +55,7 @@ export interface ProfileApi {
     input: UpdateMyEmailInput,
   ) => Promise<PendingEmailChange | null>;
   cancelEmailChange: (accessToken: string) => Promise<void>;
+  confirmEmailChange: (token: string) => Promise<void>;
 }
 
 export class ProfileApiError extends Error {
@@ -232,6 +233,20 @@ export class HttpProfileApi implements ProfileApi {
         Accept: 'application/json',
         Authorization: `Bearer ${accessToken}`,
       },
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+  }
+
+  async confirmEmailChange(token: string): Promise<void> {
+    const response = await this.fetchImpl(`${this.baseUrl}/api/v1/email-changes/confirm`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ token }),
     });
     if (!response.ok) {
       throw await toApiError(response);

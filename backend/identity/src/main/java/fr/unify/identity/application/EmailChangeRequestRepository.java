@@ -15,6 +15,12 @@ public interface EmailChangeRequestRepository {
 
   Optional<EmailChangeRequest> findByNewEmail(String newEmail);
 
+  /**
+   * Charge et verrouille la demande portant cette empreinte SHA-256 de jeton jusqu'à la fin de la
+   * transaction courante, afin qu'une seule confirmation concurrente puisse la consommer.
+   */
+  Optional<EmailChangeRequest> findByTokenHashForUpdate(String tokenHash);
+
   void deleteByPersonId(UUID personId);
 
   /** Supprime les demandes dont l'expiration est antérieure ou égale à {@code now}. */

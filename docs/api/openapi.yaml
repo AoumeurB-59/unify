@@ -27,6 +27,8 @@ tags:
     description: Endpoints techniques du socle (santé, disponibilité).
   - name: Profil
     description: Profil de l'utilisateur authentifié (identité, e-mail, téléphone, Profils) et édition self-service.
+  - name: Changement d'e-mail
+    description: Confirmation publique d'un changement d'e-mail vérifié par l'application.
   - name: Personnes
     description: Création, consultation, recherche, modification et anonymisation RGPD des Personnes.
   - name: Comptes utilisateur
@@ -357,6 +359,76 @@ paths:
               example:
                 code: ACCOUNT_NOT_FOUND
                 message: Compte utilisateur introuvable.
+                details: []
+  /api/v1/email-changes/confirm:
+    post:
+      tags:
+        - Changement d'e-mail
+      operationId: confirmEmailChange
+      summary: Confirmer un changement d'e-mail depuis un lien public
+      description: |
+        Endpoint public, sans authentification : le titulaire du lien reçu par e-mail fournit le
+        jeton dans le corps. L'empreinte SHA-256 du jeton est comparée à la demande en attente, qui
+        est consommée atomiquement (un seul clic concurrent réussit). Avant toute écriture en base,
+        la Personne est vérifiée non anonymisée et l'adresse toujours disponible (aucune autre
+        Personne, aucun utilisateur Keycloak étranger, aucune autre demande en attente), puis
+        Keycloak est synchronisé (`email` et `username` = nouvelle adresse, `emailVerified=true`),
+        l'e-mail d'activation est renvoyé si l'invitation du Compte utilisateur est encore en
+        attente et toutes les sessions sont révoquées. Après succès Keycloak, la mise à jour de
+        `Personne.email`, la suppression de la demande, la révocation enregistrée et l'écriture
+        d'audit `PERSON_UPDATED` (`fields=email`, acteur = demandeur d'origine, aucune valeur
+        d'adresse) sont dans la même transaction. Un jeton inconnu, expiré ou déjà consommé renvoie
+        le même code générique (`INVALID_EMAIL_CHANGE_TOKEN`) sans écriture ni audit ; une
+        indisponibilité Keycloak renvoie `IDENTITY_PROVIDER_UNAVAILABLE` sans modification en base
+        et laisse le jeton utilisable pour une nouvelle tentative.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmEmailChangeRequest'
+            example:
+              token: jeton-opaque-de-verification
+      responses:
+        '204':
+          description: Confirmation effectuée ; adresse basculée et identité de connexion synchronisée
+        '400':
+          description: |
+            Jeton inconnu, expiré ou déjà utilisé (`INVALID_EMAIL_CHANGE_TOKEN`), `token` absent ou
+            trop long (`VALIDATION_ERROR`, `details[].code` `REQUIRED` ou `TOO_LONG`) ou corps mal
+            formé (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: INVALID_EMAIL_CHANGE_TOKEN
+                message: Le lien de confirmation est invalide, expiré ou déjà utilisé.
+                details: []
+        '409':
+          description: |
+            Adresse devenue indisponible entre-temps (`PERSON_EMAIL_ALREADY_EXISTS`) ou Personne
+            anonymisée (`PERSON_ANONYMIZED`) ; aucune modification.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PERSON_EMAIL_ALREADY_EXISTS
+                message: Une Personne ou une demande en attente utilise déjà cet e-mail.
+                details: []
+        '503':
+          description: |
+            Fournisseur d'identité indisponible (`IDENTITY_PROVIDER_UNAVAILABLE`) ; aucune
+            modification en base, jeton encore utilisable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: IDENTITY_PROVIDER_UNAVAILABLE
+                message: Le fournisseur d'identité est indisponible ; la demande n'a pas pu être traitée.
                 details: []
   /api/v1/me/login-history:
     get:
@@ -1996,6 +2068,20 @@ components:
             - null
           description: |
             Langue des e-mails techniques (`fr` ou `ar` ; `fr` si absent ou `null`).
+    ConfirmEmailChangeRequest:
+      type: object
+      description: |
+        Jeton de vérification reçu par e-mail. Le jeton en clair n'est jamais conservé en base ;
+        seule son empreinte SHA-256 est comparée à la demande en attente.
+      required:
+        - token
+      properties:
+        token:
+          type: string
+          maxLength: 512
+          description: Jeton opaque reçu dans le lien de vérification (512 caractères maximum).
+          examples:
+            - jeton-opaque-de-verification
     PendingEmailChangeResponse:
       type: object
       description: |
@@ -2589,6 +2675,7 @@ components:
             - ACCOUNT_ALREADY_DISABLED
             - ACCOUNT_ALREADY_ACTIVE
             - PERSON_ANONYMIZED
+            - INVALID_EMAIL_CHANGE_TOKEN
         message:
           type: string
           description: Message descriptif non localisé (journalisation, débogage).

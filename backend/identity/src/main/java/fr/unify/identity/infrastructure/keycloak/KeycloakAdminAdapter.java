@@ -262,6 +262,24 @@ public class KeycloakAdminAdapter implements IdentityProviderPort {
         });
   }
 
+  @Override
+  public void updateLoginEmail(String subject, String email) {
+    Objects.requireNonNull(subject, "subject");
+    Objects.requireNonNull(email, "email");
+    adminCall(
+        "mise à jour de l'identité de connexion",
+        () -> {
+          String authorization = authorizationHeader();
+          String userUrl = userEndpoint(subject);
+          Map<String, Object> user = fetchUser(userUrl, authorization, subject);
+          user.put("username", email);
+          user.put("email", email);
+          user.put("emailVerified", true);
+          updateUser(userUrl, authorization, user);
+          return null;
+        });
+  }
+
   private static <T> T adminCall(String operation, Supplier<T> call) {
     try {
       return call.get();

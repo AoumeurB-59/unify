@@ -27,6 +27,7 @@ public class SecurityConfiguration {
   private static final List<String> PUBLIC_ENDPOINTS =
       List.of(
           "/api/v1/health",
+          "/api/v1/email-changes/confirm",
           "/actuator/health",
           "/actuator/health/**",
           "/v3/api-docs",

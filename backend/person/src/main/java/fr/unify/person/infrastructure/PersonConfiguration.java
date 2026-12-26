@@ -1,6 +1,7 @@
 package fr.unify.person.infrastructure;
 
 import fr.unify.person.application.AnonymizePersonUseCase;
+import fr.unify.person.application.ChangePersonEmailUseCase;
 import fr.unify.person.application.CreatePersonUseCase;
 import fr.unify.person.application.CurrentActorPort;
 import fr.unify.person.application.FindOrCreatePersonUseCase;
@@ -66,5 +67,10 @@ public class PersonConfiguration {
       CurrentActorPort currentActor,
       PersonUpdateAuditPort audit) {
     return new UpdatePersonUseCase(repository, authorization, currentActor, audit);
+  }
+
+  @Bean
+  ChangePersonEmailUseCase changePersonEmailUseCase(PersonRepository repository) {
+    return new ChangePersonEmailUseCase(repository);
   }
 }

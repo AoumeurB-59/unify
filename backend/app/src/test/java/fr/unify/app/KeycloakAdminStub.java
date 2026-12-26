@@ -157,6 +157,11 @@ final class KeycloakAdminStub implements AutoCloseable {
     return state == null ? null : state.lastName;
   }
 
+  boolean emailVerifiedOf(String subject) {
+    UserState state = usersBySubject.get(subject);
+    return state != null && state.emailVerified;
+  }
+
   private void handle(HttpExchange exchange) throws IOException {
     String method = exchange.getRequestMethod();
     String path = exchange.getRequestURI().getPath();
@@ -226,7 +231,8 @@ final class KeycloakAdminStub implements AutoCloseable {
             email,
             payload.path("firstName").asString(""),
             payload.path("lastName").asString(""),
-            actions));
+            actions,
+            payload.path("emailVerified").asBoolean(false)));
     exchange.getResponseHeaders().add("Location", baseUrl + "/admin/realms/unify/users/" + subject);
     respond(exchange, 201, "");
   }
@@ -252,6 +258,8 @@ final class KeycloakAdminStub implements AutoCloseable {
             + state.lastName
             + "\",\"enabled\":"
             + state.enabled
+            + ",\"emailVerified\":"
+            + state.emailVerified
             + ",\"requiredActions\":"
             + actions
             + "}");
@@ -259,7 +267,7 @@ final class KeycloakAdminStub implements AutoCloseable {
 
   private UserState userState(String subject) {
     return usersBySubject.computeIfAbsent(
-        subject, id -> new UserState(id, "", "", "", "", List.of()));
+        subject, id -> new UserState(id, "", "", "", "", List.of(), false));
   }
 
   private void handleUpdateUser(HttpExchange exchange, String subject, String body)
@@ -274,6 +282,9 @@ final class KeycloakAdminStub implements AutoCloseable {
       }
       if (payload.has("enabled")) {
         state.enabled = payload.path("enabled").asBoolean();
+      }
+      if (payload.has("emailVerified")) {
+        state.emailVerified = payload.path("emailVerified").asBoolean();
       }
       if (payload.has("username")) {
         state.username = payload.path("username").asString();
@@ -353,6 +364,7 @@ final class KeycloakAdminStub implements AutoCloseable {
     private volatile String lastName;
     private volatile List<String> requiredActions;
     private volatile boolean enabled = true;
+    private volatile boolean emailVerified;
 
     private UserState(
         String id,
@@ -360,13 +372,15 @@ final class KeycloakAdminStub implements AutoCloseable {
         String email,
         String firstName,
         String lastName,
-        List<String> requiredActions) {
+        List<String> requiredActions,
+        boolean emailVerified) {
       this.id = id;
       this.username = username;
       this.email = email;
       this.firstName = firstName;
       this.lastName = lastName;
       this.requiredActions = new ArrayList<>(requiredActions);
+      this.emailVerified = emailVerified;
     }
   }
 }

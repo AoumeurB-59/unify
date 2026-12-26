@@ -39,3 +39,22 @@ test('le changement d’e-mail est localisé en arabe RTL', async ({ page }) => 
   await expect(section.getByRole('button', { name: 'إلغاء الطلب' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 });
+
+test('la page publique de confirmation est localisée en arabe RTL', async ({ page }) => {
+  await page.route('**/api/v1/email-changes/confirm', async (route) => {
+    await route.fulfill({ status: 204 });
+  });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('unify.language', 'ar');
+  });
+
+  await page.goto('/confirmer-email?token=jeton-ar');
+
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+  await expect(
+    page.getByRole('heading', { name: 'تأكيد عنوان البريد الإلكتروني', level: 2 }),
+  ).toBeVisible();
+  await expect(page.getByText('تم تأكيد عنوان البريد الإلكتروني')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'تسجيل الدخول' })).toBeVisible();
+});
