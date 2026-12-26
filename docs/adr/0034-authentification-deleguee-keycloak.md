@@ -1,6 +1,6 @@
 # Authentification déléguée à Keycloak
 
-**Keycloak auto-hébergé** (Docker Compose, base PostgreSQL dédiée sur la même instance) est le fournisseur d'identité de l'application. Il porte **uniquement l'authentification** : utilisateurs, identifiants, mots de passe, MFA TOTP et codes de secours, sessions, vérification d'e-mail, réinitialisation. L'application conserve le **Compte utilisateur** (lié au sujet Keycloak `sub`, clé de liaison stable), les **Profils** cumulables, la matrice de permissions (ADR 0021) et le journal d'audit (ADR 0030) ; elle ne stocke ni mot de passe ni secret TOTP.
+**Keycloak auto-hébergé** (Docker Compose, base PostgreSQL dédiée sur la même instance) est le fournisseur d'identité de l'application. Il porte **uniquement l'authentification** : utilisateurs, identifiants, mots de passe, MFA TOTP et codes de secours, sessions, vérification d'e-mail des invitations et réinitialisations. L'application conserve le **Compte utilisateur** (lié au sujet Keycloak `sub`, clé de liaison stable), les **Profils** cumulables, la matrice de permissions (ADR 0021) et le journal d'audit (ADR 0030) ; elle ne stocke ni mot de passe ni secret TOTP. La vérification d'un changement d'e-mail d'une **Personne** fait exception : elle est portée par l'application et le worker (ADR 0040), Keycloak restant synchronisé à la confirmation.
 
 - **Flux** : Authorization Code + PKCE avec clients publics — SPA React (Web) et React Native (mobile) via une bibliothèque OIDC standard ; l'API Spring Boot est un **resource server** qui valide les JWT Keycloak. Pas de BFF, pas de secret embarqué.
 - **Provisionnement** : l'invitation part de l'application (fiche Personne) ; l'API Admin Keycloak crée l'utilisateur et déclenche l'e-mail d'action (définir le mot de passe, vérifier l'e-mail). Auto-inscription désactivée. Le premier Administrateur est créé par la commande d'initialisation dans Keycloak **et** dans l'application (ADR 0032).
@@ -23,3 +23,4 @@
 - Les identifiants de service de l'API Admin Keycloak sont des secrets hors code source (ADR 0021/0031).
 - La désactivation ou suppression d'un compte doit être faite dans Keycloak via l'API Admin et dans l'application ; le `sub` reste la clé de liaison.
 - Les événements d'authentification transitent par le SPI : en cas d'indisponibilité de l'application, les événements Keycloak restent consultables en secours.
+- La vérification d'un changement d'e-mail est portée par l'application et le worker (ADR 0040) ; Keycloak ne fait que synchroniser l'identité de connexion et révoquer les sessions.
