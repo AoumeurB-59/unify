@@ -27,5 +27,17 @@ describe('libellés des types d’événements d’audit', () => {
     expect(auditEventLabel((key) => translate('ar', key), 'PERSON_UPDATED')).toBe(
       'تعديل بيانات شخص',
     );
+    expect(auditEventLabel((key) => translate('fr', key), 'PERSON_EMAIL_CHANGE_REQUESTED')).toBe(
+      'Changement d’e-mail demandé',
+    );
+    expect(auditEventLabel((key) => translate('ar', key), 'PERSON_EMAIL_CHANGE_REQUESTED')).toBe(
+      'طلب تغيير البريد الإلكتروني',
+    );
+    expect(auditEventLabel((key) => translate('fr', key), 'PERSON_EMAIL_CHANGE_CANCELLED')).toBe(
+      'Changement d’e-mail annulé',
+    );
+    expect(auditEventLabel((key) => translate('ar', key), 'PERSON_EMAIL_CHANGE_CANCELLED')).toBe(
+      'إلغاء تغيير البريد الإلكتروني',
+    );
   });
 });

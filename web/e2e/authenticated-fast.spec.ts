@@ -15,7 +15,7 @@ test('espace authentifié avec API interceptée : tableau de bord puis profil', 
 
   await navigation.getByRole('link', { name: 'Profil' }).click();
   await expect(page.getByRole('heading', { name: 'Mon profil' })).toBeVisible();
-  await expect(page.getByText('camille.martin@example.test')).toBeVisible();
+  await expect(page.getByText('camille.martin@example.test').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Historique de mes connexions' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Historique de mes connexions' })).toContainText(
     'Connexion réussie',
@@ -36,4 +36,37 @@ test('l’espace authentifié permet de corriger la date de naissance', async ({
 
   await expect(page.getByRole('status')).toContainText('Profil mis à jour.');
   await expect(page.getByText('15/06/1991')).toBeVisible();
+});
+
+test('l’espace authentifié permet de demander, renvoyer puis annuler un changement d’e-mail', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await seedAuthenticatedSession(page);
+  await page.goto('/profil');
+
+  const section = page.getByRole('region', { name: 'Adresse e-mail' });
+  await expect(section.getByText('camille.martin@example.test')).toBeVisible();
+  await section.getByRole('button', { name: 'Modifier l’e-mail' }).click();
+  await section.getByLabel('Nouvelle adresse e-mail').fill('nouvelle.camille@example.test');
+  await section.getByRole('button', { name: 'Enregistrer' }).click();
+
+  await expect(
+    page.getByText(
+      'Demande enregistrée : un e-mail de vérification a été envoyé à la nouvelle adresse.',
+    ),
+  ).toBeVisible();
+  await expect(section.getByText('En attente de vérification')).toBeVisible();
+  await expect(section.getByText('nouvelle.camille@example.test')).toBeVisible();
+  await expect(section.getByRole('button', { name: 'Annuler la demande' })).toBeVisible();
+
+  await section.getByRole('button', { name: 'Renvoyer l’e-mail' }).click();
+  await expect(
+    page.getByText('E-mail de vérification renvoyé à l’adresse en attente.'),
+  ).toBeVisible();
+
+  await section.getByRole('button', { name: 'Annuler la demande' }).click();
+  await expect(page.getByText('Demande de changement d’e-mail annulée.')).toBeVisible();
+  await expect(section.getByText('En attente de vérification')).toHaveCount(0);
+  await expect(section.getByText('camille.martin@example.test')).toBeVisible();
 });

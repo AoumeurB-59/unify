@@ -1,25 +1,40 @@
 package fr.unify.identity.infrastructure.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
+import fr.unify.identity.application.CancelEmailChangeUseCase;
+import fr.unify.identity.application.EmailChangeRequestRepository;
 import fr.unify.identity.application.GetMyProfileUseCase;
+import fr.unify.identity.application.PendingEmailChange;
+import fr.unify.identity.application.PendingEmailChangeLookup;
+import fr.unify.identity.application.PersonEmailAlreadyExistsException;
 import fr.unify.identity.application.PersonProfileAnonymizedException;
 import fr.unify.identity.application.PersonProfileFieldError;
 import fr.unify.identity.application.PersonProfileUpdateResult;
 import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.PersonSummary;
+import fr.unify.identity.application.RequestEmailChange;
+import fr.unify.identity.application.RequestEmailChangeUseCase;
 import fr.unify.identity.application.UpdateMyPersonUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AccountStatus;
 import fr.unify.identity.domain.AuditEntry;
+import fr.unify.identity.domain.EmailChangeRequest;
+import fr.unify.identity.domain.EmailChangeRequestFieldError;
+import fr.unify.identity.domain.EmailChangeRequestValidationException;
 import fr.unify.identity.domain.InvitationStatus;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.infrastructure.rest.ApiExceptionHandler;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +52,7 @@ class MyProfileControllerTest {
 
   private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000050");
   private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 12);
+  private static final Instant NOW = Instant.parse("2026-12-26T10:00:00Z");
   private static final PersonSummary PERSON =
       new PersonSummary(
           PERSON_ID,
@@ -243,6 +259,100 @@ class MyProfileControllerTest {
     assertThat(body(response).path("code").asString()).isEqualTo("PERSON_ANONYMIZED");
   }
 
+  @Test
+  void requestsEmailChangeAndReturnsPendingStateOrNoContent() {
+    RequestEmailChangeUseCase request = mock(RequestEmailChangeUseCase.class);
+    CancelEmailChangeUseCase cancel = mock(CancelEmailChangeUseCase.class);
+    RestTestClient client = emailClient(request, cancel);
+    Instant expiresAt = NOW.plusSeconds(24 * 3600);
+    when(request.request(new RequestEmailChange("nouvelle@example.test", "ar")))
+        .thenReturn(Optional.of(new PendingEmailChange("nouvelle@example.test", expiresAt)));
+
+    EntityExchangeResult<String> accepted =
+        client
+            .put()
+            .uri("/api/v1/me/email")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"email\":\"nouvelle@example.test\",\"language\":\"ar\"}")
+            .exchange()
+            .expectStatus()
+            .isAccepted()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = body(accepted);
+    assertThat(body.path("pendingEmail").asString()).isEqualTo("nouvelle@example.test");
+    assertThat(body.path("pendingEmailExpiresAt").asString()).isEqualTo(expiresAt.toString());
+
+    when(request.request(new RequestEmailChange("marie.dupont@example.test", null)))
+        .thenReturn(Optional.empty());
+    client
+        .put()
+        .uri("/api/v1/me/email")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body("{\"email\":\"marie.dupont@example.test\"}")
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+  }
+
+  @Test
+  void cancelsEmailChangeWithNoContent() {
+    RequestEmailChangeUseCase request = mock(RequestEmailChangeUseCase.class);
+    CancelEmailChangeUseCase cancel = mock(CancelEmailChangeUseCase.class);
+    RestTestClient client = emailClient(request, cancel);
+
+    client.delete().uri("/api/v1/me/email").exchange().expectStatus().isNoContent();
+
+    verify(cancel).cancel();
+  }
+
+  @Test
+  void mapsEmailChangeValidationAndConflictErrors() {
+    RequestEmailChangeUseCase request = mock(RequestEmailChangeUseCase.class);
+    CancelEmailChangeUseCase cancel = mock(CancelEmailChangeUseCase.class);
+    RestTestClient client = emailClient(request, cancel);
+    when(request.request(new RequestEmailChange("", "en")))
+        .thenThrow(
+            new EmailChangeRequestValidationException(
+                List.of(
+                    new EmailChangeRequestFieldError("email", "REQUIRED"),
+                    new EmailChangeRequestFieldError("language", "INVALID_LANGUAGE"))));
+
+    EntityExchangeResult<String> validation =
+        client
+            .put()
+            .uri("/api/v1/me/email")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"email\":\"\",\"language\":\"en\"}")
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+    JsonNode error = body(validation);
+    assertThat(error.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(error.path("details").get(0).path("field").asString()).isEqualTo("email");
+    assertThat(error.path("details").get(0).path("code").asString()).isEqualTo("REQUIRED");
+    assertThat(error.path("details").get(1).path("field").asString()).isEqualTo("language");
+    assertThat(error.path("details").get(1).path("code").asString()).isEqualTo("INVALID_LANGUAGE");
+
+    when(request.request(new RequestEmailChange("prise@example.test", null)))
+        .thenThrow(new PersonEmailAlreadyExistsException());
+    EntityExchangeResult<String> conflict =
+        client
+            .put()
+            .uri("/api/v1/me/email")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"email\":\"prise@example.test\"}")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(conflict).path("code").asString()).isEqualTo("PERSON_EMAIL_ALREADY_EXISTS");
+  }
+
   private RestTestClient clientFor(
       Optional<String> subject, Map<String, UserAccount> accountsBySubject) {
     return clientFor(
@@ -294,6 +404,33 @@ class MyProfileControllerTest {
             return Optional.empty();
           }
         };
+    EmailChangeRequestRepository emailChanges =
+        new EmailChangeRequestRepository() {
+          @Override
+          public EmailChangeRequest save(EmailChangeRequest request) {
+            return request;
+          }
+
+          @Override
+          public Optional<EmailChangeRequest> findByPersonId(UUID personId) {
+            return Optional.empty();
+          }
+
+          @Override
+          public Optional<EmailChangeRequest> findByNewEmail(String newEmail) {
+            return Optional.empty();
+          }
+
+          @Override
+          public void deleteByPersonId(UUID personId) {}
+
+          @Override
+          public int deleteExpired(Instant now) {
+            return 0;
+          }
+        };
+    PendingEmailChangeLookup pendingEmailChanges =
+        new PendingEmailChangeLookup(emailChanges, Clock.fixed(NOW, ZoneOffset.UTC));
     GetMyProfileUseCase getUseCase =
         new GetMyProfileUseCase(
             () -> subject,
@@ -301,7 +438,8 @@ class MyProfileControllerTest {
             personId -> PERSON_ID.equals(personId) ? Optional.of(PERSON) : Optional.empty(),
             NO_OP_RECORDER,
             new fr.unify.identity.application.AcceptPendingInvitationUseCase(
-                accounts, NO_OP_RECORDER));
+                accounts, NO_OP_RECORDER),
+            pendingEmailChanges);
     UpdateMyPersonUseCase updateUseCase =
         new UpdateMyPersonUseCase(
             () -> subject,
@@ -309,8 +447,31 @@ class MyProfileControllerTest {
             personProfileUpdatePort,
             NO_OP_RECORDER,
             new fr.unify.identity.application.AcceptPendingInvitationUseCase(
-                accounts, NO_OP_RECORDER));
-    return RestTestClient.bindToController(new MyProfileController(getUseCase, updateUseCase))
+                accounts, NO_OP_RECORDER),
+            pendingEmailChanges);
+    return controllerClient(
+        getUseCase,
+        updateUseCase,
+        mock(RequestEmailChangeUseCase.class),
+        mock(CancelEmailChangeUseCase.class));
+  }
+
+  private static RestTestClient emailClient(
+      RequestEmailChangeUseCase requestEmail, CancelEmailChangeUseCase cancelEmail) {
+    return controllerClient(
+        mock(GetMyProfileUseCase.class),
+        mock(UpdateMyPersonUseCase.class),
+        requestEmail,
+        cancelEmail);
+  }
+
+  private static RestTestClient controllerClient(
+      GetMyProfileUseCase getMyProfile,
+      UpdateMyPersonUseCase updateMyPerson,
+      RequestEmailChangeUseCase requestEmail,
+      CancelEmailChangeUseCase cancelEmail) {
+    return RestTestClient.bindToController(
+            new MyProfileController(getMyProfile, updateMyPerson, requestEmail, cancelEmail))
         .configureServer(builder ->
             builder.setControllerAdvice(new IdentityExceptionHandler(), new ApiExceptionHandler()))
         .build();

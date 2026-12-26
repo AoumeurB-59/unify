@@ -6,6 +6,7 @@ import fr.unify.person.application.CurrentActorPort;
 import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.GetPersonUseCase;
 import fr.unify.person.application.LinkedAccountAnonymizationPort;
+import fr.unify.person.application.LinkedEmailChangeCleanupPort;
 import fr.unify.person.application.ListPersonsUseCase;
 import fr.unify.person.application.PersonAuditPort;
 import fr.unify.person.application.PersonRepository;
@@ -31,9 +32,10 @@ public class PersonConfiguration {
       AuthorizationPort authorization,
       CurrentActorPort currentActor,
       LinkedAccountAnonymizationPort linkedAccounts,
+      LinkedEmailChangeCleanupPort linkedEmailChanges,
       PersonAuditPort audit) {
     return new AnonymizePersonUseCase(
-        repository, authorization, currentActor, linkedAccounts, audit);
+        repository, authorization, currentActor, linkedAccounts, linkedEmailChanges, audit);
   }
 
   @Bean

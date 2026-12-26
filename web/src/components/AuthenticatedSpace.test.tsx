@@ -27,7 +27,7 @@ type SessionCheck = (() => Promise<AuthenticatedUser | null>) &
   ReturnType<typeof vi.fn<() => Promise<AuthenticatedUser | null>>>;
 
 function profileApiWith(getMyProfile: ProfileApi['getMyProfile']): ProfileApi {
-  return { getMyProfile, updateMyPerson: vi.fn() };
+  return { ...makeProfileApi(), getMyProfile };
 }
 
 function mockSessionCheck(result: AuthenticatedUser | null = null): SessionCheck {

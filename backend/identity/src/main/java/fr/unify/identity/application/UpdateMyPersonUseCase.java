@@ -4,6 +4,7 @@ import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.UserAccount;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -20,19 +21,22 @@ public class UpdateMyPersonUseCase {
   private final PersonProfileUpdatePort personUpdater;
   private final AuditLogRecorder auditLog;
   private final AcceptPendingInvitationUseCase acceptPendingInvitation;
+  private final PendingEmailChangeLookup pendingEmailChanges;
 
   public UpdateMyPersonUseCase(
       CurrentSubjectPort currentSubject,
       UserAccountRepository accounts,
       PersonProfileUpdatePort personUpdater,
       AuditLogRecorder auditLog,
-      AcceptPendingInvitationUseCase acceptPendingInvitation) {
+      AcceptPendingInvitationUseCase acceptPendingInvitation,
+      PendingEmailChangeLookup pendingEmailChanges) {
     this.currentSubject = Objects.requireNonNull(currentSubject, "currentSubject");
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.personUpdater = Objects.requireNonNull(personUpdater, "personUpdater");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
     this.acceptPendingInvitation =
         Objects.requireNonNull(acceptPendingInvitation, "acceptPendingInvitation");
+    this.pendingEmailChanges = Objects.requireNonNull(pendingEmailChanges, "pendingEmailChanges");
   }
 
   @Transactional
@@ -58,6 +62,7 @@ public class UpdateMyPersonUseCase {
               Map.of("fields", String.join(",", result.changedFields()))));
     }
     PersonSummary person = result.person();
+    Optional<PendingEmailChange> pending = pendingEmailChanges.find(account.personId());
     return new MyProfile(
         person.id(),
         person.lastName(),
@@ -65,6 +70,8 @@ public class UpdateMyPersonUseCase {
         person.birthDate(),
         person.email(),
         person.phone(),
+        pending.map(PendingEmailChange::pendingEmail).orElse(null),
+        pending.map(PendingEmailChange::pendingEmailExpiresAt).orElse(null),
         resolved.profiles());
   }
 }

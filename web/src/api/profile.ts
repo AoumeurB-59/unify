@@ -1,4 +1,4 @@
-import type { TranslationKey } from '../i18n/translations';
+import type { Language, TranslationKey } from '../i18n/translations';
 import { apiConfig, type FetchLike } from './config';
 import { parseFieldErrorDetails, type FieldErrorDetail } from './errors';
 
@@ -25,6 +25,8 @@ export interface UserProfile {
   birthDate: string;
   email: string;
   phone: string | null;
+  pendingEmail: string | null;
+  pendingEmailExpiresAt: string | null;
   profiles: ProfileCode[];
 }
 
@@ -35,9 +37,24 @@ export interface UpdateMyPersonInput {
   phone: string | null;
 }
 
+export interface UpdateMyEmailInput {
+  email: string;
+  language: Language;
+}
+
+export interface PendingEmailChange {
+  pendingEmail: string;
+  pendingEmailExpiresAt: string;
+}
+
 export interface ProfileApi {
   getMyProfile: (accessToken: string) => Promise<UserProfile>;
   updateMyPerson: (accessToken: string, input: UpdateMyPersonInput) => Promise<UserProfile>;
+  requestEmailChange: (
+    accessToken: string,
+    input: UpdateMyEmailInput,
+  ) => Promise<PendingEmailChange | null>;
+  cancelEmailChange: (accessToken: string) => Promise<void>;
 }
 
 export class ProfileApiError extends Error {
@@ -126,7 +143,19 @@ export function parseMyProfile(value: unknown): UserProfile {
     birthDate: requireString(value, 'birthDate'),
     email: requireString(value, 'email'),
     phone: requireNullableString(value, 'phone'),
+    pendingEmail: requireNullableString(value, 'pendingEmail'),
+    pendingEmailExpiresAt: requireNullableString(value, 'pendingEmailExpiresAt'),
     profiles: parseProfiles(value.profiles),
+  };
+}
+
+export function parsePendingEmailChange(value: unknown): PendingEmailChange {
+  if (!isRecord(value)) {
+    throw invalidResponse();
+  }
+  return {
+    pendingEmail: requireString(value, 'pendingEmail'),
+    pendingEmailExpiresAt: requireString(value, 'pendingEmailExpiresAt'),
   };
 }
 
@@ -171,6 +200,42 @@ export class HttpProfileApi implements ProfileApi {
     }
     const body: unknown = await response.json();
     return parseMyProfile(body);
+  }
+
+  async requestEmailChange(
+    accessToken: string,
+    input: UpdateMyEmailInput,
+  ): Promise<PendingEmailChange | null> {
+    const response = await this.fetchImpl(`${this.baseUrl}/api/v1/me/email`, {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ email: input.email, language: input.language }),
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    if (response.status === 204) {
+      return null;
+    }
+    const body: unknown = await response.json();
+    return parsePendingEmailChange(body);
+  }
+
+  async cancelEmailChange(accessToken: string): Promise<void> {
+    const response = await this.fetchImpl(`${this.baseUrl}/api/v1/me/email`, {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
   }
 }
 
