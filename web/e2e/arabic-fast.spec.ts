@@ -19,3 +19,23 @@ test('la bascule en arabe applique RTL et les textes arabes', async ({ page }) =
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.getByRole('heading', { name: 'Tableau de bord', level: 2 })).toBeVisible();
 });
+
+test('le changement d’e-mail est localisé en arabe RTL', async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    window.localStorage.setItem('unify.language', 'ar');
+  });
+  await seedAuthenticatedSession(page);
+  await page.goto('/profil');
+
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  const section = page.getByRole('region', { name: 'عنوان البريد الإلكتروني' });
+  await section.getByRole('button', { name: 'تعديل البريد الإلكتروني' }).click();
+  await section.getByLabel('عنوان البريد الإلكتروني الجديد').fill('nouvelle@example.test');
+  await section.getByRole('button', { name: 'حفظ' }).click();
+
+  await expect(page.getByText('تم تسجيل الطلب: أُرسل بريد تحقق إلى العنوان الجديد.')).toBeVisible();
+  await expect(section.getByText('قيد انتظار التحقق')).toBeVisible();
+  await expect(section.getByRole('button', { name: 'إلغاء الطلب' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+});

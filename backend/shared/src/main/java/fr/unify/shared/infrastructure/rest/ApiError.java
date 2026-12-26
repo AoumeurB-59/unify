@@ -69,6 +69,7 @@ public record ApiError(
                 "REQUIRED",
                 "TOO_LONG",
                 "INVALID_EMAIL",
+                "INVALID_LANGUAGE",
                 "INVALID_BIRTH_DATE",
                 "OUT_OF_RANGE",
                 "INVALID_PERIOD",

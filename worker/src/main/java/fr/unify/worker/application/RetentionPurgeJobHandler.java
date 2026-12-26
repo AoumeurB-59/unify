@@ -38,15 +38,17 @@ public class RetentionPurgeJobHandler implements JobHandler {
   @Override
   @Transactional
   public void handle(Job job) {
+    Instant now = clock.instant();
     Instant cutoff =
-        OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
-            .minusMonths(RETENTION_MONTHS)
-            .toInstant();
-    PurgeOutcome outcome = retentionRepository.purgeOlderThan(cutoff);
+        OffsetDateTime.ofInstant(now, ZoneOffset.UTC).minusMonths(RETENTION_MONTHS).toInstant();
+    PurgeOutcome outcome = retentionRepository.purgeOlderThan(cutoff, now);
     log.info(
-        "Purge de rétention avant {} : {} connexion(s) et {} journal(aux) technique(s) supprimé(s).",
+        "Purge de rétention avant {} (demandes expirées au {}) : {} connexion(s), {} journal(aux)"
+            + " technique(s) et {} demande(s) de changement d'e-mail supprimé(s).",
         cutoff,
+        now,
         outcome.connectionHistoryDeleted(),
-        outcome.technicalLogsDeleted());
+        outcome.technicalLogsDeleted(),
+        outcome.emailChangeRequestsDeleted());
   }
 }

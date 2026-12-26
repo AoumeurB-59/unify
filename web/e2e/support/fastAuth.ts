@@ -11,6 +11,8 @@ export interface FakeProfile {
   birthDate: string;
   email: string;
   phone: string | null;
+  pendingEmail: string | null;
+  pendingEmailExpiresAt: string | null;
   profiles: string[];
 }
 
@@ -21,6 +23,8 @@ export const DEFAULT_PROFILE: FakeProfile = {
   birthDate: '1990-05-12',
   email: 'camille.martin@example.test',
   phone: '+33 6 12 34 56 78',
+  pendingEmail: null,
+  pendingEmailExpiresAt: null,
   profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
 };
 
@@ -118,6 +122,60 @@ export async function mockApi(page: Page, profile: FakeProfile = DEFAULT_PROFILE
       contentType: 'application/json',
       body: JSON.stringify(currentProfile),
     });
+  });
+  await page.route('**/api/v1/me/email', async (route: Route) => {
+    const method = route.request().method();
+    if (method === 'PUT') {
+      const payload = route.request().postDataJSON() as Record<string, unknown> | null;
+      const rawEmail = payload?.email;
+      if (typeof rawEmail !== 'string' || rawEmail.trim().length === 0) {
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            code: 'VALIDATION_ERROR',
+            message: 'La requête contient des champs invalides.',
+            details: [{ field: 'email', code: 'REQUIRED' }],
+          }),
+        });
+        return;
+      }
+      const normalized = rawEmail.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            code: 'VALIDATION_ERROR',
+            message: 'La requête contient des champs invalides.',
+            details: [{ field: 'email', code: 'INVALID_EMAIL' }],
+          }),
+        });
+        return;
+      }
+      if (normalized === currentProfile.email) {
+        await route.fulfill({ status: 204 });
+        return;
+      }
+      const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+      currentProfile = {
+        ...currentProfile,
+        pendingEmail: normalized,
+        pendingEmailExpiresAt: expiresAt,
+      };
+      await route.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ pendingEmail: normalized, pendingEmailExpiresAt: expiresAt }),
+      });
+      return;
+    }
+    if (method === 'DELETE') {
+      currentProfile = { ...currentProfile, pendingEmail: null, pendingEmailExpiresAt: null };
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    await route.fallback();
   });
   await page.route('**/api/v1/me/person', async (route: Route) => {
     if (route.request().method() !== 'PUT') {

@@ -57,6 +57,7 @@ class PersonControllerTest {
             authorization,
             () -> Optional.of("subject-admin"),
             (personId, email, name) -> {},
+            personId -> {},
             (actor, personId) -> auditedAnonymizations.add(personId));
     UpdatePersonUseCase updatePerson =
         new UpdatePersonUseCase(

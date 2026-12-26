@@ -8,6 +8,7 @@ import type { ProfileApi, UserProfile } from '../api/profile';
 import { LoginHistorySection } from '../components/LoginHistorySection';
 import { PersonEditableForm, type EditablePersonUpdate } from '../components/PersonEditableForm';
 import { ProfileBadges } from '../components/ProfileBadges';
+import { ProfileEmailSection } from '../components/ProfileEmailSection';
 import {
   REGIONAL_TIME_ZONE_LABEL,
   formatCurrency,
@@ -66,12 +67,16 @@ export function ProfilePage({
     setEditing(false);
   }
 
+  function applyProfileUpdate(updated: UserProfile) {
+    setLocalProfile({ source: profile, value: updated });
+    onProfileUpdated(updated);
+  }
+
   async function saveProfile(update: EditablePersonUpdate) {
     const updated = await profileApi.updateMyPerson(accessToken, update);
-    setLocalProfile({ source: profile, value: updated });
+    applyProfileUpdate(updated);
     setEditing(false);
     setSuccess(true);
-    onProfileUpdated(updated);
   }
 
   return (
@@ -141,6 +146,13 @@ export function ProfilePage({
           </DetailList>
         )}
       </section>
+
+      <ProfileEmailSection
+        profile={currentProfile}
+        profileApi={profileApi}
+        accessToken={accessToken}
+        onProfileUpdated={applyProfileUpdate}
+      />
 
       <section className="space-y-3" aria-labelledby="profile-profiles-title">
         <h3 id="profile-profiles-title" className="m-0">
