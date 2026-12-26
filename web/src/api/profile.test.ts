@@ -6,6 +6,7 @@ import {
   ProfileApiError,
   buildApiConfig,
   parseMyProfile,
+  parsePendingEmailChange,
   type FetchLike,
 } from './profile';
 
@@ -52,11 +53,57 @@ describe('parseMyProfile', () => {
     expect(() => parseMyProfile({ ...TEST_PROFILE, phone: undefined })).toThrow(ProfileApiError);
   });
 
+  it('lit les champs de changement d’e-mail en attente, nullables, et rejette un type invalide', () => {
+    expect(
+      parseMyProfile({
+        ...TEST_PROFILE,
+        pendingEmail: 'nouvelle@example.test',
+        pendingEmailExpiresAt: '2026-12-27T10:00:00Z',
+      }),
+    ).toMatchObject({
+      pendingEmail: 'nouvelle@example.test',
+      pendingEmailExpiresAt: '2026-12-27T10:00:00Z',
+    });
+    expect(
+      parseMyProfile({ ...TEST_PROFILE, pendingEmail: null, pendingEmailExpiresAt: null }),
+    ).toMatchObject({
+      pendingEmail: null,
+      pendingEmailExpiresAt: null,
+    });
+    expect(() => parseMyProfile({ ...TEST_PROFILE, pendingEmail: 42 })).toThrow(ProfileApiError);
+    expect(() => parseMyProfile({ ...TEST_PROFILE, pendingEmail: undefined })).toThrow(
+      ProfileApiError,
+    );
+    expect(() => parseMyProfile({ ...TEST_PROFILE, pendingEmailExpiresAt: 42 })).toThrow(
+      ProfileApiError,
+    );
+    expect(() => parseMyProfile({ ...TEST_PROFILE, pendingEmailExpiresAt: undefined })).toThrow(
+      ProfileApiError,
+    );
+  });
+
   it('rejette une liste de Profils invalide', () => {
     expect(() => parseMyProfile({ ...TEST_PROFILE, profiles: 'ADMINISTRATEUR' })).toThrow(
       ProfileApiError,
     );
     expect(() => parseMyProfile({ ...TEST_PROFILE, profiles: ['INCONNU'] })).toThrow(
+      ProfileApiError,
+    );
+  });
+});
+
+describe('parsePendingEmailChange', () => {
+  it('lit une demande en attente valide et rejette une réponse invalide', () => {
+    const pending = {
+      pendingEmail: 'nouvelle@example.test',
+      pendingEmailExpiresAt: '2026-12-27T10:00:00Z',
+    };
+    expect(parsePendingEmailChange(pending)).toEqual(pending);
+    expect(() => parsePendingEmailChange(null)).toThrow(ProfileApiError);
+    expect(() => parsePendingEmailChange({ ...pending, pendingEmail: 42 })).toThrow(
+      ProfileApiError,
+    );
+    expect(() => parsePendingEmailChange({ ...pending, pendingEmailExpiresAt: null })).toThrow(
       ProfileApiError,
     );
   });
@@ -185,6 +232,79 @@ describe('HttpProfileApi', () => {
     const api = new HttpProfileApi('http://api.example.test', fetchImpl);
 
     await expect(api.getMyProfile('jeton')).rejects.toBeInstanceOf(ProfileApiError);
+  });
+
+  it('demande un changement d’e-mail via PUT /api/v1/me/email avec la langue choisie', async () => {
+    const pending = {
+      pendingEmail: 'nouvelle@example.test',
+      pendingEmailExpiresAt: '2026-12-27T10:00:00Z',
+    };
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(pending, 202));
+    const api = new HttpProfileApi('http://api.example.test', fetchImpl);
+
+    await expect(
+      api.requestEmailChange('jeton-123', { email: 'nouvelle@example.test', language: 'ar' }),
+    ).resolves.toEqual(pending);
+    expect(fetchImpl).toHaveBeenCalledWith('http://api.example.test/api/v1/me/email', {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer jeton-123',
+      },
+      body: JSON.stringify({ email: 'nouvelle@example.test', language: 'ar' }),
+    });
+  });
+
+  it('retourne null pour une demande sans changement (204) et propage les erreurs de validation', async () => {
+    const noContent = vi
+      .fn<FetchLike>()
+      .mockResolvedValue(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            code: 'PERSON_EMAIL_ALREADY_EXISTS',
+            message: 'Déjà utilisé.',
+            details: [],
+          },
+          409,
+        ),
+      );
+    const api = new HttpProfileApi('http://api.example.test', noContent);
+
+    await expect(
+      api.requestEmailChange('jeton', { email: 'x@example.test', language: 'fr' }),
+    ).rejects.toMatchObject({
+      name: 'ProfileApiError',
+      status: 409,
+      code: 'PERSON_EMAIL_ALREADY_EXISTS',
+    });
+    await expect(
+      api.requestEmailChange('jeton', { email: 'x@example.test', language: 'fr' }),
+    ).resolves.toBeNull();
+  });
+
+  it('annule la demande via DELETE /api/v1/me/email et signale les erreurs', async () => {
+    const fetchImpl = vi
+      .fn<FetchLike>()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        jsonResponse({ code: 'ACCESS_DENIED', message: 'Refusé.', details: [] }, 403),
+      );
+    const api = new HttpProfileApi('http://api.example.test', fetchImpl);
+
+    await expect(api.cancelEmailChange('jeton-123')).resolves.toBeUndefined();
+    expect(fetchImpl).toHaveBeenCalledWith('http://api.example.test/api/v1/me/email', {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Authorization: 'Bearer jeton-123',
+      },
+    });
+    await expect(api.cancelEmailChange('jeton-123')).rejects.toMatchObject({
+      status: 403,
+      code: 'ACCESS_DENIED',
+    });
   });
 
   it('utilise fetch global par défaut', async () => {

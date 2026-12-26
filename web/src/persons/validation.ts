@@ -7,10 +7,19 @@ export type PersonFormErrorCode =
   | 'TOO_LONG'
   | 'INVALID_EMAIL'
   | 'INVALID_BIRTH_DATE'
+  | 'INVALID_LANGUAGE'
   | 'EMAIL_ALREADY_EXISTS'
   | 'INVALID';
 
 export type PersonFormErrors = Partial<Record<PersonField, PersonFormErrorCode>>;
+
+export type EmailChangeField = 'email';
+
+export type EmailChangeFormErrors = Partial<Record<EmailChangeField, PersonFormErrorCode>>;
+
+export interface EmailChangeFormValues {
+  email: string;
+}
 
 export interface PersonFormValues {
   lastName: string;
@@ -85,7 +94,7 @@ function validateBirthDate(value: string, today: Date): PersonFormErrorCode | un
   return undefined;
 }
 
-function validateEmail(value: string): PersonFormErrorCode | undefined {
+export function validateEmail(value: string): PersonFormErrorCode | undefined {
   const normalized = value.trim().toLowerCase();
   if (normalized.length === 0) {
     return 'REQUIRED';
@@ -145,6 +154,8 @@ export function personFieldErrorKey(code: PersonFormErrorCode): TranslationKey {
       return 'persons.validation.invalidEmail';
     case 'INVALID_BIRTH_DATE':
       return 'persons.validation.invalidBirthDate';
+    case 'INVALID_LANGUAGE':
+      return 'persons.validation.invalidLanguage';
     case 'EMAIL_ALREADY_EXISTS':
       return 'persons.validation.emailAlreadyExists';
     case 'INVALID':
@@ -172,6 +183,15 @@ export function validateProfileForm(
   const phoneError = validatePhone(values.phone);
   if (phoneError !== undefined) {
     errors.phone = phoneError;
+  }
+  return errors;
+}
+
+export function validateEmailChangeForm(values: EmailChangeFormValues): EmailChangeFormErrors {
+  const errors: EmailChangeFormErrors = {};
+  const emailError = validateEmail(values.email);
+  if (emailError !== undefined) {
+    errors.email = emailError;
   }
   return errors;
 }

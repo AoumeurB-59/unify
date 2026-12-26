@@ -3,6 +3,7 @@ package fr.unify.identity.infrastructure.rest;
 import fr.unify.identity.application.MyProfile;
 import fr.unify.identity.domain.Profile;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -10,8 +11,8 @@ import java.util.UUID;
 /** Représentation REST du profil de l'utilisateur authentifié. */
 @Schema(
     description =
-        "Profil de l'utilisateur authentifié : identité, e-mail, téléphone facultatif et Profils"
-            + " cumulés.")
+        "Profil de l'utilisateur authentifié : identité, e-mail, téléphone facultatif, demande de"
+            + " changement d'e-mail en attente et Profils cumulés.")
 public record MyProfileResponse(
     @Schema(format = "uuid", requiredMode = Schema.RequiredMode.REQUIRED) UUID personId,
     @Schema(description = "Nom de famille.", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -24,6 +25,22 @@ public record MyProfileResponse(
             nullable = true,
             requiredMode = Schema.RequiredMode.REQUIRED)
         String phone,
+    @Schema(
+            description =
+                "Adresse e-mail cible d'une demande en attente de vérification (`null` si aucune"
+                    + " demande en attente).",
+            format = "email",
+            nullable = true,
+            requiredMode = Schema.RequiredMode.REQUIRED)
+        String pendingEmail,
+    @Schema(
+            description =
+                "Échéance de la demande de changement d'e-mail en attente (`null` si aucune"
+                    + " demande en attente).",
+            format = "date-time",
+            nullable = true,
+            requiredMode = Schema.RequiredMode.REQUIRED)
+        Instant pendingEmailExpiresAt,
     @Schema(
             description =
                 "Profils attribués au compte, triés ; inclut toujours le Profil self-service"
@@ -39,6 +56,8 @@ public record MyProfileResponse(
         profile.birthDate(),
         profile.email(),
         profile.phone(),
+        profile.pendingEmail(),
+        profile.pendingEmailExpiresAt(),
         List.copyOf(profile.profiles()));
   }
 }

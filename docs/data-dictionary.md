@@ -43,6 +43,7 @@
 | `V14`   | `V14__create_session_revocations.sql` | Table `session_revocations` : instant de la dernière révocation des sessions par sujet Keycloak, pour refuser immédiatement (`401`) les jetons d'accès émis avant. |
 | `V15`   | `V15__add_person_anonymization_marker_and_update_audit_event.sql` | Colonne `anonymized` sur `persons` (marqueur d'anonymisation persistant, avec reprise des Personnes déjà anonymisées) et ajout du type d'événement d'audit `PERSON_UPDATED` (modification self-service du profil). |
 | `V16`   | `V16__seed_person_update_permission.sql` | Ajout de la permission `person/person/UPDATE` (modification des informations d'une Personne par l'Administrateur) au seul Profil Administrateur. |
+| `V17`   | `V17__create_email_change_requests_and_audit_events.sql` | Table `email_change_requests` (demandes de changement d'e-mail en attente de vérification, au plus une par Personne, adresse cible unique, empreinte SHA-256 du jeton nullable, expiration à 24 h) et ajout des types d'événements d'audit `PERSON_EMAIL_CHANGE_REQUESTED` et `PERSON_EMAIL_CHANGE_CANCELLED`. Aucune nouvelle permission. |
 
 ### Table technique `flyway_schema_history`
 
@@ -140,6 +141,56 @@ modifiés ; une Personne anonymisée est refusée (`409 PERSON_ANONYMIZED`) ; un
 effective écrit `PERSON_UPDATED` dans la même transaction (`details.fields`), un no-op ne produit ni
 écriture ni audit.
 
+## Table `email_change_requests`
+
+**Demandes de changement d'e-mail en attente de vérification** (ADR 0040, ticket 02) : état interne
+d'une **Personne** (aucun terme du glossaire), avec **au plus une demande par Personne** et une
+adresse cible normalisée unique parmi les demandes en attente. Tant que la demande n'est pas
+confirmée, `persons.email` et l'identité de connexion Keycloak restent inchangés ; l'ancienne
+adresse reçoit une notification informative et la nouvelle un lien de vérification à usage unique.
+Aucune nouvelle **Permission** n'est déclarée pour ce flux (et aucune n'est ajoutée à
+`profile_permissions`).
+
+| Colonne        | Type           | Contraintes                                              | Rôle |
+| -------------- | -------------- | -------------------------------------------------------- | ---- |
+| `id`           | `uuid`         | `pk_email_change_requests`, défaut `gen_random_uuid()`   | Identifiant de la demande (nouveau à chaque remplacement) |
+| `person_id`    | `uuid`         | `not null`, `fk_email_change_requests_person` (`ON DELETE CASCADE`), `uq_email_change_requests_person_id` | Personne cible (au plus une demande en attente par Personne) |
+| `new_email`    | `varchar(320)` | `not null`, `uq_email_change_requests_new_email`, `ck_email_change_requests_new_email_normalized` | Nouvelle adresse normalisée (minuscules, espaces retirés), unique parmi les demandes |
+| `language`     | `varchar(5)`   | `not null`, `ck_email_change_requests_language` (`fr`, `ar`) | Langue des e-mails techniques (`fr` par défaut, `ar` RTL) |
+| `requested_by` | `varchar(255)` | `not null`, `ck_email_change_requests_requested_by_not_blank` | Sujet Keycloak demandeur d'origine (acteur de l'audit de la demande) |
+| `channel`      | `varchar(20)`  | `not null`, `ck_email_change_requests_channel` (`SELF_SERVICE`, `ADMINISTRATION`) | Canal à l'origine de la demande |
+| `token_hash`   | `char(64)`     | nullable, `ck_email_change_requests_token_hash_format` (`^[0-9a-f]{64}$`) | Empreinte SHA-256 du jeton généré par le worker ; jamais le jeton en clair |
+| `created_at`   | `timestamptz`  | `not null`                                               | Date/heure de création de la demande (UTC) |
+| `expires_at`   | `timestamptz`  | `not null`, `ck_email_change_requests_expires_after_created` (`expires_at > created_at`) | Échéance = création + 24 h |
+
+Index : `ix_email_change_requests_token_hash` (résolution future d'un jeton fourni par empreinte
+SHA-256), `ix_email_change_requests_expires_at` (purge par expiration).
+
+**Cycle de vie** :
+- **Création / remplacement** (`PUT /api/v1/me/email`) : une nouvelle demande valide remplace toute
+  demande en attente de la même Personne (nouvel `id`, ancienne ligne supprimée donc ancien jeton
+  invalidé, `expires_at` recalculée à 24 h) et publie dans la même transaction deux jobs outbox
+  `EMAIL_CHANGE_VERIFICATION` et `EMAIL_CHANGE_NOTIFICATION` dont la charge utile `payload` ne
+  contient que `{requestId}` (ni adresse e-mail, ni jeton) et dont la clé d'idempotence est liée à
+  cet identifiant. L'audit `PERSON_EMAIL_CHANGE_REQUESTED` (`details.channel`) n'est écrit que lors
+  de la création ou d'un changement d'adresse cible (pas pour un renvoi vers la même adresse) ;
+  aucun e-mail n'apparaît dans les détails.
+- **Annulation** (`DELETE /api/v1/me/email`) : suppression de la ligne (`204` idempotent) et audit
+  `PERSON_EMAIL_CHANGE_CANCELLED` (`details.channel`) seulement si une demande existait.
+- **Envoi par le worker** : le job de vérification relit la demande, l'ignore si elle a été
+  supprimée, remplacée ou est expirée, génère un jeton aléatoire fort (256 bits), enregistre
+  `token_hash` (SHA-256) puis envoie à `new_email` un lien vers `/confirmer-email?token=...` dans
+  la langue demandée ; en cas de reprise, un nouveau jeton remplace l'empreinte précédente. Le job
+  de notification envoie à `persons.email` (ancienne adresse) un message informatif sans lien ni
+  jeton. Les jobs sont repris jusqu'à `max_attempts`.
+- **Expiration et purge** : au-delà de `expires_at`, la demande n'est plus exposée (`GET /api/v1/me`
+  renvoie `pendingEmail: null`) et ses jobs sont ignorés. Elle est supprimée par purge opportuniste
+  (création/annulation/worker) et par le traitement périodique `PURGE_RETENTION` du worker
+  (`expires_at <= now`), afin que l'adresse en attente ne soit pas conservée au-delà de sa durée
+  de vie.
+- **Anonymisation RGPD** d'une **Personne** : sa demande en attente est supprimée dans la même
+  transaction (`AnonymizePersonUseCase`), invalidant tout jeton éventuel.
+
 ## Table `user_accounts`
 
 **Compte utilisateur** (ADR 0021, ADR 0022) : rattaché à une **Personne** (au plus un compte par
@@ -207,7 +258,8 @@ et qu'aucune permission fantôme n'existe.
 Seed du lot 1 : le seul Profil `ADMINISTRATEUR` détient
 `identity/account/{READ,CREATE,UPDATE,DELETE}`, `identity/audit/READ`,
 `identity/permission-matrix/{READ,UPDATE}` et `person/person/{READ,CREATE,UPDATE,DELETE}` ; aucun autre Profil
-ne détient de permission. Les permissions du module `identity` sont protégées : elles ne peuvent
+ne détient de permission. Le changement d'e-mail self-service n'ajoute aucune permission (un jeton
+valide et un Compte utilisateur actif suffisent). Les permissions du module `identity` sont protégées : elles ne peuvent
 pas être retirées de la matrice via l'API (ticket 08).
 
 ## Table `audit_logs`
@@ -226,7 +278,7 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
 | `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system`, `anonymous` ou `keycloak` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `PERSON_UPDATED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`) | Type d'événement d'audit (dont `PERSON_UPDATED` : modification d'une Personne, self-service ou administration, détails limités aux noms des champs modifiés) |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `PERSON_UPDATED`, `PERSON_EMAIL_CHANGE_REQUESTED`, `PERSON_EMAIL_CHANGE_CANCELLED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`) | Type d'événement d'audit (dont `PERSON_UPDATED` : modification d'une Personne, self-service ou administration, détails limités aux noms des champs modifiés ; `PERSON_EMAIL_CHANGE_REQUESTED` / `PERSON_EMAIL_CHANGE_CANCELLED` : demande/annulation de changement d'e-mail, détails `{channel}` sans aucune valeur d'adresse) |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
 | `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
 | `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante, `profiles` d'une invitation…) |
@@ -294,9 +346,9 @@ a expiré ne peut pas écraser l'état d'une tentative plus récente.
 | Colonne            | Type           | Contraintes                                              | Rôle |
 | ------------------ | -------------- | -------------------------------------------------------- | ---- |
 | `id`               | `uuid`         | `pk_jobs`, défaut `gen_random_uuid()`                    | Identifiant du job |
-| `type`             | `varchar(100)` | `not null`, `ck_jobs_type_not_blank`                     | Type de job ou d'événement (`PURGE_RETENTION`, `VERIFY_AUDIT_CHAIN`, …) |
-| `idempotency_key`  | `varchar(255)` | `not null`, `ck_jobs_idempotency_key_not_blank`, `uq_jobs_type_idempotency_key` | Clé d'idempotence anti-doublon |
-| `payload`          | `jsonb`        | `not null`, défaut `'{}'`                                | Charge utile de l'événement |
+| `type`             | `varchar(100)` | `not null`, `ck_jobs_type_not_blank`                     | Type de job ou d'événement (`PURGE_RETENTION`, `VERIFY_AUDIT_CHAIN`, `EMAIL_CHANGE_VERIFICATION`, `EMAIL_CHANGE_NOTIFICATION`, …) |
+| `idempotency_key`  | `varchar(255)` | `not null`, `ck_jobs_idempotency_key_not_blank`, `uq_jobs_type_idempotency_key` | Clé d'idempotence anti-doublon (pour les jobs de changement d'e-mail : identifiant de la demande) |
+| `payload`          | `jsonb`        | `not null`, défaut `'{}'`                                | Charge utile de l'événement (pour le changement d'e-mail : `{requestId}` uniquement, jamais d'adresse e-mail ni de jeton) |
 | `status`           | `varchar(20)`  | `not null`, `ck_jobs_status` (`PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED`) | Statut courant du job |
 | `attempts`         | `integer`      | `not null`, défaut `0`, `ck_jobs_attempts`               | Tentatives déjà effectuées |
 | `max_attempts`     | `integer`      | `not null`, défaut `5`, `ck_jobs_max_attempts`           | Limite de tentatives |
@@ -313,8 +365,10 @@ Index : `ix_jobs_status_scheduled_at` (jobs dus), `ix_jobs_type`.
 
 Tables soumises à la **rétention de 6 mois** (ADR 0027, ticket 13). Le traitement périodique
 `PURGE_RETENTION` du worker supprime atomiquement les lignes dont `occurred_at` est strictement
-antérieur à six mois et conserve les données récentes. Leur alimentation relève du flux
-d'événements d'authentification (ticket 12, historique des connexions) et de la journalisation
+antérieur à six mois et conserve les données récentes ; il supprime aussi les demandes de
+changement d'e-mail expirées (`email_change_requests.expires_at <= now`, durée de vie 24 h) pour ne
+pas conserver l'adresse en attente au-delà de son échéance (ADR 0040). Leur alimentation relève du
+flux d'événements d'authentification (ticket 12, historique des connexions) et de la journalisation
 technique persistée ; le job de purge ne fait que retirer les lignes expirées.
 
 ### Table `connection_history`

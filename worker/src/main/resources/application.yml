@@ -5,10 +5,32 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/unify}
     username: ${SPRING_DATASOURCE_USERNAME:unify}
     password: ${SPRING_DATASOURCE_PASSWORD:}
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:false}
+          starttls:
+            enable: ${SMTP_STARTTLS:false}
+          ssl:
+            enable: ${SMTP_SSL:false}
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 
 unify:
   jobs:
     max-attempts: ${UNIFY_JOBS_MAX_ATTEMPTS:5}
+  email:
+    from: ${SMTP_FROM:no-reply@unify.local}
+    from-name: ${SMTP_FROM_DISPLAY_NAME:Unify}
+    reply-to: ${SMTP_REPLY_TO:}
+    web-base-url: ${WEB_BASE_URL:http://localhost:5173}
   worker:
     scheduling:
       enabled: ${UNIFY_WORKER_SCHEDULING_ENABLED:true}

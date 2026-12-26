@@ -26,6 +26,7 @@ class AnonymizePersonUseCaseTest {
   private final List<Permission> requiredPermissions = new ArrayList<>();
   private final List<AuditCall> auditCalls = new ArrayList<>();
   private final List<LinkedAccountCall> linkedAccountCalls = new ArrayList<>();
+  private final List<UUID> cleanedEmailChanges = new ArrayList<>();
   private final AnonymizePersonUseCase useCase =
       new AnonymizePersonUseCase(
           repository,
@@ -33,6 +34,7 @@ class AnonymizePersonUseCaseTest {
           () -> Optional.of(ADMIN_SUBJECT),
           (personId, email, name) ->
               linkedAccountCalls.add(new LinkedAccountCall(personId, email, name)),
+          cleanedEmailChanges::add,
           (actor, personId) -> auditCalls.add(new AuditCall(actor, personId)));
 
   private Person existingPerson() {
@@ -69,6 +71,7 @@ class AnonymizePersonUseCaseTest {
     assertThat(linkedAccountCalls)
         .containsExactly(
             new LinkedAccountCall(original.id(), anonymized.email(), anonymized.firstName()));
+    assertThat(cleanedEmailChanges).containsExactly(original.id());
     assertThat(auditCalls).containsExactly(new AuditCall(ADMIN_SUBJECT, original.id()));
   }
 
@@ -86,6 +89,7 @@ class AnonymizePersonUseCaseTest {
             () -> Optional.of(ADMIN_SUBJECT),
             (personId, email, name) ->
                 linkedAccountCalls.add(new LinkedAccountCall(personId, email, name)),
+            cleanedEmailChanges::add,
             (actor, personId) -> auditCalls.add(new AuditCall(actor, personId)));
 
     assertThatThrownBy(() -> denied.anonymize(original.id()))
@@ -118,6 +122,7 @@ class AnonymizePersonUseCaseTest {
             Optional::empty,
             (personId, email, name) ->
                 linkedAccountCalls.add(new LinkedAccountCall(personId, email, name)),
+            cleanedEmailChanges::add,
             (actor, personId) -> auditCalls.add(new AuditCall(actor, personId)));
 
     assertThatThrownBy(() -> anonymous.anonymize(original.id()))
@@ -140,6 +145,7 @@ class AnonymizePersonUseCaseTest {
               attempted.add(new LinkedAccountCall(personId, email, name));
               throw new IllegalStateException("Keycloak indisponible");
             },
+            cleanedEmailChanges::add,
             (actor, personId) -> auditCalls.add(new AuditCall(actor, personId)));
 
     assertThatThrownBy(() -> unavailable.anonymize(original.id()))

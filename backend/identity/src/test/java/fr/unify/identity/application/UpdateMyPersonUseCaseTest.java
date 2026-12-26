@@ -9,8 +9,10 @@ import fr.unify.identity.domain.InvitationStatus;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.application.AccessDeniedException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +25,7 @@ class UpdateMyPersonUseCaseTest {
   private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000310");
   private static final String SUBJECT = "subject-profil";
   private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 12);
+  private static final Instant NOW = Instant.parse("2026-12-26T10:00:00Z");
   private static final PersonSummary INITIAL_PERSON =
       new PersonSummary(
           PERSON_ID,
@@ -34,6 +37,10 @@ class UpdateMyPersonUseCaseTest {
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
+  private final FakeEmailChangeRequestRepository emailChanges =
+      new FakeEmailChangeRequestRepository();
+  private final PendingEmailChangeLookup pendingEmailChanges =
+      new PendingEmailChangeLookup(emailChanges, Clock.fixed(NOW, ZoneOffset.UTC));
   private final List<PortCall> portCalls = new ArrayList<>();
   private PersonProfileUpdateResult portResult =
       new PersonProfileUpdateResult(INITIAL_PERSON, List.of());
@@ -51,7 +58,12 @@ class UpdateMyPersonUseCaseTest {
       new AcceptPendingInvitationUseCase(accounts, auditLog);
   private final UpdateMyPersonUseCase useCase =
       new UpdateMyPersonUseCase(
-          () -> subject, accounts, personProfileUpdatePort, auditLog, acceptPendingInvitation);
+          () -> subject,
+          accounts,
+          personProfileUpdatePort,
+          auditLog,
+          acceptPendingInvitation,
+          pendingEmailChanges);
 
   private void addActiveAccount() {
     accounts.add(
@@ -80,6 +92,8 @@ class UpdateMyPersonUseCaseTest {
     assertThat(profile.email()).isEqualTo("marie.dupont@example.test");
     assertThat(profile.phone()).isNull();
     assertThat(profile.profiles()).containsExactly(Profile.INTERVENANT, Profile.ELEVE_ADHERENT);
+    assertThat(profile.pendingEmail()).isNull();
+    assertThat(profile.pendingEmailExpiresAt()).isNull();
     assertThat(auditLog.events())
         .singleElement()
         .satisfies(event -> {
