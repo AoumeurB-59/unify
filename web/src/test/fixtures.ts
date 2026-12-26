@@ -91,6 +91,7 @@ export function makePersonApi(overrides: Partial<PersonApi> = {}): PersonApi {
     listPersons: vi.fn<PersonApi['listPersons']>().mockResolvedValue(makePersonPage()),
     getPerson: vi.fn<PersonApi['getPerson']>().mockResolvedValue(TEST_PERSON),
     createPerson: vi.fn<PersonApi['createPerson']>().mockResolvedValue(TEST_PERSON),
+    updatePerson: vi.fn<PersonApi['updatePerson']>().mockResolvedValue(TEST_PERSON),
     anonymizePerson: vi.fn<PersonApi['anonymizePerson']>().mockResolvedValue(TEST_PERSON),
     ...overrides,
   };

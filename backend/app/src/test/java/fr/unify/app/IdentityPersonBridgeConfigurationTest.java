@@ -167,6 +167,23 @@ class IdentityPersonBridgeConfigurationTest {
   }
 
   @Test
+  void bridgesPersonUpdateToIdentityAuditLogWithChangedFieldNamesOnly() {
+    AuditLogRecorder auditLog = mock(AuditLogRecorder.class);
+    fr.unify.person.application.PersonUpdateAuditPort auditPort =
+        configuration.personUpdateAuditPort(auditLog);
+
+    auditPort.recordPersonUpdated("subject-admin", PERSON_ID, List.of("lastName", "phone"));
+
+    verify(auditLog)
+        .record(
+            new AuditEvent(
+                "subject-admin",
+                AuditEventType.PERSON_UPDATED,
+                PERSON_ID,
+                java.util.Map.of("fields", "lastName,phone")));
+  }
+
+  @Test
   void anonymizesLinkedAccountIdentityInIdentityProviderWhenAccountExists() {
     UserAccountRepository accounts = mock(UserAccountRepository.class);
     IdentityProviderPort identityProvider = mock(IdentityProviderPort.class);
