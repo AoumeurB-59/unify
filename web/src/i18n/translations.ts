@@ -101,6 +101,22 @@ const french = {
   'profile.email.error.cancel': 'Impossible d’annuler la demande de changement d’e-mail.',
   'profile.email.error.providerUnavailable':
     'Le fournisseur d’identité est indisponible ; la demande n’a pas pu être traitée.',
+  'emailConfirmation.title': 'Confirmation de l’adresse e-mail',
+  'emailConfirmation.loading': 'Confirmation de votre nouvelle adresse en cours…',
+  'emailConfirmation.success.title': 'Adresse e-mail confirmée',
+  'emailConfirmation.success.message':
+    'Votre adresse e-mail a été mise à jour. Reconnectez-vous avec votre nouvelle adresse.',
+  'emailConfirmation.success.loginButton': 'Se connecter',
+  'emailConfirmation.error.title': 'Confirmation impossible',
+  'emailConfirmation.error.missingToken':
+    'Le lien de confirmation est incomplet. Ouvrez le lien reçu par e-mail.',
+  'emailConfirmation.error.invalidToken':
+    'Ce lien de confirmation est invalide, expiré ou déjà utilisé. Demandez un nouvel envoi depuis votre profil.',
+  'emailConfirmation.error.addressUnavailable':
+    'Cette adresse e-mail n’est plus disponible. Contactez un administrateur.',
+  'emailConfirmation.error.serviceUnavailable':
+    'Le service de confirmation est momentanément indisponible. Réessayez plus tard.',
+  'emailConfirmation.error.generic': 'La confirmation n’a pas pu aboutir. Réessayez plus tard.',
   'profile.profilesTitle': 'Profils attribués',
   'profile.regionalTitle': 'Formats régionaux',
   'profile.regionalHint':
@@ -483,6 +499,22 @@ const arabic: Record<TranslationKey, string> = {
   'profile.email.error.request': 'تعذّر تسجيل طلب تغيير البريد الإلكتروني.',
   'profile.email.error.cancel': 'تعذّر إلغاء طلب تغيير البريد الإلكتروني.',
   'profile.email.error.providerUnavailable': 'مزوّد الهوية غير متاح؛ تعذّرت معالجة الطلب.',
+  'emailConfirmation.title': 'تأكيد عنوان البريد الإلكتروني',
+  'emailConfirmation.loading': 'جارٍ تأكيد عنوانك الجديد…',
+  'emailConfirmation.success.title': 'تم تأكيد عنوان البريد الإلكتروني',
+  'emailConfirmation.success.message':
+    'تم تحديث عنوان بريدك الإلكتروني. أعد تسجيل الدخول باستخدام عنوانك الجديد.',
+  'emailConfirmation.success.loginButton': 'تسجيل الدخول',
+  'emailConfirmation.error.title': 'تعذّر التأكيد',
+  'emailConfirmation.error.missingToken':
+    'رابط التأكيد غير مكتمل. يرجى فتح الرابط الوارد في البريد الإلكتروني.',
+  'emailConfirmation.error.invalidToken':
+    'رابط التأكيد هذا غير صالح أو منتهي الصلاحية أو مستعمل بالفعل. اطلب إرسالًا جديدًا من ملفك الشخصي.',
+  'emailConfirmation.error.addressUnavailable':
+    'عنوان البريد الإلكتروني هذا لم يعد متاحًا. يرجى التواصل مع المسؤول.',
+  'emailConfirmation.error.serviceUnavailable':
+    'خدمة التأكيد غير متاحة مؤقتًا. يرجى إعادة المحاولة لاحقًا.',
+  'emailConfirmation.error.generic': 'تعذّر إتمام التأكيد. يرجى إعادة المحاولة لاحقًا.',
   'profile.profilesTitle': 'الملفات الشخصية الممنوحة',
   'profile.regionalTitle': 'التنسيقات الإقليمية',
   'profile.regionalHint': 'تبقى التنسيقات الإقليمية فرنسية مهما كانت اللغة المختارة.',

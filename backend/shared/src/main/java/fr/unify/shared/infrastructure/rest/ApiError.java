@@ -34,7 +34,8 @@ public record ApiError(
               "SELF_SERVICE_PROFILE_REQUIRED",
               "ACCOUNT_ALREADY_DISABLED",
               "ACCOUNT_ALREADY_ACTIVE",
-              "PERSON_ANONYMIZED"
+              "PERSON_ANONYMIZED",
+              "INVALID_EMAIL_CHANGE_TOKEN"
             },
             requiredMode = Schema.RequiredMode.REQUIRED)
         String code,

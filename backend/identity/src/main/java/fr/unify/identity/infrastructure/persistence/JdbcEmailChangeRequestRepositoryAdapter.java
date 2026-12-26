@@ -81,6 +81,17 @@ public class JdbcEmailChangeRequestRepositoryAdapter implements EmailChangeReque
   }
 
   @Override
+  public Optional<EmailChangeRequest> findByTokenHashForUpdate(String tokenHash) {
+    Objects.requireNonNull(tokenHash, "tokenHash");
+    List<EmailChangeRequest> rows =
+        jdbcTemplate.query(
+            "select " + COLUMNS + " from email_change_requests where token_hash = ? for update",
+            ROW_MAPPER,
+            tokenHash);
+    return rows.stream().findFirst();
+  }
+
+  @Override
   public void deleteByPersonId(UUID personId) {
     Objects.requireNonNull(personId, "personId");
     jdbcTemplate.update("delete from email_change_requests where person_id = ?", personId);

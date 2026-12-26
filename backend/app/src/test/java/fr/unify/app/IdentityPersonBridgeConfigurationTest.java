@@ -16,8 +16,10 @@ import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.application.InvalidPersonDraftException;
 import fr.unify.identity.application.PersonDraft;
+import fr.unify.identity.application.PersonEmailAlreadyExistsException;
 import fr.unify.identity.application.PersonEmailDirectoryPort;
 import fr.unify.identity.application.PersonEmailInfo;
+import fr.unify.identity.application.PersonEmailUpdatePort;
 import fr.unify.identity.application.PersonProfileAnonymizedException;
 import fr.unify.identity.application.PersonProfileUpdate;
 import fr.unify.identity.application.PersonProfileUpdatePort;
@@ -26,6 +28,8 @@ import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.UserAccount;
+import fr.unify.person.application.ChangePersonEmailUseCase;
+import fr.unify.person.application.DuplicatePersonEmailException;
 import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.LinkedAccountAnonymizationPort;
 import fr.unify.person.application.LinkedEmailChangeCleanupPort;
@@ -157,6 +161,38 @@ class IdentityPersonBridgeConfigurationTest {
             port.update(PERSON_ID, new PersonProfileUpdate("Martin", "Claire", BIRTH_DATE, null)))
         .isInstanceOf(IllegalStateException.class)
         .hasCauseInstanceOf(PersonNotFoundException.class);
+  }
+
+  @Test
+  void bridgesEmailUpdateToPersonUseCase() {
+    ChangePersonEmailUseCase changePersonEmail = mock(ChangePersonEmailUseCase.class);
+    Person updated =
+        Person.reconstitute(
+            PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "nouvelle@example.test", null, false);
+    when(changePersonEmail.changeEmail(PERSON_ID, "nouvelle@example.test"))
+        .thenReturn(new PersonUpdate(updated, List.of("email")));
+    PersonEmailUpdatePort port = configuration.personEmailUpdatePort(changePersonEmail);
+
+    port.updateEmail(PERSON_ID, "nouvelle@example.test");
+
+    verify(changePersonEmail).changeEmail(PERSON_ID, "nouvelle@example.test");
+  }
+
+  @Test
+  void bridgesEmailUpdateRefusalsAndConflictsToIdentityOwnedExceptions() {
+    ChangePersonEmailUseCase changePersonEmail = mock(ChangePersonEmailUseCase.class);
+    when(changePersonEmail.changeEmail(PERSON_ID, "nouvelle@example.test"))
+        .thenThrow(new PersonAnonymizedException(PERSON_ID));
+    PersonEmailUpdatePort port = configuration.personEmailUpdatePort(changePersonEmail);
+
+    assertThatThrownBy(() -> port.updateEmail(PERSON_ID, "nouvelle@example.test"))
+        .isInstanceOf(PersonProfileAnonymizedException.class);
+
+    when(changePersonEmail.changeEmail(PERSON_ID, "prise@example.test"))
+        .thenThrow(new DuplicatePersonEmailException("prise@example.test"));
+
+    assertThatThrownBy(() -> port.updateEmail(PERSON_ID, "prise@example.test"))
+        .isInstanceOf(PersonEmailAlreadyExistsException.class);
   }
 
   @Test

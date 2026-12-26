@@ -193,6 +193,41 @@ describe('HttpProfileApi', () => {
     });
   });
 
+  it('confirme un changement d’e-mail via POST public sans Authorization', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(new Response(null, { status: 204 }));
+    const api = new HttpProfileApi('http://api.example.test', fetchImpl);
+
+    await expect(api.confirmEmailChange('jeton-public-123')).resolves.toBeUndefined();
+    expect(fetchImpl).toHaveBeenCalledWith('http://api.example.test/api/v1/email-changes/confirm', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ token: 'jeton-public-123' }),
+    });
+  });
+
+  it('expose l’erreur stable d’un jeton de confirmation invalide', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(
+      jsonResponse(
+        {
+          code: 'INVALID_EMAIL_CHANGE_TOKEN',
+          message: 'Le lien de confirmation est invalide, expiré ou déjà utilisé.',
+          details: [],
+        },
+        400,
+      ),
+    );
+    const api = new HttpProfileApi('http://api.example.test', fetchImpl);
+
+    await expect(api.confirmEmailChange('jeton-expire')).rejects.toMatchObject({
+      name: 'ProfileApiError',
+      status: 400,
+      code: 'INVALID_EMAIL_CHANGE_TOKEN',
+    });
+  });
+
   it('expose les erreurs de validation par champ lors de la mise à jour', async () => {
     const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(
       jsonResponse(

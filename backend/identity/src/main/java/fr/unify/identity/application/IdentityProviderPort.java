@@ -54,4 +54,12 @@ public interface IdentityProviderPort {
    * de passe et de vérifier l'e-mail du sujet donné.
    */
   void sendActivationEmail(String subject);
+
+  /**
+   * Synchronise l'identité de connexion de l'utilisateur Keycloak après confirmation d'un
+   * changement d'e-mail : {@code email} et {@code username} prennent la nouvelle adresse et {@code
+   * emailVerified} passe à {@code true}, sans modifier l'état activé/désactivé ni les actions
+   * requises de l'utilisateur.
+   */
+  void updateLoginEmail(String subject, String email);
 }
