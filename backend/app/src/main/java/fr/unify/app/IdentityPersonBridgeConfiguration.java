@@ -156,7 +156,9 @@ class IdentityPersonBridgeConfiguration {
     try {
       PersonUpdate result =
           updatePersonDetails.update(
-              personId, new UpdatePerson(update.lastName(), update.firstName(), update.phone()));
+              personId,
+              new UpdatePerson(
+                  update.lastName(), update.firstName(), update.birthDate(), update.phone()));
       return new PersonProfileUpdateResult(summary(result.person()), result.changedFields());
     } catch (PersonValidationException exception) {
       List<PersonProfileFieldError> errors =

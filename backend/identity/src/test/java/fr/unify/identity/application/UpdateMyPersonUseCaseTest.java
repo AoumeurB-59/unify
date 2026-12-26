@@ -67,11 +67,12 @@ class UpdateMyPersonUseCaseTest {
             PERSON_ID, "Martin", "Claire", BIRTH_DATE, "marie.dupont@example.test", null);
     portResult = new PersonProfileUpdateResult(updated, List.of("lastName", "firstName", "phone"));
 
-    MyProfile profile = useCase.update(new UpdateMyPerson(" Martin ", "Claire", null));
+    MyProfile profile = useCase.update(new UpdateMyPerson(" Martin ", "Claire", BIRTH_DATE, null));
 
     assertThat(portCalls)
         .containsExactly(
-            new PortCall(PERSON_ID, new PersonProfileUpdate(" Martin ", "Claire", null)));
+            new PortCall(
+                PERSON_ID, new PersonProfileUpdate(" Martin ", "Claire", BIRTH_DATE, null)));
     assertThat(profile.personId()).isEqualTo(PERSON_ID);
     assertThat(profile.lastName()).isEqualTo("Martin");
     assertThat(profile.firstName()).isEqualTo("Claire");
@@ -91,6 +92,36 @@ class UpdateMyPersonUseCaseTest {
   }
 
   @Test
+  void auditsOnlyBirthDateWhenOnlyBirthDateChanges() {
+    addActiveAccount();
+    LocalDate newBirthDate = LocalDate.of(1991, 6, 15);
+    PersonSummary updated =
+        new PersonSummary(
+            PERSON_ID,
+            "Dupont",
+            "Marie",
+            newBirthDate,
+            "marie.dupont@example.test",
+            "+33 6 12 34 56 78");
+    portResult = new PersonProfileUpdateResult(updated, List.of("birthDate"));
+
+    MyProfile profile = useCase.update(new UpdateMyPerson("Dupont", "Marie", newBirthDate, null));
+
+    assertThat(portCalls)
+        .containsExactly(
+            new PortCall(
+                PERSON_ID, new PersonProfileUpdate("Dupont", "Marie", newBirthDate, null)));
+    assertThat(profile.birthDate()).isEqualTo(newBirthDate);
+    assertThat(profile.email()).isEqualTo("marie.dupont@example.test");
+    assertThat(auditLog.events())
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.eventType()).isEqualTo(AuditEventType.PERSON_UPDATED);
+          assertThat(event.details()).containsEntry("fields", "birthDate");
+        });
+  }
+
+  @Test
   void recordsUpdatedAuditWithOnlyChangedFieldsWhenPhoneIsErased() {
     addActiveAccount();
     PersonSummary updated =
@@ -98,7 +129,7 @@ class UpdateMyPersonUseCaseTest {
             PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", null);
     portResult = new PersonProfileUpdateResult(updated, List.of("phone"));
 
-    MyProfile profile = useCase.update(new UpdateMyPerson("Dupont", "Marie", ""));
+    MyProfile profile = useCase.update(new UpdateMyPerson("Dupont", "Marie", BIRTH_DATE, ""));
 
     assertThat(profile.phone()).isNull();
     assertThat(auditLog.events())
@@ -114,7 +145,8 @@ class UpdateMyPersonUseCaseTest {
     addActiveAccount();
     portResult = new PersonProfileUpdateResult(INITIAL_PERSON, List.of());
 
-    MyProfile profile = useCase.update(new UpdateMyPerson("Dupont", "Marie", "0612345678"));
+    MyProfile profile =
+        useCase.update(new UpdateMyPerson("Dupont", "Marie", BIRTH_DATE, "0612345678"));
 
     assertThat(profile.phone()).isEqualTo("+33 6 12 34 56 78");
     assertThat(auditLog.events()).isEmpty();
@@ -124,7 +156,8 @@ class UpdateMyPersonUseCaseTest {
   void refusesWhenNoSubjectIsAuthenticated() {
     subject = Optional.empty();
 
-    assertThatThrownBy(() -> useCase.update(new UpdateMyPerson("Dupont", "Marie", null)))
+    assertThatThrownBy(
+            () -> useCase.update(new UpdateMyPerson("Dupont", "Marie", BIRTH_DATE, null)))
         .isInstanceOf(AccessDeniedException.class);
     assertThat(portCalls).isEmpty();
     assertThat(auditLog.events())
@@ -139,7 +172,8 @@ class UpdateMyPersonUseCaseTest {
   void refusesWhenSubjectHasNoAccount() {
     subject = Optional.of("subject-sans-compte");
 
-    assertThatThrownBy(() -> useCase.update(new UpdateMyPerson("Dupont", "Marie", null)))
+    assertThatThrownBy(
+            () -> useCase.update(new UpdateMyPerson("Dupont", "Marie", BIRTH_DATE, null)))
         .isInstanceOf(AccountNotFoundException.class);
     assertThat(portCalls).isEmpty();
     assertThat(auditLog.events()).isEmpty();
@@ -157,7 +191,8 @@ class UpdateMyPersonUseCaseTest {
             Instant.parse("2026-01-15T10:15:30Z"),
             Set.of(Profile.ELEVE_ADHERENT)));
 
-    assertThatThrownBy(() -> useCase.update(new UpdateMyPerson("Dupont", "Marie", null)))
+    assertThatThrownBy(
+            () -> useCase.update(new UpdateMyPerson("Dupont", "Marie", BIRTH_DATE, null)))
         .isInstanceOf(AccessDeniedException.class);
     assertThat(portCalls).isEmpty();
     assertThat(auditLog.events())
@@ -176,7 +211,7 @@ class UpdateMyPersonUseCaseTest {
         new PersonProfileValidationException(
             List.of(new PersonProfileFieldError("lastName", "REQUIRED")));
 
-    assertThatThrownBy(() -> useCase.update(new UpdateMyPerson(" ", "Marie", null)))
+    assertThatThrownBy(() -> useCase.update(new UpdateMyPerson(" ", "Marie", BIRTH_DATE, null)))
         .isInstanceOf(PersonProfileValidationException.class);
     assertThat(auditLog.events()).isEmpty();
   }
@@ -186,7 +221,8 @@ class UpdateMyPersonUseCaseTest {
     addActiveAccount();
     portFailure = new PersonProfileAnonymizedException();
 
-    assertThatThrownBy(() -> useCase.update(new UpdateMyPerson("Dupont", "Marie", null)))
+    assertThatThrownBy(
+            () -> useCase.update(new UpdateMyPerson("Dupont", "Marie", BIRTH_DATE, null)))
         .isInstanceOf(PersonProfileAnonymizedException.class);
     assertThat(auditLog.events()).isEmpty();
   }
@@ -199,7 +235,7 @@ class UpdateMyPersonUseCaseTest {
             PERSON_ID, "Martin", "Marie", BIRTH_DATE, "marie.dupont@example.test", null);
     portResult = new PersonProfileUpdateResult(updated, List.of("lastName"));
 
-    useCase.update(new UpdateMyPerson("Martin", "Marie", null));
+    useCase.update(new UpdateMyPerson("Martin", "Marie", BIRTH_DATE, null));
 
     assertThat(accounts.findBySubject(SUBJECT))
         .get()
@@ -215,7 +251,7 @@ class UpdateMyPersonUseCaseTest {
     accounts.add(UserAccount.create(PERSON_ID, SUBJECT, Set.of(Profile.INTERVENANT)));
     portResult = new PersonProfileUpdateResult(INITIAL_PERSON, List.of());
 
-    useCase.update(new UpdateMyPerson("Dupont", "Marie", "+33 6 12 34 56 78"));
+    useCase.update(new UpdateMyPerson("Dupont", "Marie", BIRTH_DATE, "+33 6 12 34 56 78"));
 
     assertThat(accounts.findBySubject(SUBJECT))
         .get()
@@ -232,7 +268,7 @@ class UpdateMyPersonUseCaseTest {
         new PersonProfileValidationException(
             List.of(new PersonProfileFieldError("lastName", "REQUIRED")));
 
-    assertThatThrownBy(() -> useCase.update(new UpdateMyPerson(" ", "Marie", null)))
+    assertThatThrownBy(() -> useCase.update(new UpdateMyPerson(" ", "Marie", BIRTH_DATE, null)))
         .isInstanceOf(PersonProfileValidationException.class);
     assertThat(accounts.findBySubject(SUBJECT))
         .get()

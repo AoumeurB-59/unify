@@ -183,6 +183,7 @@ describe('HttpPersonApi', () => {
       api.updatePerson('jeton-123', 'id/a', {
         lastName: 'Martin',
         firstName: 'Claire',
+        birthDate: '1990-05-12',
         phone: null,
       }),
     ).resolves.toEqual(updated);
@@ -193,7 +194,12 @@ describe('HttpPersonApi', () => {
         Authorization: 'Bearer jeton-123',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ lastName: 'Martin', firstName: 'Claire', phone: null }),
+      body: JSON.stringify({
+        lastName: 'Martin',
+        firstName: 'Claire',
+        birthDate: '1990-05-12',
+        phone: null,
+      }),
     });
   });
 
@@ -214,6 +220,7 @@ describe('HttpPersonApi', () => {
       api.updatePerson('jeton-123', PERSON.id, {
         lastName: '',
         firstName: 'Claire',
+        birthDate: '1990-05-12',
         phone: null,
       }),
     ).rejects.toMatchObject({

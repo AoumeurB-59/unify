@@ -99,10 +99,6 @@ function PersonIdentitySection({
       {editing ? (
         <>
           <dl className="grid grid-cols-[minmax(7rem,max-content)_minmax(0,1fr)] gap-x-6 gap-y-3 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm">
-            <dt className="text-sm font-medium text-muted-foreground">{t('persons.birthDate')}</dt>
-            <dd className="m-0 text-foreground tabular-nums">
-              <bdi>{formatIsoDate(person.birthDate)}</bdi>
-            </dd>
             <dt className="text-sm font-medium text-muted-foreground">{t('persons.email')}</dt>
             <dd className="m-0 break-all text-foreground">
               <bdi>{person.email}</bdi>
@@ -113,6 +109,7 @@ function PersonIdentitySection({
             initialValues={{
               lastName: person.lastName,
               firstName: person.firstName,
+              birthDate: person.birthDate,
               phone: person.phone ?? '',
             }}
             formLabel={t('persons.editFormLabel')}

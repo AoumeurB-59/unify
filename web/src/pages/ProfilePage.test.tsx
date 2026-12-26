@@ -139,7 +139,7 @@ describe('ProfilePage en français', () => {
     expect(within(table).getByText('21/12/2026 11:15')).toBeInTheDocument();
   });
 
-  it('ouvre le formulaire d’édition avec nom, prénom et téléphone, garde date et e-mail en lecture seule et annule sans écrire', async () => {
+  it('ouvre le formulaire d’édition avec nom, prénom, date de naissance et téléphone, garde l’e-mail en lecture seule et annule sans écrire', async () => {
     const user = userEvent.setup();
     const { profileApi, onProfileUpdated } = renderProfile();
 
@@ -148,21 +148,16 @@ describe('ProfilePage en français', () => {
     const form = screen.getByRole('form', { name: 'Modifier mon profil' });
     expect(within(form).getByLabelText('Nom')).toHaveValue('Dupont');
     expect(within(form).getByLabelText('Prénom')).toHaveValue('Marie');
+    expect(within(form).getByLabelText('Date de naissance')).toHaveValue('1990-05-12');
     expect(within(form).getByLabelText('Téléphone (facultatif)')).toHaveValue('+33 6 12 34 56 78');
     expect(within(form).getByRole('button', { name: 'Enregistrer' })).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'Annuler' })).toBeInTheDocument();
 
     const identity = screen.getByRole('region', { name: 'Identité' });
-    expect(
-      within(identity).getByText('La date de naissance et l’e-mail ne sont pas modifiables ici.'),
-    ).toBeInTheDocument();
-    expect(within(identity).getByText('Date de naissance').nextElementSibling).toHaveTextContent(
-      '12/05/1990',
-    );
+    expect(within(identity).getByText('L’e-mail n’est pas modifiable ici.')).toBeInTheDocument();
     expect(within(identity).getByText('E-mail').nextElementSibling).toHaveTextContent(
       'marie.dupont@example.test',
     );
-    expect(within(identity).queryByLabelText('Date de naissance')).not.toBeInTheDocument();
     expect(within(identity).queryByLabelText('E-mail')).not.toBeInTheDocument();
 
     fireEvent.change(within(form).getByLabelText('Nom'), { target: { value: 'Martin' } });
@@ -206,11 +201,36 @@ describe('ProfilePage en français', () => {
     );
   });
 
+  it('valide la date de naissance côté client avant envoi', async () => {
+    const user = userEvent.setup();
+    const { profileApi } = renderProfile();
+
+    await user.click(screen.getByRole('button', { name: 'Modifier mes informations' }));
+    fireEvent.change(screen.getByLabelText('Date de naissance'), {
+      target: { value: '2026-12-23' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    expect(profileApi.updateMyPerson).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Le formulaire contient des erreurs.');
+    const birthDateInput = screen.getByLabelText('Date de naissance');
+    expect(birthDateInput).toHaveAttribute('aria-invalid', 'true');
+    expect(birthDateInput).toHaveAccessibleDescription('Date de naissance invalide.');
+
+    fireEvent.change(birthDateInput, { target: { value: '' } });
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(profileApi.updateMyPerson).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Date de naissance')).toHaveAccessibleDescription(
+      'Ce champ est obligatoire.',
+    );
+  });
+
   it('enregistre le profil via le client et met à jour l’affichage sans rechargement', async () => {
     const user = userEvent.setup();
     const updated = makeProfile({
       lastName: 'Martin',
       firstName: 'Claire',
+      birthDate: '1991-06-15',
       phone: null,
     });
     const updateMyPerson = vi.fn<ProfileApi['updateMyPerson']>().mockResolvedValue(updated);
@@ -223,6 +243,9 @@ describe('ProfilePage en français', () => {
     await user.click(screen.getByRole('button', { name: 'Modifier mes informations' }));
     fireEvent.change(screen.getByLabelText('Nom'), { target: { value: '  Martin  ' } });
     fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: ' Claire ' } });
+    fireEvent.change(screen.getByLabelText('Date de naissance'), {
+      target: { value: '1991-06-15' },
+    });
     fireEvent.change(screen.getByLabelText('Téléphone (facultatif)'), {
       target: { value: '   ' },
     });
@@ -232,6 +255,7 @@ describe('ProfilePage en français', () => {
       expect(updateMyPerson).toHaveBeenCalledWith(ACCESS_TOKEN, {
         lastName: 'Martin',
         firstName: 'Claire',
+        birthDate: '1991-06-15',
         phone: null,
       });
     });
@@ -241,6 +265,9 @@ describe('ProfilePage en français', () => {
     const identity = screen.getByRole('region', { name: 'Identité' });
     expect(within(identity).getByText('Nom').nextElementSibling).toHaveTextContent('Martin');
     expect(within(identity).getByText('Prénom').nextElementSibling).toHaveTextContent('Claire');
+    expect(within(identity).getByText('Date de naissance').nextElementSibling).toHaveTextContent(
+      '15/06/1991',
+    );
     expect(within(identity).getByText('Téléphone').nextElementSibling).toHaveTextContent(
       'Non renseigné',
     );
@@ -251,6 +278,7 @@ describe('ProfilePage en français', () => {
     const updateMyPerson = vi.fn<ProfileApi['updateMyPerson']>().mockRejectedValue(
       new ProfileApiError(400, 'HTTP 400', 'VALIDATION_ERROR', [
         { field: 'lastName', code: 'REQUIRED' },
+        { field: 'birthDate', code: 'INVALID_BIRTH_DATE' },
         { field: 'phone', code: 'TOO_LONG' },
       ]),
     );
@@ -271,6 +299,10 @@ describe('ProfilePage en français', () => {
     expect(screen.getByLabelText('Nom')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Nom')).toHaveAccessibleDescription('Ce champ est obligatoire.');
     expect(screen.getByLabelText('Téléphone (facultatif)')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Date de naissance')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Date de naissance')).toHaveAccessibleDescription(
+      'Date de naissance invalide.',
+    );
     expect(screen.getByLabelText('Téléphone (facultatif)')).toHaveAccessibleDescription(
       'Ce champ dépasse la longueur maximale autorisée.',
     );
@@ -383,11 +415,12 @@ describe('ProfilePage en arabe', () => {
     const form = screen.getByRole('form', { name: 'تعديل ملفي الشخصي' });
     expect(within(form).getByLabelText('اللقب')).toHaveValue('Dupont');
     expect(within(form).getByLabelText('الاسم الشخصي')).toHaveValue('Marie');
+    expect(within(form).getByLabelText('تاريخ الميلاد')).toHaveValue('1990-05-12');
     expect(within(form).getByLabelText('الهاتف (اختياري)')).toHaveValue('');
     expect(within(form).getByRole('button', { name: 'حفظ' })).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'إلغاء' })).toBeInTheDocument();
     expect(
-      within(identity).getByText('تاريخ الميلاد والبريد الإلكتروني غير قابلين للتعديل هنا.'),
+      within(identity).getByText('البريد الإلكتروني غير قابل للتعديل هنا.'),
     ).toBeInTheDocument();
     expect(document.documentElement.dir).toBe('rtl');
   });

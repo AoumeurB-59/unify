@@ -40,6 +40,7 @@ export interface CreatePersonInput {
 export interface UpdatePersonInput {
   lastName: string;
   firstName: string;
+  birthDate: string;
   phone: string | null;
 }
 
@@ -226,6 +227,7 @@ export class HttpPersonApi implements PersonApi {
         body: JSON.stringify({
           lastName: input.lastName,
           firstName: input.firstName,
+          birthDate: input.birthDate,
           phone: input.phone,
         }),
       },

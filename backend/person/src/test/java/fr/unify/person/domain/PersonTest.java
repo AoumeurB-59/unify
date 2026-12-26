@@ -127,7 +127,7 @@ class PersonTest {
     Person person =
         Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
 
-    PersonUpdate update = person.update("  Martin  ", "  Claire ", " 0711223344 ");
+    PersonUpdate update = person.update("  Martin  ", "  Claire ", BIRTH_DATE, " 0711223344 ");
 
     assertThat(update.changedFields()).containsExactly("lastName", "firstName", "phone");
     Person updated = update.person();
@@ -146,9 +146,9 @@ class PersonTest {
     Person person =
         Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
 
-    assertThat(person.update(" Dupont ", "Claire", "0612345678").changedFields())
+    assertThat(person.update(" Dupont ", "Claire", BIRTH_DATE, "0612345678").changedFields())
         .containsExactly("firstName");
-    assertThat(person.update("Martin", "Marie", null).changedFields())
+    assertThat(person.update("Martin", "Marie", BIRTH_DATE, null).changedFields())
         .containsExactly("lastName", "phone");
   }
 
@@ -157,7 +157,7 @@ class PersonTest {
     Person person =
         Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
 
-    PersonUpdate update = person.update("  Dupont ", "Marie", "  0612345678  ");
+    PersonUpdate update = person.update("  Dupont ", "Marie", BIRTH_DATE, "  0612345678  ");
 
     assertThat(update.changedFields()).isEmpty();
     assertThat(update.person()).isSameAs(person);
@@ -168,9 +168,9 @@ class PersonTest {
     Person withPhone =
         Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
 
-    PersonUpdate clearedWithNull = withPhone.update("Dupont", "Marie", null);
-    PersonUpdate clearedWithBlank = withPhone.update("Dupont", "Marie", "   ");
-    PersonUpdate clearedWithEmpty = withPhone.update("Dupont", "Marie", "");
+    PersonUpdate clearedWithNull = withPhone.update("Dupont", "Marie", BIRTH_DATE, null);
+    PersonUpdate clearedWithBlank = withPhone.update("Dupont", "Marie", BIRTH_DATE, "   ");
+    PersonUpdate clearedWithEmpty = withPhone.update("Dupont", "Marie", BIRTH_DATE, "");
 
     assertThat(clearedWithNull.changedFields()).containsExactly("phone");
     assertThat(clearedWithNull.person().phone()).isNull();
@@ -181,7 +181,7 @@ class PersonTest {
 
     Person withoutPhone =
         Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", null);
-    assertThat(withoutPhone.update("Dupont", "Marie", "   ").changedFields()).isEmpty();
+    assertThat(withoutPhone.update("Dupont", "Marie", BIRTH_DATE, "   ").changedFields()).isEmpty();
   }
 
   @Test
@@ -190,7 +190,7 @@ class PersonTest {
         Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
 
     assertValidation(
-        () -> person.update(null, "   ", "0".repeat(Person.MAX_PHONE_LENGTH + 1)),
+        () -> person.update(null, "   ", BIRTH_DATE, "0".repeat(Person.MAX_PHONE_LENGTH + 1)),
         tuple("lastName", PersonFieldError.REQUIRED),
         tuple("firstName", PersonFieldError.REQUIRED),
         tuple("phone", PersonFieldError.TOO_LONG));
@@ -200,9 +200,51 @@ class PersonTest {
             person.update(
                 "a".repeat(Person.MAX_NAME_LENGTH + 1),
                 "a".repeat(Person.MAX_NAME_LENGTH + 1),
+                BIRTH_DATE,
                 null),
         tuple("lastName", PersonFieldError.TOO_LONG),
         tuple("firstName", PersonFieldError.TOO_LONG));
+  }
+
+  @Test
+  void updatesBirthDateAndReportsItAmongChangedFields() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    PersonUpdate update = person.update("Dupont", "Marie", LocalDate.of(1991, 6, 15), "0612345678");
+
+    assertThat(update.changedFields()).containsExactly("birthDate");
+    Person updated = update.person();
+    assertThat(updated.id()).isEqualTo(person.id());
+    assertThat(updated.birthDate()).isEqualTo(LocalDate.of(1991, 6, 15));
+    assertThat(updated.email()).isEqualTo("marie.dupont@example.test");
+    assertThat(updated.phone()).isEqualTo("0612345678");
+  }
+
+  @Test
+  void rejectsMissingOrFutureBirthDateOnUpdate() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    assertValidation(
+        () -> person.update("Dupont", "Marie", null, null),
+        tuple("birthDate", PersonFieldError.REQUIRED));
+
+    assertValidation(
+        () -> person.update("Dupont", "Marie", LocalDate.now().plusDays(1), null),
+        tuple("birthDate", PersonFieldError.INVALID_BIRTH_DATE));
+  }
+
+  @Test
+  void reportsBirthDateInStableOrderAmongOtherChangedFields() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    PersonUpdate update =
+        person.update("Martin", "Claire", LocalDate.of(1991, 6, 15), "0711223344");
+
+    assertThat(update.changedFields())
+        .containsExactly("lastName", "firstName", "birthDate", "phone");
   }
 
   @Test
@@ -211,7 +253,7 @@ class PersonTest {
         Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678")
             .anonymize();
 
-    assertThatThrownBy(() -> anonymized.update("Dupont", "Marie", null))
+    assertThatThrownBy(() -> anonymized.update("Dupont", "Marie", BIRTH_DATE, null))
         .isInstanceOf(PersonAnonymizedException.class)
         .hasMessageContaining(anonymized.id().toString())
         .satisfies(exception ->

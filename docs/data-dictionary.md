@@ -125,19 +125,20 @@ d'utilisateur, e-mail, nom, prénom) est remplacée par les mêmes valeurs anony
 d'origine n'est conservée. La migration `V15` reprend les Personnes déjà anonymisées en
 reconnaissant ces valeurs neutres.
 
-**Modification self-service** (ticket 01) : seuls `last_name`, `first_name` et `phone` peuvent être
-modifiés par la Personne elle-même via `PUT /api/v1/me/person`, sans toucher à la date de naissance
-ni à l'e-mail ; une Personne dont `anonymized` vaut `true` est refusée (`409 PERSON_ANONYMIZED`).
-Une modification effective écrit une entrée `PERSON_UPDATED` dans `audit_logs` avec les seuls noms
-des champs modifiés (`details.fields`).
+**Modification self-service** (ticket 01) : les champs `last_name`, `first_name`, `birth_date` et
+`phone` peuvent être modifiés par la Personne elle-même via `PUT /api/v1/me/person`, sans jamais
+toucher à l'e-mail ; `birth_date` est obligatoire (au plus la date du jour, sans borne d'ancienneté)
+et une Personne dont `anonymized` vaut `true` est refusée (`409 PERSON_ANONYMIZED`). Une
+modification effective écrit une entrée `PERSON_UPDATED` dans `audit_logs` avec les seuls noms des
+champs modifiés (`details.fields`).
 
-**Modification par l'Administrateur** (ticket 02) : les mêmes champs `last_name`, `first_name` et
-`phone` peuvent être modifiés via `PUT /api/v1/persons/{id}` par un détenteur de la permission
-`person/person/UPDATE` (attribuée par défaut au seul Profil `ADMINISTRATEUR`, migration `V16`).
-La date de naissance, l'e-mail, l'identifiant et l'éventuel Compte utilisateur avec ses Profils ne
-sont jamais modifiés ; une Personne anonymisée est refusée (`409 PERSON_ANONYMIZED`) ; une
-modification effective écrit `PERSON_UPDATED` dans la même transaction (`details.fields`), un
-no-op ne produit ni écriture ni audit.
+**Modification par l'Administrateur** (ticket 02) : les mêmes champs `last_name`, `first_name`,
+`birth_date` et `phone` peuvent être modifiés via `PUT /api/v1/persons/{id}` par un détenteur de la
+permission `person/person/UPDATE` (attribuée par défaut au seul Profil `ADMINISTRATEUR`, migration
+`V16`). L'e-mail, l'identifiant et l'éventuel Compte utilisateur avec ses Profils ne sont jamais
+modifiés ; une Personne anonymisée est refusée (`409 PERSON_ANONYMIZED`) ; une modification
+effective écrit `PERSON_UPDATED` dans la même transaction (`details.fields`), un no-op ne produit ni
+écriture ni audit.
 
 ## Table `user_accounts`
 

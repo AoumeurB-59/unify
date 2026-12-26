@@ -99,10 +99,6 @@ export function ProfilePage({
         {editing ? (
           <>
             <DetailList>
-              <dt>{t('profile.birthDate')}</dt>
-              <dd>
-                <bdi>{formatIsoDate(currentProfile.birthDate)}</bdi>
-              </dd>
               <dt>{t('profile.email')}</dt>
               <dd>
                 <bdi>{currentProfile.email}</bdi>
@@ -113,6 +109,7 @@ export function ProfilePage({
               initialValues={{
                 lastName: currentProfile.lastName,
                 firstName: currentProfile.firstName,
+                birthDate: currentProfile.birthDate,
                 phone: currentProfile.phone ?? '',
               }}
               formLabel={t('profile.editFormLabel')}
