@@ -40,6 +40,7 @@ final class SharedTestInfrastructure {
           new String[] {"identity", "permission-matrix", "UPDATE"},
           new String[] {"person", "person", "READ"},
           new String[] {"person", "person", "CREATE"},
+          new String[] {"person", "person", "UPDATE"},
           new String[] {"person", "person", "DELETE"});
 
   static {

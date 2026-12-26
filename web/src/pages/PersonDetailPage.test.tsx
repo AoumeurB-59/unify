@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserAccountApi } from '../api/accounts';
 import { PersonApiError, type Person, type PersonApi } from '../api/persons';
@@ -209,6 +209,161 @@ describe('PersonDetailPage en français', () => {
     );
     expect(screen.getByText('Téléphone').nextElementSibling).toHaveTextContent('Non renseigné');
   }, 15_000);
+
+  it('ouvre le formulaire d’édition, garde date de naissance et e-mail en lecture seule et annule sans écrire', async () => {
+    const user = userEvent.setup();
+    const updatePerson = vi.fn<PersonApi['updatePerson']>();
+    renderDetail({ api: makePersonApi({ updatePerson }) });
+
+    await user.click(await screen.findByRole('button', { name: 'Modifier la Personne' }));
+
+    expect(screen.getByRole('form', { name: 'Modifier la Personne' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Nom')).toHaveValue('Dupont');
+    expect(screen.getByLabelText('Prénom')).toHaveValue('Marie');
+    expect(screen.getByLabelText('Téléphone (facultatif)')).toHaveValue('+33 6 12 34 56 78');
+    expect(
+      screen.getByText('La date de naissance et l’e-mail ne sont pas modifiables ici.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Date de naissance').nextElementSibling).toHaveTextContent(
+      '12/05/1990',
+    );
+    expect(screen.getByText('E-mail').nextElementSibling).toHaveTextContent(
+      'marie.dupont@example.test',
+    );
+    expect(screen.queryByLabelText('Date de naissance')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('E-mail')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Martin' } });
+    await user.click(screen.getByRole('button', { name: 'Annuler' }));
+
+    expect(updatePerson).not.toHaveBeenCalled();
+    expect(screen.queryByRole('form', { name: 'Modifier la Personne' })).not.toBeInTheDocument();
+    expect(screen.getByText('Nom').nextElementSibling).toHaveTextContent('Dupont');
+    expect(screen.getByRole('button', { name: 'Modifier la Personne' })).toBeInTheDocument();
+  });
+
+  it('valide côté client avant envoi avec des messages par champ', async () => {
+    const user = userEvent.setup();
+    const updatePerson = vi.fn<PersonApi['updatePerson']>();
+    renderDetail({ api: makePersonApi({ updatePerson }) });
+
+    await user.click(await screen.findByRole('button', { name: 'Modifier la Personne' }));
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: '   ' } });
+    fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Téléphone (facultatif)'), {
+      target: { value: '0'.repeat(41) },
+    });
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    expect(updatePerson).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Le formulaire contient des erreurs.');
+    expect(screen.getAllByText('Ce champ est obligatoire.')).toHaveLength(2);
+    expect(
+      screen.getByText('Ce champ dépasse la longueur maximale autorisée.'),
+    ).toBeInTheDocument();
+  });
+
+  it('enregistre les champs modifiables, annonce le succès et actualise la fiche', async () => {
+    const user = userEvent.setup();
+    const updated = makePerson({
+      lastName: 'Martin',
+      firstName: 'Claire',
+      email: 'marie.dupont@example.test',
+      birthDate: '1990-05-12',
+      phone: null,
+    });
+    const updatePerson = vi.fn<PersonApi['updatePerson']>().mockResolvedValue(updated);
+    renderDetail({ api: makePersonApi({ updatePerson }) });
+
+    await user.click(await screen.findByRole('button', { name: 'Modifier la Personne' }));
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: '  Martin  ' } });
+    fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: ' Claire ' } });
+    fireEvent.change(screen.getByLabelText('Téléphone (facultatif)'), {
+      target: { value: '   ' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => {
+      expect(updatePerson).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID, {
+        lastName: 'Martin',
+        firstName: 'Claire',
+        phone: null,
+      });
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Personne mise à jour.');
+    expect(screen.queryByRole('form', { name: 'Modifier la Personne' })).not.toBeInTheDocument();
+    expect(screen.getByText('Nom').nextElementSibling).toHaveTextContent('Martin');
+    expect(screen.getByText('Prénom').nextElementSibling).toHaveTextContent('Claire');
+    expect(screen.getByText('Date de naissance').nextElementSibling).toHaveTextContent(
+      '12/05/1990',
+    );
+    expect(screen.getByText('E-mail').nextElementSibling).toHaveTextContent(
+      'marie.dupont@example.test',
+    );
+    expect(screen.getByText('Téléphone').nextElementSibling).toHaveTextContent('Non renseigné');
+  });
+
+  it('mappe les erreurs de validation serveur sous les champs concernés', async () => {
+    const user = userEvent.setup();
+    const updatePerson = vi.fn<PersonApi['updatePerson']>().mockRejectedValue(
+      new PersonApiError(400, 'VALIDATION_ERROR', [
+        { field: 'lastName', code: 'REQUIRED' },
+        { field: 'phone', code: 'TOO_LONG' },
+      ]),
+    );
+    renderDetail({ api: makePersonApi({ updatePerson }) });
+
+    await user.click(await screen.findByRole('button', { name: 'Modifier la Personne' }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => {
+      expect(updatePerson).toHaveBeenCalledOnce();
+    });
+    expect(screen.getByLabelText('Nom')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Nom')).toHaveAccessibleDescription('Ce champ est obligatoire.');
+    expect(screen.getByLabelText('Téléphone (facultatif)')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Téléphone (facultatif)')).toHaveAccessibleDescription(
+      'Ce champ dépasse la longueur maximale autorisée.',
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('signale une Personne anonymisée (409) sans actualiser la fiche', async () => {
+    const user = userEvent.setup();
+    const updatePerson = vi
+      .fn<PersonApi['updatePerson']>()
+      .mockRejectedValue(new PersonApiError(409, 'PERSON_ANONYMIZED'));
+    renderDetail({ api: makePersonApi({ updatePerson }) });
+
+    await user.click(await screen.findByRole('button', { name: 'Modifier la Personne' }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Cette Personne anonymisée ne peut plus être modifiée.',
+    );
+    expect(screen.getByRole('form', { name: 'Modifier la Personne' })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      new PersonApiError(403, 'ACCESS_DENIED'),
+      'Accès refusé. Cette section est réservée aux administrateurs.',
+    ],
+    [new PersonApiError(404, 'PERSON_NOT_FOUND'), 'Personne introuvable.'],
+    [new PersonApiError(401, null), 'Votre session a expiré. Veuillez vous reconnecter.'],
+    [new PersonApiError(400, 'INVALID_REQUEST'), 'La requête est invalide.'],
+    [new Error('réseau'), 'Impossible de mettre à jour la Personne.'],
+  ])('affiche un message localisé pour %o', async (failure, expectedMessage) => {
+    const user = userEvent.setup();
+    const updatePerson = vi.fn<PersonApi['updatePerson']>().mockRejectedValue(failure);
+    renderDetail({ api: makePersonApi({ updatePerson }) });
+
+    await user.click(await screen.findByRole('button', { name: 'Modifier la Personne' }));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(expectedMessage);
+  });
 });
 
 describe('PersonDetailPage en arabe', () => {
@@ -234,6 +389,34 @@ describe('PersonDetailPage en arabe', () => {
     );
     expect(screen.getByText('الهاتف').nextElementSibling).toHaveTextContent('غير مُدخل');
     expect(screen.getByRole('button', { name: 'العودة إلى القائمة' })).toBeInTheDocument();
+  });
+
+  it('affiche le formulaire d’édition en arabe RTL et gère le succès localisé', async () => {
+    const user = userEvent.setup();
+    const updated = makePerson({ lastName: 'Martin', firstName: 'Claire', phone: null });
+    const updatePerson = vi.fn<PersonApi['updatePerson']>().mockResolvedValue(updated);
+    renderDetail({ api: makePersonApi({ updatePerson }), language: 'ar' });
+
+    await user.click(await screen.findByRole('button', { name: 'تعديل الشخص' }));
+    expect(screen.getByRole('form', { name: 'تعديل الشخص' })).toBeInTheDocument();
+    expect(screen.getByLabelText('اللقب')).toHaveValue('Dupont');
+    expect(screen.getByLabelText('الاسم الشخصي')).toHaveValue('Marie');
+    expect(screen.getByLabelText('الهاتف (اختياري)')).toHaveValue('+33 6 12 34 56 78');
+    expect(
+      screen.getByText('تاريخ الميلاد والبريد الإلكتروني غير قابلين للتعديل هنا.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'حفظ' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'إلغاء' })).toBeInTheDocument();
+    expect(document.documentElement.dir).toBe('rtl');
+
+    fireEvent.change(screen.getByLabelText('اللقب'), { target: { value: 'Martin' } });
+    fireEvent.change(screen.getByLabelText('الاسم الشخصي'), { target: { value: 'Claire' } });
+    fireEvent.change(screen.getByLabelText('الهاتف (اختياري)'), { target: { value: '  ' } });
+    await user.click(screen.getByRole('button', { name: 'حفظ' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('تم تحديث بيانات الشخص.');
+    expect(screen.getByText('اللقب').nextElementSibling).toHaveTextContent('Martin');
+    expect(screen.getByText('الهاتف').nextElementSibling).toHaveTextContent('غير مُدخل');
   });
 
   it('affiche la gestion du Compte utilisateur et l’anonymisation en arabe RTL', async () => {
