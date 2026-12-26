@@ -2,6 +2,7 @@ package fr.unify.person.infrastructure.rest;
 
 import fr.unify.person.application.DuplicatePersonEmailException;
 import fr.unify.person.application.PersonNotFoundException;
+import fr.unify.person.domain.PersonAnonymizedException;
 import fr.unify.person.domain.PersonValidationException;
 import fr.unify.shared.infrastructure.rest.ApiError;
 import java.util.List;
@@ -17,6 +18,7 @@ public class PersonExceptionHandler {
   public static final String VALIDATION_ERROR = "VALIDATION_ERROR";
   public static final String PERSON_NOT_FOUND = "PERSON_NOT_FOUND";
   public static final String PERSON_EMAIL_ALREADY_EXISTS = "PERSON_EMAIL_ALREADY_EXISTS";
+  public static final String PERSON_ANONYMIZED = "PERSON_ANONYMIZED";
 
   @ExceptionHandler(PersonValidationException.class)
   ResponseEntity<ApiError> handleValidation(PersonValidationException exception) {
@@ -39,5 +41,14 @@ public class PersonExceptionHandler {
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(
             ApiError.of(PERSON_EMAIL_ALREADY_EXISTS, "Une Personne avec cet e-mail existe déjà."));
+  }
+
+  @ExceptionHandler(PersonAnonymizedException.class)
+  ResponseEntity<ApiError> handleAnonymized(PersonAnonymizedException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                PERSON_ANONYMIZED,
+                "Cette Personne a été anonymisée et ne peut plus être modifiée."));
   }
 }

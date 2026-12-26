@@ -174,6 +174,56 @@ describe('HttpPersonApi', () => {
     );
   });
 
+  it('modifie les champs éditables d’une Personne', async () => {
+    const updated = { ...PERSON, lastName: 'Martin', firstName: 'Claire', phone: null };
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(updated));
+    const api = new HttpPersonApi('http://api.example.test', fetchImpl);
+
+    await expect(
+      api.updatePerson('jeton-123', 'id/a', {
+        lastName: 'Martin',
+        firstName: 'Claire',
+        phone: null,
+      }),
+    ).resolves.toEqual(updated);
+    expect(fetchImpl).toHaveBeenCalledWith('http://api.example.test/api/v1/persons/id%2Fa', {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        Authorization: 'Bearer jeton-123',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ lastName: 'Martin', firstName: 'Claire', phone: null }),
+    });
+  });
+
+  it('propage les erreurs métier de modification d’une Personne', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(
+      jsonResponse(
+        {
+          code: 'VALIDATION_ERROR',
+          message: 'La requête contient des champs invalides.',
+          details: [{ field: 'lastName', code: 'REQUIRED' }],
+        },
+        400,
+      ),
+    );
+    const api = new HttpPersonApi('http://api.example.test', fetchImpl);
+
+    await expect(
+      api.updatePerson('jeton-123', PERSON.id, {
+        lastName: '',
+        firstName: 'Claire',
+        phone: null,
+      }),
+    ).rejects.toMatchObject({
+      name: 'PersonApiError',
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      details: [{ field: 'lastName', code: 'REQUIRED' }],
+    });
+  });
+
   it('anonymise une Personne sur demande RGPD', async () => {
     const anonymized = {
       ...PERSON,

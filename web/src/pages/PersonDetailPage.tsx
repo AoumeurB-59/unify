@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
 import { PageHeader } from '@/components/patterns/page-header';
@@ -6,10 +7,15 @@ import type { UserAccountApi } from '../api/accounts';
 import type { Person, PersonApi } from '../api/persons';
 import { PersonAccountSection } from '../components/PersonAccountSection';
 import { PersonAnonymizeSection } from '../components/PersonAnonymizeSection';
+import { PersonEditableForm, type EditablePersonUpdate } from '../components/PersonEditableForm';
 import { PersonLoadErrorPanel } from '../components/PersonLoadErrorPanel';
 import { formatIsoDate } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
-import { classifyPersonLoadError, type PersonLoadErrorReason } from '../persons/errors';
+import {
+  classifyPersonLoadError,
+  mapUpdatePersonError,
+  type PersonLoadErrorReason,
+} from '../persons/errors';
 
 type DetailState =
   | { status: 'loading' }
@@ -45,6 +51,89 @@ function PersonDetails({ person }: { person: Person }) {
         <bdi>{person.phone ?? t('persons.notProvided')}</bdi>
       </dd>
     </dl>
+  );
+}
+
+interface PersonIdentitySectionProps {
+  person: Person;
+  personApi: PersonApi;
+  accessToken: string;
+  personId: string;
+  onUpdated: (person: Person) => void;
+}
+
+function PersonIdentitySection({
+  person,
+  personApi,
+  accessToken,
+  personId,
+  onUpdated,
+}: PersonIdentitySectionProps) {
+  const { t } = useI18n();
+  const [editing, setEditing] = useState(false);
+  const [success, setSuccess] = useState(false);
+
+  function startEditing() {
+    setSuccess(false);
+    setEditing(true);
+  }
+
+  function cancelEditing() {
+    setEditing(false);
+  }
+
+  async function savePerson(update: EditablePersonUpdate) {
+    const updated = await personApi.updatePerson(accessToken, personId, update);
+    setEditing(false);
+    setSuccess(true);
+    onUpdated(updated);
+  }
+
+  return (
+    <section className="space-y-4">
+      {success && (
+        <Alert variant="success" role="status">
+          <AlertDescription>{t('persons.success.updated')}</AlertDescription>
+        </Alert>
+      )}
+      {editing ? (
+        <>
+          <dl className="grid grid-cols-[minmax(7rem,max-content)_minmax(0,1fr)] gap-x-6 gap-y-3 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm">
+            <dt className="text-sm font-medium text-muted-foreground">{t('persons.birthDate')}</dt>
+            <dd className="m-0 text-foreground tabular-nums">
+              <bdi>{formatIsoDate(person.birthDate)}</bdi>
+            </dd>
+            <dt className="text-sm font-medium text-muted-foreground">{t('persons.email')}</dt>
+            <dd className="m-0 break-all text-foreground">
+              <bdi>{person.email}</bdi>
+            </dd>
+          </dl>
+          <p className="m-0 text-sm text-muted-foreground">{t('persons.readOnlyHint')}</p>
+          <PersonEditableForm
+            initialValues={{
+              lastName: person.lastName,
+              firstName: person.firstName,
+              phone: person.phone ?? '',
+            }}
+            formLabel={t('persons.editFormLabel')}
+            saveLabel={t('persons.save')}
+            savingLabel={t('persons.saving')}
+            mapError={mapUpdatePersonError}
+            onSubmit={savePerson}
+            onCancel={cancelEditing}
+          />
+        </>
+      ) : (
+        <>
+          <PersonDetails person={person} />
+          <div>
+            <Button type="button" variant="secondary" onClick={startEditing}>
+              {t('persons.editButton')}
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -98,7 +187,15 @@ export function PersonDetailPage({
     const person = state.person;
     content = (
       <>
-        <PersonDetails person={person} />
+        <PersonIdentitySection
+          person={person}
+          personApi={personApi}
+          accessToken={accessToken}
+          personId={personId}
+          onUpdated={(updated) => {
+            setState({ status: 'ready', person: updated });
+          }}
+        />
         <PersonAccountSection
           accountApi={accountApi}
           accessToken={accessToken}

@@ -11,6 +11,10 @@ public final class PersonPermissions {
   public static final Permission CREATE =
       new Permission("person", "person", PermissionAction.CREATE);
 
+  /** Modification des champs éditables d'une Personne par un détenteur de la permission. */
+  public static final Permission UPDATE =
+      new Permission("person", "person", PermissionAction.UPDATE);
+
   /**
    * Anonymisation irréversible d'une Personne sur demande RGPD (droit à l'effacement, ADR 0027).
    */
@@ -21,6 +25,6 @@ public final class PersonPermissions {
 
   /** Toutes les permissions déclarées par le module {@code person}. */
   public static Set<Permission> all() {
-    return Set.of(READ, CREATE, DELETE);
+    return Set.of(READ, CREATE, UPDATE, DELETE);
   }
 }

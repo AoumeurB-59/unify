@@ -119,49 +119,116 @@ export interface UpdateProfileErrorMapping {
   generalError: TranslationKey | null;
 }
 
-const PROFILE_FIELD_BY_NAME: Record<string, ProfileEditableField> = {
+export interface UpdatePersonErrorMapping {
+  fieldErrors: ProfileFormErrors;
+  generalError: TranslationKey | null;
+}
+
+const EDITABLE_PERSON_FIELD_BY_NAME: Record<string, ProfileEditableField> = {
   lastName: 'lastName',
   firstName: 'firstName',
   phone: 'phone',
 };
 
-const PROFILE_ERROR_KEYS: Record<string, TranslationKey> = {
-  PERSON_ANONYMIZED: 'profile.error.anonymized',
-  ACCESS_DENIED: 'profile.error.accessDenied',
-  ACCOUNT_NOT_FOUND: 'profile.accountInactive',
-  INVALID_REQUEST: 'profile.error.invalidRequest',
-};
-
-function profileGeneralErrorKey(error: ProfileApiError): TranslationKey {
-  const key = error.code === null ? undefined : PROFILE_ERROR_KEYS[error.code];
-  if (key !== undefined) {
-    return key;
-  }
-  if (error.status === 401) {
-    return 'auth.sessionExpired';
-  }
-  if (error.status === 403) {
-    return 'profile.error.accessDenied';
-  }
-  if (error.status === 404) {
-    return 'profile.accountInactive';
-  }
-  if (error.status === 409) {
-    return 'profile.error.anonymized';
-  }
-  return 'profile.error.update';
+interface EditablePersonErrorKeys {
+  fallback: TranslationKey;
+  validation: TranslationKey;
+  anonymized: TranslationKey;
+  accessDenied: TranslationKey;
+  notFound: TranslationKey;
+  invalidRequest: TranslationKey;
 }
 
-export function mapUpdateProfileError(error: unknown): UpdateProfileErrorMapping {
-  if (!(error instanceof ProfileApiError)) {
-    return { fieldErrors: {}, generalError: 'profile.error.update' };
+interface EditablePersonApiError {
+  status: number | null;
+  code: string | null;
+  details: PersonFieldErrorDetail[];
+}
+
+function isEditablePersonApiError(error: unknown): error is EditablePersonApiError {
+  return error instanceof PersonApiError || error instanceof ProfileApiError;
+}
+
+function editableErrorKeyByCode(
+  code: string | null,
+  keys: EditablePersonErrorKeys,
+): TranslationKey | null {
+  switch (code) {
+    case 'PERSON_ANONYMIZED':
+      return keys.anonymized;
+    case 'ACCESS_DENIED':
+      return keys.accessDenied;
+    case 'PERSON_NOT_FOUND':
+    case 'ACCOUNT_NOT_FOUND':
+      return keys.notFound;
+    case 'INVALID_REQUEST':
+      return keys.invalidRequest;
+    default:
+      return null;
+  }
+}
+
+function editableErrorKeyByStatus(
+  status: number | null,
+  keys: EditablePersonErrorKeys,
+): TranslationKey | null {
+  switch (status) {
+    case 401:
+      return 'auth.sessionExpired';
+    case 403:
+      return keys.accessDenied;
+    case 404:
+      return keys.notFound;
+    case 409:
+      return keys.anonymized;
+    default:
+      return null;
+  }
+}
+
+function mapEditablePersonError(
+  error: unknown,
+  keys: EditablePersonErrorKeys,
+): UpdateProfileErrorMapping {
+  if (!isEditablePersonApiError(error)) {
+    return { fieldErrors: {}, generalError: keys.fallback };
   }
   if (error.code === 'VALIDATION_ERROR') {
-    const fieldErrors = mapFieldDetails(error.details, PROFILE_FIELD_BY_NAME);
+    const fieldErrors = mapFieldDetails(error.details, EDITABLE_PERSON_FIELD_BY_NAME);
     return {
       fieldErrors,
-      generalError: Object.keys(fieldErrors).length === 0 ? 'profile.error.validation' : null,
+      generalError: Object.keys(fieldErrors).length === 0 ? keys.validation : null,
     };
   }
-  return { fieldErrors: {}, generalError: profileGeneralErrorKey(error) };
+  const generalError =
+    editableErrorKeyByCode(error.code, keys) ??
+    editableErrorKeyByStatus(error.status, keys) ??
+    keys.fallback;
+  return { fieldErrors: {}, generalError };
+}
+
+const PROFILE_ERROR_KEYS: EditablePersonErrorKeys = {
+  fallback: 'profile.error.update',
+  validation: 'profile.error.validation',
+  anonymized: 'profile.error.anonymized',
+  accessDenied: 'profile.error.accessDenied',
+  notFound: 'profile.accountInactive',
+  invalidRequest: 'profile.error.invalidRequest',
+};
+
+const PERSON_UPDATE_ERROR_KEYS: EditablePersonErrorKeys = {
+  fallback: 'persons.error.update',
+  validation: 'persons.error.validation',
+  anonymized: 'persons.error.anonymized',
+  accessDenied: 'persons.error.accessDenied',
+  notFound: 'persons.error.notFound',
+  invalidRequest: 'persons.error.invalidRequest',
+};
+
+export function mapUpdateProfileError(error: unknown): UpdateProfileErrorMapping {
+  return mapEditablePersonError(error, PROFILE_ERROR_KEYS);
+}
+
+export function mapUpdatePersonError(error: unknown): UpdatePersonErrorMapping {
+  return mapEditablePersonError(error, PERSON_UPDATE_ERROR_KEYS);
 }

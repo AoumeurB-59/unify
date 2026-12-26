@@ -9,7 +9,9 @@ import fr.unify.person.application.LinkedAccountAnonymizationPort;
 import fr.unify.person.application.ListPersonsUseCase;
 import fr.unify.person.application.PersonAuditPort;
 import fr.unify.person.application.PersonRepository;
+import fr.unify.person.application.PersonUpdateAuditPort;
 import fr.unify.person.application.UpdatePersonDetailsUseCase;
+import fr.unify.person.application.UpdatePersonUseCase;
 import fr.unify.shared.application.AuthorizationPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -53,5 +55,14 @@ public class PersonConfiguration {
   @Bean
   UpdatePersonDetailsUseCase updatePersonDetailsUseCase(PersonRepository repository) {
     return new UpdatePersonDetailsUseCase(repository);
+  }
+
+  @Bean
+  UpdatePersonUseCase updatePersonUseCase(
+      PersonRepository repository,
+      AuthorizationPort authorization,
+      CurrentActorPort currentActor,
+      PersonUpdateAuditPort audit) {
+    return new UpdatePersonUseCase(repository, authorization, currentActor, audit);
   }
 }

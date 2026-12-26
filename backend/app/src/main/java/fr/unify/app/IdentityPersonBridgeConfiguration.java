@@ -29,6 +29,7 @@ import fr.unify.person.application.NewPerson;
 import fr.unify.person.application.PersonAuditPort;
 import fr.unify.person.application.PersonNotFoundException;
 import fr.unify.person.application.PersonRepository;
+import fr.unify.person.application.PersonUpdateAuditPort;
 import fr.unify.person.application.UpdatePerson;
 import fr.unify.person.application.UpdatePersonDetailsUseCase;
 import fr.unify.person.domain.Person;
@@ -105,6 +106,17 @@ class IdentityPersonBridgeConfiguration {
     return (actor, personId) ->
         auditLog.record(
             new AuditEvent(actor, AuditEventType.PERSON_ANONYMIZED, personId, Map.of()));
+  }
+
+  @Bean
+  PersonUpdateAuditPort personUpdateAuditPort(AuditLogRecorder auditLog) {
+    return (actor, personId, changedFields) ->
+        auditLog.record(
+            new AuditEvent(
+                actor,
+                AuditEventType.PERSON_UPDATED,
+                personId,
+                Map.of("fields", String.join(",", changedFields))));
   }
 
   @Bean

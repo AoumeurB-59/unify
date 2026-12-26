@@ -37,10 +37,17 @@ export interface CreatePersonInput {
   phone?: string;
 }
 
+export interface UpdatePersonInput {
+  lastName: string;
+  firstName: string;
+  phone: string | null;
+}
+
 export interface PersonApi {
   listPersons: (accessToken: string, params?: PersonSearchParams) => Promise<PersonPage>;
   getPerson: (accessToken: string, id: string) => Promise<Person>;
   createPerson: (accessToken: string, input: CreatePersonInput) => Promise<Person>;
+  updatePerson: (accessToken: string, id: string, input: UpdatePersonInput) => Promise<Person>;
   anonymizePerson: (accessToken: string, id: string) => Promise<Person>;
 }
 
@@ -203,6 +210,26 @@ export class HttpPersonApi implements PersonApi {
       headers: buildHeaders(accessToken, true),
       body: JSON.stringify(input),
     });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    const body: unknown = await response.json();
+    return parsePerson(body);
+  }
+
+  async updatePerson(accessToken: string, id: string, input: UpdatePersonInput): Promise<Person> {
+    const response = await this.fetchImpl(
+      `${this.baseUrl}/api/v1/persons/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        headers: buildHeaders(accessToken, true),
+        body: JSON.stringify({
+          lastName: input.lastName,
+          firstName: input.firstName,
+          phone: input.phone,
+        }),
+      },
+    );
     if (!response.ok) {
       throw await toApiError(response);
     }
