@@ -9,11 +9,11 @@ import java.util.UUID;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Cas d'usage de modification des seuls champs éditables (nom, prénom, téléphone) d'une Personne
- * par un détenteur de la permission {@code person/person/UPDATE}. Une modification sans changement
- * réel renvoie le résultat sans écriture ni entrée d'audit ; une modification effective écrit une
- * entrée {@code PERSON_UPDATED} dans la même transaction, avec les seuls noms des champs modifiés.
- * Une Personne anonymisée ne peut plus être modifiée.
+ * Cas d'usage de modification des seuls champs éditables (nom, prénom, date de naissance,
+ * téléphone) d'une Personne par un détenteur de la permission {@code person/person/UPDATE}. Une
+ * modification sans changement réel renvoie le résultat sans écriture ni entrée d'audit ; une
+ * modification effective écrit une entrée {@code PERSON_UPDATED} dans la même transaction, avec les
+ * seuls noms des champs modifiés. Une Personne anonymisée ne peut plus être modifiée.
  */
 public class UpdatePersonUseCase {
 
@@ -39,7 +39,9 @@ public class UpdatePersonUseCase {
     Objects.requireNonNull(command, "command");
     authorization.require(PersonPermissions.UPDATE);
     Person person = repository.findById(id).orElseThrow(() -> new PersonNotFoundException(id));
-    PersonUpdate update = person.update(command.lastName(), command.firstName(), command.phone());
+    PersonUpdate update =
+        person.update(
+            command.lastName(), command.firstName(), command.birthDate(), command.phone());
     if (update.changedFields().isEmpty()) {
       return update;
     }

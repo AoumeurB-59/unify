@@ -91,6 +91,7 @@ export async function seedAuthenticatedSession(
 }
 
 export async function mockApi(page: Page, profile: FakeProfile = DEFAULT_PROFILE): Promise<void> {
+  let currentProfile = { ...profile };
   await page.route('**/api/v1/me/login-history*', async (route: Route) => {
     await route.fulfill({
       status: 200,
@@ -115,7 +116,39 @@ export async function mockApi(page: Page, profile: FakeProfile = DEFAULT_PROFILE
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(profile),
+      body: JSON.stringify(currentProfile),
+    });
+  });
+  await page.route('**/api/v1/me/person', async (route: Route) => {
+    if (route.request().method() !== 'PUT') {
+      await route.fallback();
+      return;
+    }
+    const payload = route.request().postDataJSON() as Record<string, unknown> | null;
+    if (payload === null || typeof payload.birthDate !== 'string' || payload.birthDate === '') {
+      await route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: 'VALIDATION_ERROR',
+          message: 'La requête contient des champs invalides.',
+          details: [{ field: 'birthDate', code: 'REQUIRED' }],
+        }),
+      });
+      return;
+    }
+    currentProfile = {
+      ...currentProfile,
+      lastName: typeof payload.lastName === 'string' ? payload.lastName : currentProfile.lastName,
+      firstName:
+        typeof payload.firstName === 'string' ? payload.firstName : currentProfile.firstName,
+      birthDate: payload.birthDate,
+      phone: typeof payload.phone === 'string' ? payload.phone : null,
+    };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(currentProfile),
     });
   });
 }

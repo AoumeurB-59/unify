@@ -9,8 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Cas d'usage self-service d'édition de son profil : un jeton valide et un Compte utilisateur actif
  * suffisent, la cible est toujours la Personne du Compte utilisateur du sujet authentifié. Seuls
- * nom, prénom et téléphone sont modifiables ; une modification effective est tracée dans le journal
- * d'audit (`PERSON_UPDATED`) dans la même transaction, avec les seuls noms des champs modifiés.
+ * nom, prénom, date de naissance et téléphone sont modifiables ; une modification effective est
+ * tracée dans le journal d'audit (`PERSON_UPDATED`) dans la même transaction, avec les seuls noms
+ * des champs modifiés.
  */
 public class UpdateMyPersonUseCase {
 
@@ -44,7 +45,8 @@ public class UpdateMyPersonUseCase {
     PersonProfileUpdateResult result =
         personUpdater.update(
             account.personId(),
-            new PersonProfileUpdate(command.lastName(), command.firstName(), command.phone()));
+            new PersonProfileUpdate(
+                command.lastName(), command.firstName(), command.birthDate(), command.phone()));
     UserAccount resolved = account;
     if (!result.changedFields().isEmpty()) {
       resolved = acceptPendingInvitation.acceptIfPending(subject, account);

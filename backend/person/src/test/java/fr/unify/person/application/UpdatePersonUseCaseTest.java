@@ -53,7 +53,9 @@ class UpdatePersonUseCaseTest {
     Person original = existingPerson();
 
     PersonUpdate result =
-        useCase.update(original.id(), new UpdatePerson(" Martin ", " Claire ", null));
+        useCase.update(
+            original.id(),
+            new UpdatePerson(" Martin ", " Claire ", LocalDate.of(1990, 5, 12), null));
 
     assertThat(requiredPermissions).containsExactly(PersonPermissions.UPDATE);
     assertThat(result.changedFields()).containsExactly("lastName", "firstName", "phone");
@@ -74,7 +76,9 @@ class UpdatePersonUseCaseTest {
     Person original = existingPerson();
 
     PersonUpdate result =
-        useCase.update(original.id(), new UpdatePerson(" Dupont ", "Marie", "0612345678"));
+        useCase.update(
+            original.id(),
+            new UpdatePerson(" Dupont ", "Marie", LocalDate.of(1990, 5, 12), "0612345678"));
 
     assertThat(result.changedFields()).isEmpty();
     assertThat(result.person().lastName()).isEqualTo("Dupont");
@@ -99,8 +103,10 @@ class UpdatePersonUseCaseTest {
             (actor, personId, changedFields) ->
                 auditCalls.add(new AuditCall(actor, personId, changedFields)));
 
-    assertThatThrownBy(
-            () -> denied.update(original.id(), new UpdatePerson("Martin", "Claire", null)))
+    assertThatThrownBy(() ->
+            denied.update(
+                original.id(),
+                new UpdatePerson("Martin", "Claire", LocalDate.of(1990, 5, 12), null)))
         .isInstanceOf(AccessDeniedException.class);
     assertThat(repository.savedEmails()).isEmpty();
     assertThat(auditCalls).isEmpty();
@@ -108,8 +114,10 @@ class UpdatePersonUseCaseTest {
 
   @Test
   void refusesUnknownPerson() {
-    assertThatThrownBy(
-            () -> useCase.update(MISSING_PERSON_ID, new UpdatePerson("Martin", "Claire", null)))
+    assertThatThrownBy(() ->
+            useCase.update(
+                MISSING_PERSON_ID,
+                new UpdatePerson("Martin", "Claire", LocalDate.of(1990, 5, 12), null)))
         .isInstanceOf(PersonNotFoundException.class);
     assertThat(repository.savedEmails()).isEmpty();
     assertThat(auditCalls).isEmpty();
@@ -120,8 +128,10 @@ class UpdatePersonUseCaseTest {
     Person anonymized = existingPerson().anonymize();
     repository.add(anonymized);
 
-    assertThatThrownBy(
-            () -> useCase.update(anonymized.id(), new UpdatePerson("Martin", "Claire", null)))
+    assertThatThrownBy(() ->
+            useCase.update(
+                anonymized.id(),
+                new UpdatePerson("Martin", "Claire", LocalDate.of(1990, 5, 12), null)))
         .isInstanceOf(PersonAnonymizedException.class);
     assertThat(repository.savedEmails()).isEmpty();
     assertThat(auditCalls).isEmpty();
@@ -131,7 +141,9 @@ class UpdatePersonUseCaseTest {
   void propagatesValidationErrorsWithoutSavingOrAuditing() {
     Person original = existingPerson();
 
-    assertThatThrownBy(() -> useCase.update(original.id(), new UpdatePerson(" ", "Claire", null)))
+    assertThatThrownBy(() ->
+            useCase.update(
+                original.id(), new UpdatePerson(" ", "Claire", LocalDate.of(1990, 5, 12), null)))
         .isInstanceOf(PersonValidationException.class);
     assertThat(repository.savedEmails()).isEmpty();
     assertThat(auditCalls).isEmpty();
@@ -148,9 +160,38 @@ class UpdatePersonUseCaseTest {
             (actor, personId, changedFields) ->
                 auditCalls.add(new AuditCall(actor, personId, changedFields)));
 
-    assertThatThrownBy(
-            () -> anonymous.update(original.id(), new UpdatePerson("Martin", "Claire", null)))
+    assertThatThrownBy(() ->
+            anonymous.update(
+                original.id(),
+                new UpdatePerson("Martin", "Claire", LocalDate.of(1990, 5, 12), null)))
         .isInstanceOf(IllegalStateException.class);
+    assertThat(repository.savedEmails()).isEmpty();
+    assertThat(auditCalls).isEmpty();
+  }
+
+  @Test
+  void updatesBirthDateAndAuditsOnlyBirthDateField() {
+    Person original = existingPerson();
+
+    PersonUpdate result =
+        useCase.update(
+            original.id(),
+            new UpdatePerson("Dupont", "Marie", LocalDate.of(1991, 6, 15), "0612345678"));
+
+    assertThat(result.changedFields()).containsExactly("birthDate");
+    assertThat(result.person().birthDate()).isEqualTo(LocalDate.of(1991, 6, 15));
+    assertThat(result.person().email()).isEqualTo("marie.dupont@example.test");
+    assertThat(auditCalls)
+        .containsExactly(new AuditCall(ADMIN_SUBJECT, original.id(), List.of("birthDate")));
+  }
+
+  @Test
+  void refusesMissingBirthDateWithoutSavingOrAuditing() {
+    Person original = existingPerson();
+
+    assertThatThrownBy(() ->
+            useCase.update(original.id(), new UpdatePerson("Dupont", "Marie", null, "0612345678")))
+        .isInstanceOf(PersonValidationException.class);
     assertThat(repository.savedEmails()).isEmpty();
     assertThat(auditCalls).isEmpty();
   }
