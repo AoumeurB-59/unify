@@ -185,6 +185,13 @@ class UserAccountControllerTest {
             }
             activationSubjects.add(subject);
           }
+
+          @Override
+          public void updateLoginEmail(String subject, String email) {
+            if (keycloakUnavailable) {
+              throw new IdentityProviderException("API Admin Keycloak indisponible (HTTP 503)");
+            }
+          }
         };
     AuthorizationPort authorization =
         permission -> {

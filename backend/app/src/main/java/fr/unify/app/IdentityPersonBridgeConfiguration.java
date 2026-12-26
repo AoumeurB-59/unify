@@ -9,8 +9,10 @@ import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.application.InvalidPersonDraftException;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonDraft;
+import fr.unify.identity.application.PersonEmailAlreadyExistsException;
 import fr.unify.identity.application.PersonEmailDirectoryPort;
 import fr.unify.identity.application.PersonEmailInfo;
+import fr.unify.identity.application.PersonEmailUpdatePort;
 import fr.unify.identity.application.PersonProfileAnonymizedException;
 import fr.unify.identity.application.PersonProfileFieldError;
 import fr.unify.identity.application.PersonProfileUpdate;
@@ -25,7 +27,9 @@ import fr.unify.identity.application.PersonSummary;
 import fr.unify.identity.application.PseudonymPersonDirectoryPort;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AuditEventType;
+import fr.unify.person.application.ChangePersonEmailUseCase;
 import fr.unify.person.application.CurrentActorPort;
+import fr.unify.person.application.DuplicatePersonEmailException;
 import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.LinkedAccountAnonymizationPort;
 import fr.unify.person.application.LinkedEmailChangeCleanupPort;
@@ -118,6 +122,26 @@ class IdentityPersonBridgeConfiguration {
   @Bean
   PersonProfileUpdatePort personProfileUpdatePort(UpdatePersonDetailsUseCase updatePersonDetails) {
     return (personId, update) -> updatePerson(personId, update, updatePersonDetails);
+  }
+
+  @Bean
+  PersonEmailUpdatePort personEmailUpdatePort(ChangePersonEmailUseCase changePersonEmail) {
+    return (personId, email) -> {
+      try {
+        changePersonEmail.changeEmail(personId, email);
+      } catch (PersonAnonymizedException exception) {
+        throw new PersonProfileAnonymizedException();
+      } catch (DuplicatePersonEmailException exception) {
+        throw new PersonEmailAlreadyExistsException();
+      } catch (PersonNotFoundException exception) {
+        throw new IllegalStateException(
+            "Personne introuvable pour la confirmation de changement d'e-mail : " + personId,
+            exception);
+      } catch (PersonValidationException exception) {
+        throw new IllegalStateException(
+            "Adresse e-mail normalisée invalide lors de la confirmation : " + personId, exception);
+      }
+    };
   }
 
   @Bean

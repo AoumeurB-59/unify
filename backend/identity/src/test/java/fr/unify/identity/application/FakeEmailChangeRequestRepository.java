@@ -23,6 +23,11 @@ final class FakeEmailChangeRequestRepository implements EmailChangeRequestReposi
     requests.put(request.id(), request);
   }
 
+  void addIgnoringEmailUniqueness(EmailChangeRequest request) {
+    requests.values().removeIf(existing -> existing.personId().equals(request.personId()));
+    requests.put(request.id(), request);
+  }
+
   int deleteExpiredCalls() {
     return deleteExpiredCalls;
   }
@@ -54,6 +59,13 @@ final class FakeEmailChangeRequestRepository implements EmailChangeRequestReposi
   public Optional<EmailChangeRequest> findByNewEmail(String newEmail) {
     return requests.values().stream()
         .filter(request -> request.newEmail().equals(newEmail))
+        .reduce((first, second) -> second);
+  }
+
+  @Override
+  public Optional<EmailChangeRequest> findByTokenHashForUpdate(String tokenHash) {
+    return requests.values().stream()
+        .filter(request -> tokenHash.equals(request.tokenHash()))
         .findFirst();
   }
 

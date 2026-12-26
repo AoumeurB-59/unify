@@ -157,6 +157,27 @@ public final class Person {
   }
 
   /**
+   * Modifie la seule adresse e-mail en la validant et la normalisant comme à la création, sans
+   * toucher aux autres attributs de la Personne. Une Personne anonymisée ne peut plus être modifiée
+   * ; une adresse identique après normalisation est un no-op.
+   */
+  public PersonUpdate changeEmail(String email) {
+    if (anonymized) {
+      throw new PersonAnonymizedException(id);
+    }
+    List<PersonFieldError> errors = new ArrayList<>();
+    String normalizedEmail = normalizeEmail(email, errors);
+    if (!errors.isEmpty()) {
+      throw new PersonValidationException(errors);
+    }
+    if (Objects.equals(this.email, normalizedEmail)) {
+      return new PersonUpdate(this, List.of());
+    }
+    Person updated = new Person(id, lastName, firstName, birthDate, normalizedEmail, phone, false);
+    return new PersonUpdate(updated, List.of("email"));
+  }
+
+  /**
    * Retourne une copie irréversiblement anonymisée de cette Personne (ADR 0027, ticket 11) :
    * l'identité civile et les coordonnées sont remplacées par des valeurs neutres non
    * réidentifiables, sans conserver aucune valeur d'origine. L'identifiant stable est conservé afin

@@ -6,6 +6,7 @@ import fr.unify.identity.application.AccountNotFoundException;
 import fr.unify.identity.application.AccountSubjectConflictException;
 import fr.unify.identity.application.AccountValidationException;
 import fr.unify.identity.application.IdentityProviderException;
+import fr.unify.identity.application.InvalidEmailChangeTokenException;
 import fr.unify.identity.application.InvitationAlreadyAcceptedException;
 import fr.unify.identity.application.InvitationValidationException;
 import fr.unify.identity.application.PersonEmailAlreadyExistsException;
@@ -43,6 +44,7 @@ public class IdentityExceptionHandler {
   public static final String ACCOUNT_ALREADY_ACTIVE = "ACCOUNT_ALREADY_ACTIVE";
   public static final String PERSON_ANONYMIZED = "PERSON_ANONYMIZED";
   public static final String PERSON_EMAIL_ALREADY_EXISTS = "PERSON_EMAIL_ALREADY_EXISTS";
+  public static final String INVALID_EMAIL_CHANGE_TOKEN = "INVALID_EMAIL_CHANGE_TOKEN";
 
   @ExceptionHandler(AccountNotFoundException.class)
   ResponseEntity<ApiError> handleNotFound(AccountNotFoundException exception) {
@@ -186,5 +188,15 @@ public class IdentityExceptionHandler {
             .toList();
     return ResponseEntity.badRequest()
         .body(new ApiError(VALIDATION_ERROR, "La requête contient des champs invalides.", details));
+  }
+
+  @ExceptionHandler(InvalidEmailChangeTokenException.class)
+  ResponseEntity<ApiError> handleInvalidEmailChangeToken(
+      InvalidEmailChangeTokenException exception) {
+    return ResponseEntity.badRequest()
+        .body(
+            ApiError.of(
+                INVALID_EMAIL_CHANGE_TOKEN,
+                "Le lien de confirmation est invalide, expiré ou déjà utilisé."));
   }
 }

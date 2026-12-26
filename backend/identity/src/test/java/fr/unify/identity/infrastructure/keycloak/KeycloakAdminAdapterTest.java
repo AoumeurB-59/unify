@@ -391,6 +391,52 @@ class KeycloakAdminAdapterTest {
   }
 
   @Test
+  void updatesLoginEmailAndUsernameAndMarksEmailVerifiedPreservingOtherAttributes() {
+    keycloak.userResponse(
+        "{\"id\":\""
+            + SUBJECT
+            + "\",\"username\":\"ancienne@example.test\",\"email\":\"ancienne@example.test\","
+            + "\"firstName\":\"Marie\",\"lastName\":\"Dupont\",\"enabled\":false,"
+            + "\"emailVerified\":false,\"requiredActions\":[\"UPDATE_PASSWORD\"]}");
+
+    identityProvider.updateLoginEmail(SUBJECT, "nouvelle@example.test");
+
+    Request put =
+        keycloak.requests().stream()
+            .filter(request -> request.method().equals("PUT"))
+            .filter(request -> request.path().equals("/admin/realms/unify/users/" + SUBJECT))
+            .findFirst()
+            .orElseThrow();
+    assertThat(put.authorization()).isEqualTo("Bearer admin-token");
+    JsonNode body = json.readTree(put.body());
+    assertThat(body.path("username").asString()).isEqualTo("nouvelle@example.test");
+    assertThat(body.path("email").asString()).isEqualTo("nouvelle@example.test");
+    assertThat(body.path("emailVerified").asBoolean()).isTrue();
+    assertThat(body.path("enabled").asBoolean()).isFalse();
+    assertThat(body.path("firstName").asString()).isEqualTo("Marie");
+    assertThat(body.path("lastName").asString()).isEqualTo("Dupont");
+    assertThat(body.path("requiredActions").toString()).contains("UPDATE_PASSWORD");
+  }
+
+  @Test
+  void failsClearlyWhenUpdatingLoginEmailOfUnknownUser() {
+    keycloak.userResponse("null");
+
+    assertThatThrownBy(() -> identityProvider.updateLoginEmail(SUBJECT, "nouvelle@example.test"))
+        .isInstanceOf(IdentityProviderException.class)
+        .hasMessageContaining("introuvable");
+  }
+
+  @Test
+  void wrapsKeycloakErrorsWhenUpdatingLoginEmail() {
+    keycloak.failWithStatus(503);
+
+    assertThatThrownBy(() -> identityProvider.updateLoginEmail(SUBJECT, "nouvelle@example.test"))
+        .isInstanceOf(IdentityProviderException.class)
+        .hasMessageContaining("503");
+  }
+
+  @Test
   void wrapsUnreachableKeycloakInExplicitIdentityProviderException() {
     String baseUrl = keycloak.baseUrl();
     keycloak.close();

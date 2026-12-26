@@ -177,6 +177,16 @@ SHA-256), `ix_email_change_requests_expires_at` (purge par expiration).
   aucun e-mail n'apparaît dans les détails.
 - **Annulation** (`DELETE /api/v1/me/email`) : suppression de la ligne (`204` idempotent) et audit
   `PERSON_EMAIL_CHANGE_CANCELLED` (`details.channel`) seulement si une demande existait.
+- **Confirmation publique** (`POST /api/v1/email-changes/confirm`, sans authentification) : la
+  demande est résolue par l'empreinte SHA-256 du jeton (`token_hash`, verrou `FOR UPDATE`) puis
+  supprimée dans la même transaction que la mise à jour de `persons.email` (`PERSON_UPDATED`,
+  `details.fields=email`, acteur = `requested_by`, aucune valeur d'adresse) ; avant l'écriture, la
+  Personne est vérifiée non anonymisée, l'adresse disponible et Keycloak synchronisé (`email`,
+  `username`, `emailVerified=true`, révocation des sessions, renvoi de l'activation si l'invitation
+  est `PENDING`). Un échec Keycloak (`503 IDENTITY_PROVIDER_UNAVAILABLE`) ne modifie rien et laisse
+  la demande et son `token_hash` intacts ; un jeton inconnu, expiré ou déjà consommé renvoie `400
+  INVALID_EMAIL_CHANGE_TOKEN` sans écriture ni audit. Un jeton absent ou dépassant 512 caractères
+  renvoie `400 VALIDATION_ERROR` (`REQUIRED`/`TOO_LONG`).
 - **Envoi par le worker** : le job de vérification relit la demande, l'ignore si elle a été
   supprimée, remplacée ou est expirée, génère un jeton aléatoire fort (256 bits), enregistre
   `token_hash` (SHA-256) puis envoie à `new_email` un lien vers `/confirmer-email?token=...` dans
@@ -185,9 +195,9 @@ SHA-256), `ix_email_change_requests_expires_at` (purge par expiration).
   jeton. Les jobs sont repris jusqu'à `max_attempts`.
 - **Expiration et purge** : au-delà de `expires_at`, la demande n'est plus exposée (`GET /api/v1/me`
   renvoie `pendingEmail: null`) et ses jobs sont ignorés. Elle est supprimée par purge opportuniste
-  (création/annulation/worker) et par le traitement périodique `PURGE_RETENTION` du worker
-  (`expires_at <= now`), afin que l'adresse en attente ne soit pas conservée au-delà de sa durée
-  de vie.
+  (création/annulation/confirmation/worker) et par le traitement périodique `PURGE_RETENTION` du
+  worker (`expires_at <= now`), afin que l'adresse en attente ne soit pas conservée au-delà de sa
+  durée de vie.
 - **Anonymisation RGPD** d'une **Personne** : sa demande en attente est supprimée dans la même
   transaction (`AnonymizePersonUseCase`), invalidant tout jeton éventuel.
 
