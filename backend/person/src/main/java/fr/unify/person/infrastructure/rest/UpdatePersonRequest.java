@@ -2,12 +2,13 @@ package fr.unify.person.infrastructure.rest;
 
 import fr.unify.person.application.UpdatePerson;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.LocalDate;
 
 /** Corps de la requête de modification des champs éditables d'une Personne. */
 @Schema(
     description =
-        "Champs modifiables d'une Personne. La date de naissance, l'e-mail et l'identifiant ne sont"
-            + " jamais modifiés, même s'ils sont présents dans le corps.")
+        "Champs modifiables d'une Personne. L'e-mail et l'identifiant ne sont jamais modifiés,"
+            + " même s'ils sont présents dans le corps.")
 public record UpdatePersonRequest(
     @Schema(
             description = "Nom de famille (espaces de début et de fin retirés).",
@@ -22,6 +23,12 @@ public record UpdatePersonRequest(
             example = "Marie")
         String firstName,
     @Schema(
+            description = "Date de naissance (ISO 8601, non future).",
+            format = "date",
+            requiredMode = Schema.RequiredMode.REQUIRED,
+            example = "1990-05-12")
+        LocalDate birthDate,
+    @Schema(
             description =
                 "Téléphone facultatif (espaces retirés ; absent, `null` ou vide efface la"
                     + " coordonnée).",
@@ -31,6 +38,6 @@ public record UpdatePersonRequest(
         String phone) {
 
   UpdatePerson toCommand() {
-    return new UpdatePerson(lastName, firstName, phone);
+    return new UpdatePerson(lastName, firstName, birthDate, phone);
   }
 }

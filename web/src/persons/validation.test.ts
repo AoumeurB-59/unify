@@ -106,6 +106,7 @@ describe('validatePersonForm', () => {
 const VALID_PROFILE_VALUES: ProfileFormValues = {
   lastName: 'Dupont',
   firstName: 'Marie',
+  birthDate: '1990-05-12',
   phone: '+33 6 12 34 56 78',
 };
 
@@ -119,10 +120,19 @@ describe('validateProfileForm', () => {
   });
 
   it('exige nom et prénom et trim les espaces', () => {
-    expect(validateProfileForm({ lastName: '  Dupont  ', firstName: '\t ', phone: '' })).toEqual({
+    expect(
+      validateProfileForm({
+        lastName: '  Dupont  ',
+        firstName: '\t ',
+        birthDate: '1990-05-12',
+        phone: '',
+      }),
+    ).toEqual({
       firstName: 'REQUIRED',
     });
-    expect(validateProfileForm({ lastName: '', firstName: '', phone: '' })).toEqual({
+    expect(
+      validateProfileForm({ lastName: '', firstName: '', birthDate: '1990-05-12', phone: '' }),
+    ).toEqual({
       lastName: 'REQUIRED',
       firstName: 'REQUIRED',
     });
@@ -133,6 +143,7 @@ describe('validateProfileForm', () => {
       validateProfileForm({
         lastName: 'a'.repeat(201),
         firstName: 'b'.repeat(201),
+        birthDate: '1990-05-12',
         phone: '0'.repeat(41),
       }),
     ).toEqual({
@@ -147,8 +158,30 @@ describe('validateProfileForm', () => {
       validateProfileForm({
         lastName: 'a'.repeat(200),
         firstName: 'b'.repeat(200),
+        birthDate: '1990-05-12',
         phone: '0'.repeat(40),
       }),
+    ).toEqual({});
+  });
+
+  it('exige une date de naissance et rejette une date future ou mal formée', () => {
+    expect(validateProfileForm({ ...VALID_PROFILE_VALUES, birthDate: '  ' }, TODAY)).toEqual({
+      birthDate: 'REQUIRED',
+    });
+    expect(
+      validateProfileForm({ ...VALID_PROFILE_VALUES, birthDate: '2026-12-23' }, TODAY),
+    ).toEqual({ birthDate: 'INVALID_BIRTH_DATE' });
+    expect(
+      validateProfileForm({ ...VALID_PROFILE_VALUES, birthDate: '2026-02-30' }, TODAY),
+    ).toEqual({ birthDate: 'INVALID_BIRTH_DATE' });
+    expect(
+      validateProfileForm({ ...VALID_PROFILE_VALUES, birthDate: '12/05/1990' }, TODAY),
+    ).toEqual({ birthDate: 'INVALID_BIRTH_DATE' });
+  });
+
+  it('accepte la date du jour pour la date de naissance', () => {
+    expect(
+      validateProfileForm({ ...VALID_PROFILE_VALUES, birthDate: '2026-12-22' }, TODAY),
     ).toEqual({});
   });
 });

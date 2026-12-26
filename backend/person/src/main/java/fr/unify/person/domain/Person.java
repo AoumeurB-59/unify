@@ -118,17 +118,18 @@ public final class Person {
   }
 
   /**
-   * Modifie les seuls champs éditables (nom, prénom, téléphone) en validant et normalisant les
-   * valeurs comme à la création, sans jamais toucher à l'identifiant, à la date de naissance ni à
-   * l'e-mail. Une Personne anonymisée ne peut plus être modifiée.
+   * Modifie les seuls champs éditables (nom, prénom, date de naissance, téléphone) en validant et
+   * normalisant les valeurs comme à la création, sans jamais toucher à l'identifiant ni à l'e-mail.
+   * Une Personne anonymisée ne peut plus être modifiée.
    */
-  public PersonUpdate update(String lastName, String firstName, String phone) {
+  public PersonUpdate update(String lastName, String firstName, LocalDate birthDate, String phone) {
     if (anonymized) {
       throw new PersonAnonymizedException(id);
     }
     List<PersonFieldError> errors = new ArrayList<>();
     String normalizedLastName = requiredText(lastName, "lastName", MAX_NAME_LENGTH, errors);
     String normalizedFirstName = requiredText(firstName, "firstName", MAX_NAME_LENGTH, errors);
+    validateBirthDate(birthDate, errors);
     String normalizedPhone = normalizePhone(phone, errors);
     if (!errors.isEmpty()) {
       throw new PersonValidationException(errors);
@@ -139,6 +140,9 @@ public final class Person {
     }
     if (!Objects.equals(this.firstName, normalizedFirstName)) {
       changedFields.add("firstName");
+    }
+    if (!Objects.equals(this.birthDate, birthDate)) {
+      changedFields.add("birthDate");
     }
     if (!Objects.equals(this.phone, normalizedPhone)) {
       changedFields.add("phone");

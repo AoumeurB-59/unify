@@ -16,6 +16,7 @@ import { PersonFieldInput } from './PersonFieldInput';
 export interface EditablePersonUpdate {
   lastName: string;
   firstName: string;
+  birthDate: string;
   phone: string | null;
 }
 
@@ -76,6 +77,7 @@ export function PersonEditableForm({
       await onSubmit({
         lastName: values.lastName.trim(),
         firstName: values.firstName.trim(),
+        birthDate: values.birthDate.trim(),
         phone: phone.length > 0 ? phone : null,
       });
     } catch (caught) {
@@ -131,6 +133,18 @@ export function PersonEditableForm({
           errorMessage={fieldErrorMessage('firstName')}
           onChange={(value) => {
             handleFieldChange('firstName', value);
+          }}
+        />
+        <PersonFieldInput
+          id="birthDate"
+          label={t('persons.birthDate')}
+          type="date"
+          value={values.birthDate}
+          required
+          autoComplete="bday"
+          errorMessage={fieldErrorMessage('birthDate')}
+          onChange={(value) => {
+            handleFieldChange('birthDate', value);
           }}
         />
         <PersonFieldInput

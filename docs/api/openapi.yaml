@@ -114,18 +114,20 @@ paths:
       operationId: updateMyPerson
       summary: Modifier les informations de mon profil
       description: |
-        Modifie les seuls `lastName`, `firstName` et `phone` de la **Personne** liée au
-        **Compte utilisateur** actif du sujet du jeton. Aucun identifiant de **Personne** n'est
-        accepté : la cible est toujours la Personne du Compte utilisateur du sujet. La date de
-        naissance et l'e-mail ne sont jamais modifiés, même s'ils sont présents dans le corps.
+        Modifie les seuls `lastName`, `firstName`, `birthDate` et `phone` de la **Personne** liée
+        au **Compte utilisateur** actif du sujet du jeton. Aucun identifiant de **Personne** n'est
+        accepté : la cible est toujours la Personne du Compte utilisateur du sujet. L'e-mail n'est
+        jamais modifié, même s'il est présent dans le corps.
 
         Les règles de validation sont celles de la création : nom et prénom obligatoires (espaces
-        retirés, 200 caractères maximum), téléphone facultatif (espaces retirés, 40 caractères
-        maximum) ; un téléphone absent, `null` ou vide efface la coordonnée. Une modification sans
-        changement réel renvoie `200` sans écriture ni entrée d'audit ; une modification effective
-        est tracée dans le journal d'audit (`PERSON_UPDATED`) avec les seuls noms des champs
-        modifiés. Une **Personne** anonymisée ne peut plus être modifiée (`409`). Endpoint
-        self-service : un jeton valide et un Compte utilisateur actif suffisent.
+        retirés, 200 caractères maximum), date de naissance obligatoire au format ISO
+        `yyyy-MM-dd`, au plus la date du jour, sans borne d'ancienneté, téléphone facultatif
+        (espaces retirés, 40 caractères maximum) ; un téléphone absent, `null` ou vide efface la
+        coordonnée. Une modification sans changement réel renvoie `200` sans écriture ni entrée
+        d'audit ; une modification effective est tracée dans le journal d'audit (`PERSON_UPDATED`)
+        avec les seuls noms des champs modifiés. Une **Personne** anonymisée ne peut plus être
+        modifiée (`409`). Endpoint self-service : un jeton valide et un Compte utilisateur actif
+        suffisent.
       requestBody:
         required: true
         content:
@@ -135,6 +137,7 @@ paths:
             example:
               lastName: Dupont
               firstName: Marie
+              birthDate: '1990-05-12'
               phone: '+33 6 12 34 56 78'
       responses:
         '200':
@@ -156,7 +159,7 @@ paths:
         '400':
           description: |
             Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
-            `TOO_LONG`) ou requête mal formée (`INVALID_REQUEST`).
+            `TOO_LONG`, `INVALID_BIRTH_DATE`) ou requête mal formée (`INVALID_REQUEST`).
           content:
             application/json:
               schema:
@@ -478,16 +481,18 @@ paths:
       operationId: updatePerson
       summary: Modifier les informations d'une Personne
       description: |
-        Modifie les seuls `lastName`, `firstName` et `phone` de la Personne visée. La date de
-        naissance, l'e-mail, l'identifiant, l'éventuel Compte utilisateur et ses Profils ne sont
-        jamais modifiés, même s'ils sont présents dans le corps. Les règles de validation sont
-        celles de la création : nom et prénom obligatoires (espaces de début et de fin retirés,
-        200 caractères maximum), téléphone facultatif (espaces retirés, 40 caractères maximum ;
-        absent, `null` ou vide efface la coordonnée). Une modification sans changement réel renvoie
-        `200` sans écriture ni entrée d'audit ; toute modification effective est tracée dans le
-        journal d'audit (`PERSON_UPDATED`) avec les seuls noms des champs modifiés. Une Personne
-        anonymisée ne peut plus être modifiée (`409 PERSON_ANONYMIZED`). Exige la permission
-        `person/person/UPDATE` (détenue par le seul Profil Administrateur par défaut).
+        Modifie les seuls `lastName`, `firstName`, `birthDate` et `phone` de la Personne visée.
+        L'e-mail, l'identifiant, l'éventuel Compte utilisateur et ses Profils ne sont jamais
+        modifiés, même s'ils sont présents dans le corps. Les règles de validation sont celles de
+        la création : nom et prénom obligatoires (espaces de début et de fin retirés, 200
+        caractères maximum), date de naissance obligatoire au format ISO `yyyy-MM-dd`, au plus la
+        date du jour, sans borne d'ancienneté, téléphone facultatif (espaces retirés, 40
+        caractères maximum ; absent, `null` ou vide efface la coordonnée). Une modification sans
+        changement réel renvoie `200` sans écriture ni entrée d'audit ; toute modification
+        effective est tracée dans le journal d'audit (`PERSON_UPDATED`) avec les seuls noms des
+        champs modifiés. Une Personne anonymisée ne peut plus être modifiée (`409
+        PERSON_ANONYMIZED`). Exige la permission `person/person/UPDATE` (détenue par le seul
+        Profil Administrateur par défaut).
       parameters:
         - name: id
           in: path
@@ -505,6 +510,7 @@ paths:
             example:
               lastName: Dupont
               firstName: Marie
+              birthDate: '1990-05-12'
               phone: '+33 6 12 34 56 78'
       responses:
         '200':
@@ -523,8 +529,8 @@ paths:
         '400':
           description: |
             Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
-            `TOO_LONG`) ou requête mal formée (`INVALID_REQUEST`, par exemple un identifiant UUID
-            mal formé ou un JSON illisible).
+            `TOO_LONG`, `INVALID_BIRTH_DATE`) ou requête mal formée (`INVALID_REQUEST`, par
+            exemple un identifiant UUID mal formé ou un JSON illisible).
           content:
             application/json:
               schema:
@@ -1739,11 +1745,12 @@ components:
     UpdateMyPersonRequest:
       type: object
       description: |
-        Champs éditables du profil. La date de naissance et l'e-mail ne sont jamais modifiés, même
-        s'ils sont présents dans le corps ; aucun identifiant de Personne n'est accepté.
+        Champs éditables du profil. L'e-mail n'est jamais modifié, même s'il est présent dans le
+        corps ; aucun identifiant de Personne n'est accepté.
       required:
         - lastName
         - firstName
+        - birthDate
       properties:
         lastName:
           type: string
@@ -1757,6 +1764,12 @@ components:
           description: Prénom (espaces de début et de fin retirés).
           examples:
             - Marie
+        birthDate:
+          type: string
+          format: date
+          description: Date de naissance (ISO 8601, non future).
+          examples:
+            - '1990-05-12'
         phone:
           type:
             - string
@@ -1770,11 +1783,12 @@ components:
     UpdatePersonRequest:
       type: object
       description: |
-        Champs modifiables d'une Personne. La date de naissance, l'e-mail et l'identifiant ne sont
-        jamais modifiés, même s'ils sont présents dans le corps.
+        Champs modifiables d'une Personne. L'e-mail et l'identifiant ne sont jamais modifiés, même
+        s'ils sont présents dans le corps.
       required:
         - lastName
         - firstName
+        - birthDate
       properties:
         lastName:
           type: string
@@ -1788,6 +1802,12 @@ components:
           description: Prénom (espaces de début et de fin retirés).
           examples:
             - Marie
+        birthDate:
+          type: string
+          format: date
+          description: Date de naissance (ISO 8601, non future).
+          examples:
+            - '1990-05-12'
         phone:
           type:
             - string

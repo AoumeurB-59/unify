@@ -126,7 +126,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
   }
 
   @Test
-  void administratorUpdatesEditableFieldsPersistsAndAuditsFieldNamesOnly() {
+  void administratorUpdatesEditableFieldsIncludingBirthDatePersistsAndAuditsFieldNamesOnly() {
     Person target =
         personRepository.save(
             Person.create("Dupont", "Marie", BIRTH_DATE, "marie.cible@example.test", "0612345678"));
@@ -158,7 +158,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
     assertThat(updated.path("id").asString()).isEqualTo(target.id().toString());
     assertThat(updated.path("lastName").asString()).isEqualTo("Martin");
     assertThat(updated.path("firstName").asString()).isEqualTo("Claire");
-    assertThat(updated.path("birthDate").asString()).isEqualTo("1990-05-12");
+    assertThat(updated.path("birthDate").asString()).isEqualTo("2000-01-01");
     assertThat(updated.path("email").asString()).isEqualTo("marie.cible@example.test");
     assertThat(updated.path("phone").asString()).isEqualTo("0711223344");
 
@@ -172,7 +172,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
             target.id());
     assertThat(stored.get("last_name")).isEqualTo("Martin");
     assertThat(stored.get("first_name")).isEqualTo("Claire");
-    assertThat(stored.get("birth_date").toString()).isEqualTo("1990-05-12");
+    assertThat(stored.get("birth_date").toString()).isEqualTo("2000-01-01");
     assertThat(stored.get("email")).isEqualTo("marie.cible@example.test");
     assertThat(stored.get("phone")).isEqualTo("0711223344");
     assertThat(stored.get("anonymized")).isEqualTo(false);
@@ -198,7 +198,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
     assertThat(audit.get("event_type")).isEqualTo("PERSON_UPDATED");
     assertThat(audit.get("actor")).isEqualTo(ADMIN_SUBJECT);
     assertThat(audit.get("person_pseudonym")).isEqualTo(expectedPseudonym(target.id()));
-    assertThat(audit.get("details_fields")).isEqualTo("lastName,firstName,phone");
+    assertThat(audit.get("details_fields")).isEqualTo("lastName,firstName,birthDate,phone");
     assertThat((String) audit.get("details_text"))
         .doesNotContain("Dupont", "Marie", "Claire", "Martin", "0711223344", "0612345678");
     assertThat(verifyAuditChainUseCase.verify().valid()).isTrue();
@@ -226,7 +226,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":" Dupont ","firstName":"Marie","phone":"  0612345678  "}
+            {"lastName":" Dupont ","firstName":"Marie","birthDate":"1990-05-12","phone":"  0612345678  "}
             """,
             IDENTITY.validToken());
 
@@ -250,7 +250,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":"Dupont","firstName":"Marie"}
+            {"lastName":"Dupont","firstName":"Marie","birthDate":"1990-05-12"}
             """,
             IDENTITY.validToken());
     assertThat(absent.getStatus()).isEqualTo(HttpStatus.OK);
@@ -262,7 +262,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
     putPerson(
         target.id(),
         """
-        {"lastName":"Dupont","firstName":"Marie","phone":"0711223344"}
+        {"lastName":"Dupont","firstName":"Marie","birthDate":"1990-05-12","phone":"0711223344"}
         """,
         IDENTITY.validToken());
     assertThat(storedPhone(target.id())).isEqualTo("0711223344");
@@ -272,7 +272,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
     putPerson(
         target.id(),
         """
-        {"lastName":"Dupont","firstName":"Marie","phone":null}
+        {"lastName":"Dupont","firstName":"Marie","birthDate":"1990-05-12","phone":null}
         """,
         IDENTITY.validToken());
     assertThat(storedPhone(target.id())).isNull();
@@ -281,14 +281,14 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
     putPerson(
         target.id(),
         """
-        {"lastName":"Dupont","firstName":"Marie","phone":"0711223344"}
+        {"lastName":"Dupont","firstName":"Marie","birthDate":"1990-05-12","phone":"0711223344"}
         """,
         IDENTITY.validToken());
     long beforeEmpty = maxAuditSequence();
     putPerson(
         target.id(),
         """
-        {"lastName":"Dupont","firstName":"Marie","phone":""}
+        {"lastName":"Dupont","firstName":"Marie","birthDate":"1990-05-12","phone":""}
         """,
         IDENTITY.validToken());
     assertThat(storedPhone(target.id())).isNull();
@@ -306,7 +306,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":"   ","firstName":"%s","phone":"%s"}
+            {"lastName":"   ","firstName":"%s","birthDate":"1990-05-12","phone":"%s"}
             """
                 .formatted("a".repeat(201), "0".repeat(41)),
             IDENTITY.validToken());
@@ -327,7 +327,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":{"invalide":true},"firstName":"Marie","phone":null}
+            {"lastName":{"invalide":true},"firstName":"Marie","birthDate":"1990-05-12","phone":null}
             """,
             IDENTITY.validToken());
     assertThat(wrongType.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -337,7 +337,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         put(
             "/api/v1/persons/pas-un-uuid",
             """
-            {"lastName":"Martin","firstName":"Claire","phone":null}
+            {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
             """,
             IDENTITY.validToken());
     assertThat(malformedId.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -347,7 +347,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             UUID.randomUUID(),
             """
-            {"lastName":"Martin","firstName":"Claire","phone":null}
+            {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
             """,
             IDENTITY.validToken());
     assertThat(unknown.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -358,6 +358,73 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
     assertThat(stored.lastName()).isEqualTo("Dupont");
     assertThat(stored.firstName()).isEqualTo("Marie");
     assertThat(stored.phone()).isEqualTo("0612345678");
+  }
+
+  @Test
+  void administratorUpdatesOnlyBirthDateAndAuditsBirthDateField() {
+    Person target =
+        personRepository.save(
+            Person.create("Dupont", "Marie", BIRTH_DATE, "marie.cible@example.test", "0612345678"));
+    long beforeSequence = maxAuditSequence();
+
+    EntityExchangeResult<String> response =
+        putPerson(
+            target.id(),
+            """
+            {"lastName":"Dupont","firstName":"Marie","birthDate":"1991-06-15","phone":"0612345678"}
+            """,
+            IDENTITY.validToken());
+
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+    assertThat(body(response).path("birthDate").asString()).isEqualTo("1991-06-15");
+    assertThat(body(response).path("email").asString()).isEqualTo("marie.cible@example.test");
+    assertThat(storedBirthDate(target.id())).isEqualTo("1991-06-15");
+    assertThat(singleAuditFieldsAfter(beforeSequence)).isEqualTo("birthDate");
+    assertThat(verifyAuditChainUseCase.verify().valid()).isTrue();
+  }
+
+  @Test
+  void returnsBirthDateValidationCodesAndInvalidRequestWithoutWriteOrAudit() {
+    Person target =
+        personRepository.save(
+            Person.create("Dupont", "Marie", BIRTH_DATE, "marie.cible@example.test", "0612345678"));
+    long beforeSequence = maxAuditSequence();
+
+    EntityExchangeResult<String> missing =
+        putPerson(
+            target.id(),
+            """
+            {"lastName":"Martin","firstName":"Claire","phone":null}
+            """,
+            IDENTITY.validToken());
+    assertThat(missing.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(body(missing).path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(fieldErrorCodes(body(missing))).containsExactly(tuple("birthDate", "REQUIRED"));
+
+    EntityExchangeResult<String> future =
+        putPerson(
+            target.id(),
+            """
+            {"lastName":"Martin","firstName":"Claire","birthDate":"2999-01-01","phone":null}
+            """,
+            IDENTITY.validToken());
+    assertThat(future.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(body(future).path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(fieldErrorCodes(body(future)))
+        .containsExactly(tuple("birthDate", "INVALID_BIRTH_DATE"));
+
+    EntityExchangeResult<String> malformed =
+        putPerson(
+            target.id(),
+            """
+            {"lastName":"Martin","firstName":"Claire","birthDate":"2000-13-40","phone":null}
+            """,
+            IDENTITY.validToken());
+    assertThat(malformed.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(body(malformed).path("code").asString()).isEqualTo("INVALID_REQUEST");
+
+    assertThat(auditEntriesAfter(beforeSequence)).isEmpty();
+    assertThat(storedBirthDate(target.id())).isEqualTo("1990-05-12");
   }
 
   @Test
@@ -384,7 +451,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":"Martin","firstName":"Claire","phone":"0612345678"}
+            {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":"0612345678"}
             """,
             IDENTITY.validToken());
 
@@ -414,7 +481,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":"Martin","firstName":"Claire","phone":null}
+            {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
             """,
             intervenantToken);
     assertThat(forbidden.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -428,7 +495,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":"Martin","firstName":"Claire","phone":null}
+            {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
             """,
             IDENTITY.validToken());
     assertThat(disabled.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -445,7 +512,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":"Martin","firstName":"Claire","phone":null}
+            {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
             """,
             IDENTITY.tokenFor("subject-sans-compte"));
     assertThat(unknownAccount.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -457,7 +524,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         .contentType(MediaType.APPLICATION_JSON)
         .body(
             """
-            {"lastName":"Martin","firstName":"Claire","phone":null}
+            {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
             """)
         .exchange()
         .expectStatus()
@@ -469,7 +536,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         .contentType(MediaType.APPLICATION_JSON)
         .body(
             """
-            {"lastName":"Martin","firstName":"Claire","phone":null}
+            {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
             """)
         .exchange()
         .expectStatus()
@@ -494,7 +561,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":"Martin","firstName":"Claire","phone":null}
+            {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
             """,
             intervenantToken);
     assertThat(deniedBeforeGrant.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -525,7 +592,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":"Martin","firstName":"Claire","phone":null}
+            {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
             """,
             intervenantToken);
     assertThat(updatedByIntervenant.getStatus()).isEqualTo(HttpStatus.OK);
@@ -561,7 +628,7 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         putPerson(
             target.id(),
             """
-            {"lastName":"Autre","firstName":"Nom","phone":null}
+            {"lastName":"Autre","firstName":"Nom","birthDate":"1990-05-12","phone":null}
             """,
             intervenantToken);
     assertThat(deniedAfterRevoke.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -602,7 +669,10 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
     JsonNode updateSchema = document.path("components").path("schemas").path("UpdatePersonRequest");
     assertThat(updateSchema.path("properties").has("lastName")).isTrue();
     assertThat(updateSchema.path("properties").has("firstName")).isTrue();
+    assertThat(updateSchema.path("properties").has("birthDate")).isTrue();
     assertThat(updateSchema.path("properties").has("phone")).isTrue();
+    assertThat(updateSchema.path("required").toString())
+        .contains("\"lastName\"", "\"firstName\"", "\"birthDate\"");
   }
 
   private EntityExchangeResult<String> putPerson(UUID personId, String body, String token) {
@@ -629,6 +699,11 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
         .exchange()
         .expectBody(String.class)
         .returnResult();
+  }
+
+  private String storedBirthDate(UUID personId) {
+    return jdbcTemplate.queryForObject(
+        "select birth_date from persons where id = ?", String.class, personId);
   }
 
   private String storedPhone(UUID personId) {

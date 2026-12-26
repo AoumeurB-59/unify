@@ -146,16 +146,16 @@ class MyProfileControllerTest {
             Map.of(
                 "subject-marie",
                 UserAccount.create(PERSON_ID, "subject-marie", EnumSet.of(Profile.INTERVENANT))),
-            (personId, update) ->
-                new PersonProfileUpdateResult(
-                    new PersonSummary(
-                        personId,
-                        "Martin",
-                        "Claire",
-                        BIRTH_DATE,
-                        "marie.dupont@example.test",
-                        null),
-                    List.of("lastName", "firstName", "phone")));
+            (personId, update) -> {
+              assertThat(update)
+                  .isEqualTo(
+                      new fr.unify.identity.application.PersonProfileUpdate(
+                          " Martin ", "Claire", BIRTH_DATE, null));
+              return new PersonProfileUpdateResult(
+                  new PersonSummary(
+                      personId, "Martin", "Claire", BIRTH_DATE, "marie.dupont@example.test", null),
+                  List.of("lastName", "firstName", "phone"));
+            });
 
     EntityExchangeResult<String> response =
         client
@@ -164,7 +164,7 @@ class MyProfileControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 """
-                {"lastName":" Martin ","firstName":"Claire","phone":null}
+                {"lastName":" Martin ","firstName":"Claire","birthDate":"1990-05-12","phone":null}
                 """)
             .exchange()
             .expectStatus()
@@ -199,7 +199,7 @@ class MyProfileControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 """
-                {"lastName":"","firstName":"Claire","phone":null}
+                {"lastName":"","firstName":"Claire","birthDate":"1990-05-12","phone":null}
                 """)
             .exchange()
             .expectStatus()
@@ -232,7 +232,7 @@ class MyProfileControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 """
-                {"lastName":"Martin","firstName":"Claire","phone":null}
+                {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
                 """)
             .exchange()
             .expectStatus()
