@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée et modification par l'Administrateur via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me` et édition self-service du profil `PUT /api/v1/me/person`), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée et modification par l'Administrateur via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`, édition self-service du profil `PUT /api/v1/me/person` et demande de changement d'e-mail vérifiée `PUT`/`DELETE /api/v1/me/email` avec envoi SMTP par le worker), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 > Un `UNIFY_AUDIT_PSEUDONYM_KEY`, un `APP_DB_PASSWORD` et un `UNIFY_AUTH_EVENTS_SECRET` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
@@ -121,7 +121,10 @@ Procédures détaillées : `docs/operations/runbook.md`.
 - **E-mails techniques** : émis par Keycloak via un relais SMTP configuré uniquement par variables
   d'environnement (`SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_FROM_DISPLAY_NAME`, `SMTP_REPLY_TO`,
   `SMTP_AUTH`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `SMTP_SSL`) ; Mailpit capture tous les e-mails
-  en développement (http://localhost:8025).
+  en développement (http://localhost:8025). Les e-mails de vérification d'un changement d'e-mail et
+  la notification à l'ancienne adresse sont émis par le **worker** via le même relais SMTP
+  (`SMTP_*` et `WEB_BASE_URL` pour construire le lien `/confirmer-email?token=...`), cf. ADR 0029 et
+  ADR 0040.
 - **Événements** : les événements d'authentification et d'administration Keycloak sont activés
   côté serveur en secours ; le listener SPI vers le journal d'audit applicatif arrive au ticket 12.
 
@@ -184,8 +187,10 @@ déclarée hors du contexte appelant.
 
 | Endpoint         | Rôle                                                                                                                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/me` | Profil de l'utilisateur authentifié : identité (nom, prénom, date de naissance), e-mail, téléphone facultatif (`phone`, nullable) et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
+| `GET /api/v1/me` | Profil de l'utilisateur authentifié : identité (nom, prénom, date de naissance), e-mail, téléphone facultatif (`phone`, nullable), demande de changement d'e-mail en attente (`pendingEmail`, `pendingEmailExpiresAt`, nullables) et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
 | `PUT /api/v1/me/person` | Modifie les seuls nom, prénom, date de naissance et téléphone de la Personne liée au Compte utilisateur actif (`200` avec le profil actualisé) ; aucun identifiant de Personne n'est accepté, l'e-mail reste inchangé ; `birthDate` obligatoire (ISO `yyyy-MM-dd`, non future) ; `400 VALIDATION_ERROR` (`REQUIRED`, `TOO_LONG`, `INVALID_BIRTH_DATE`)/`INVALID_REQUEST`, `401`, `403 ACCESS_DENIED`, `404 ACCOUNT_NOT_FOUND`, `409 PERSON_ANONYMIZED` |
+| `PUT /api/v1/me/email` | Demande le changement de son adresse e-mail (`{email, language?}` : `fr` par défaut, `ar` RTL ; validation `REQUIRED`/`TOO_LONG`/`INVALID_EMAIL`/`INVALID_LANGUAGE`) : `202` avec `pendingEmail` et `pendingEmailExpiresAt` (24 h) après publication des jobs outbox, `204` sans écriture si l'adresse est l'adresse actuelle, `409 PERSON_EMAIL_ALREADY_EXISTS` si déjà utilisée ou ciblée, `409 PERSON_ANONYMIZED`, `401`/`403 ACCESS_DENIED`/`404 ACCOUNT_NOT_FOUND`, `503 IDENTITY_PROVIDER_UNAVAILABLE` |
+| `DELETE /api/v1/me/email` | Annule la demande en attente (`204` idempotent) ; `PERSON_EMAIL_CHANGE_CANCELLED` seulement si une demande existait ; `401`/`403 ACCESS_DENIED`/`404 ACCOUNT_NOT_FOUND` |
 
 L'édition self-service (`PUT /api/v1/me/person`) n'exige aucune permission de la matrice de
 permissions : un jeton valide et un **Compte utilisateur** actif suffisent, la cible étant toujours
@@ -200,6 +205,28 @@ et pour seul détail la liste stable des noms des champs modifiés (`fields`, ja
 écriture ni audit. L'application expose aussi `phone` sur `GET /api/v1/me` et l'écran « Mon profil »
 permet l'édition (nom, prénom, date de naissance, téléphone ; e-mail en lecture seule) en
 français et en arabe RTL.
+
+Le **changement d'e-mail vérifié** (ADR 0040, migration
+`V17__create_email_change_requests_and_audit_events.sql`) suit un flux différé en deux temps, sans
+aucune nouvelle **Permission** : la demande self-service (`PUT /api/v1/me/email`, jeton valide et
+Compte utilisateur actif suffisent) enregistre une demande en attente dans `email_change_requests`
+(au plus une par Personne, adresse normalisée, langue `fr`/`ar`, sujet demandeur, canal
+`SELF_SERVICE`, empreinte SHA-256 du jeton nullable, expiration à 24 h) et publie dans la même
+transaction deux jobs outbox (`EMAIL_CHANGE_VERIFICATION`, `EMAIL_CHANGE_NOTIFICATION`) dont la
+charge utile ne contient que l'identifiant de la demande — ni adresse e-mail ni jeton. Une adresse
+identique à l'adresse actuelle est un no-op `204` sans écriture ni audit ; toute nouvelle demande
+remplace la précédente (nouvel identifiant, jeton précédent invalidé, échéance recalculée) et permet
+de renvoyer l'e-mail ; `DELETE /api/v1/me/email` annule la demande (`204` idempotent). Rien ne
+change dans `persons.email` ni dans Keycloak tant que la nouvelle adresse n'est pas confirmée
+(l'écran public de confirmation relève du ticket suivant) ; l'ancienne adresse reçoit une
+notification informative sans lien et le worker envoie à la nouvelle adresse un lien vers
+`/confirmer-email?token=...` (jeton aléatoire de 256 bits généré par le worker, seule son empreinte
+SHA-256 est stockée). Les demandes expirées sont supprimées par purge opportuniste et par
+`PURGE_RETENTION` ; l'**Anonymisation** d'une Personne supprime sa demande en attente. Le journal
+d'audit trace `PERSON_EMAIL_CHANGE_REQUESTED` (création ou changement d'adresse cible uniquement,
+détails `{channel}` sans aucune valeur d'adresse) et `PERSON_EMAIL_CHANGE_CANCELLED` (annulation
+explicite effective) ; l'écran « Mon profil » propose l'action dédiée « Modifier l'e-mail », affiche
+l'état en attente et permet le renvoi et l'annulation en français et en arabe RTL.
 
 Au lot 1, seul le Profil Administrateur détient des permissions (gestion des comptes `identity/account/*`
 et des Personnes `person/person/{READ,CREATE,UPDATE,DELETE}`) ; aucun autre Profil ne peut gérer les comptes ni
@@ -478,6 +505,15 @@ Migration `V11__add_rgpd_audit_events_and_person_permission.sql`. Validation man
 ./mvnw -B -pl worker spring-boot:run
 ```
 
+Le worker lit le relais SMTP existant (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
+`SMTP_AUTH`, `SMTP_STARTTLS`, `SMTP_SSL`, `SMTP_FROM`, `SMTP_FROM_DISPLAY_NAME`, `SMTP_REPLY_TO`)
+ainsi que `WEB_BASE_URL` (base des liens de confirmation `/confirmer-email?token=...`) ; par défaut
+il cible Mailpit sur `localhost:1025` et `http://localhost:5173`. Les jobs `EMAIL_CHANGE_VERIFICATION`
+et `EMAIL_CHANGE_NOTIFICATION` consomment les demandes en attente, génèrent et stockent l'empreinte
+du jeton, envoient les e-mails localisés FR/AR (RTL), ignorent une demande supprimée/remplacée/expirée
+et reprennent après échec SMTP dans la limite de `max_attempts`. La purge périodique
+`PURGE_RETENTION` supprime aussi les demandes expirées au-delà de leur durée de vie de 24 h.
+
 La couverture JaCoCo doit toujours refléter uniquement le dernier run : le POM parent configure
 le lancement de l'agent avec `append=false`, qui remplace `target/jacoco.exec` à chaque exécution
 au lieu d'y cumuler les données des runs précédents. Un `clean` reste la commande de référence
@@ -580,7 +616,8 @@ Personnes et `/permissions` matrice des permissions, ces deux dernières réserv
 l'Administrateur) appelle l'API via
 `VITE_API_BASE_URL` (défaut `http://localhost:8080`, surchargeable au build Docker Compose) avec
 le jeton d'accès en `Authorization: Bearer`. Il propose un tableau de bord adapté aux Profils, le
-profil (identité, e-mail, Profils attribués), l'administration des Personnes (liste paginée avec
+profil (identité, e-mail, Profils attribués, demande de changement d'e-mail vérifiée avec état en
+attente, renvoi et annulation), l'administration des Personnes (liste paginée avec
 recherche par nom, prénom ou e-mail, création via un formulaire validé, fiche détaillée), la
 matrice des permissions (droits effectifs de chaque Profil, attribution ou retrait avec
 confirmation, permissions du module identité présentées comme verrouillées, historique paginé des

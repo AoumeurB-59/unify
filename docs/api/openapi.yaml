@@ -61,9 +61,10 @@ paths:
       operationId: getMyProfile
       summary: Consulter mon profil
       description: |
-        Retourne l'identité, l'e-mail, le téléphone facultatif et les Profils cumulés de
-        l'utilisateur authentifié. Endpoint self-service : un jeton valide et un Compte
-        utilisateur actif suffisent.
+        Retourne l'identité, l'e-mail, le téléphone facultatif, l'éventuelle demande de
+        changement d'e-mail en attente (`pendingEmail`, `pendingEmailExpiresAt`, nullables) et les
+        Profils cumulés de l'utilisateur authentifié. Endpoint self-service : un jeton valide et
+        un Compte utilisateur actif suffisent.
       responses:
         '200':
           description: Profil de l'utilisateur authentifié
@@ -78,6 +79,8 @@ paths:
                 birthDate: '1990-05-12'
                 email: marie.dupont@example.test
                 phone: '+33 6 12 34 56 78'
+                pendingEmail: null
+                pendingEmailExpiresAt: null
                 profiles:
                   - ADMINISTRATEUR
                   - ELEVE_ADHERENT
@@ -153,6 +156,8 @@ paths:
                 birthDate: '1990-05-12'
                 email: marie.dupont@example.test
                 phone: '+33 6 12 34 56 78'
+                pendingEmail: null
+                pendingEmailExpiresAt: null
                 profiles:
                   - ADMINISTRATEUR
                   - ELEVE_ADHERENT
@@ -205,6 +210,153 @@ paths:
               example:
                 code: PERSON_ANONYMIZED
                 message: Cette Personne a été anonymisée et ne peut plus être modifiée.
+                details: []
+  /api/v1/me/email:
+    put:
+      tags:
+        - Profil
+      operationId: requestEmailChange
+      summary: Demander le changement de mon adresse e-mail
+      description: |
+        Enregistre une demande de changement d'e-mail à vérifier depuis la nouvelle adresse
+        (ADR 0040). L'adresse est normalisée (espaces de début et de fin retirés, minuscules) et
+        validée comme à la création (`REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`) ; la langue des
+        e-mails techniques est `fr` par défaut ou `ar` (`INVALID_LANGUAGE` sinon). Une adresse
+        égale à l'adresse actuelle est un no-op (`204`) sans écriture ni audit. Une adresse
+        différente valide remplace une éventuelle demande en attente (nouvel identifiant, ancien
+        jeton invalidé, expiration recalculée à 24 h), publie dans l'outbox les jobs de
+        vérification (nouvelle adresse) et de notification (ancienne adresse) dont la charge utile
+        ne contient que l'identifiant de la demande, et renvoie `202` avec l'adresse cible et son
+        échéance. `PERSON_EMAIL_CHANGE_REQUESTED` n'est écrit que lors de la création ou d'un
+        changement d'adresse cible. Endpoint self-service : un jeton valide et un Compte
+        utilisateur actif suffisent, aucune permission matricielle n'est exigée. Rien ne change
+        dans la Personne ni dans Keycloak tant que la nouvelle adresse n'est pas confirmée.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMyEmailRequest'
+            example:
+              email: nouvelle.adresse@example.test
+              language: fr
+      responses:
+        '202':
+          description: Demande enregistrée et mise en file pour envoi de la vérification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingEmailChangeResponse'
+              example:
+                pendingEmail: nouvelle.adresse@example.test
+                pendingEmailExpiresAt: '2026-12-27T10:00:00Z'
+        '204':
+          description: "Adresse identique à l'adresse actuelle : aucune demande ni écriture"
+        '400':
+          description: |
+            Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
+            `TOO_LONG`, `INVALID_EMAIL`, `INVALID_LANGUAGE`) ou requête mal formée
+            (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: email
+                    code: INVALID_EMAIL
+        '401':
+          description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: Compte désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '404':
+          description: Aucun Compte utilisateur pour le sujet authentifié (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCOUNT_NOT_FOUND
+                message: Compte utilisateur introuvable.
+                details: []
+        '409':
+          description: |
+            Adresse déjà utilisée par une autre Personne, un utilisateur Keycloak non rattaché au
+            compte ou une autre demande en attente (`PERSON_EMAIL_ALREADY_EXISTS`), ou Personne
+            anonymisée (`PERSON_ANONYMIZED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PERSON_EMAIL_ALREADY_EXISTS
+                message: Une Personne ou une demande en attente utilise déjà cet e-mail.
+                details: []
+        '503':
+          description: |
+            Fournisseur d'identité indisponible lors du contrôle d'unicité
+            (`IDENTITY_PROVIDER_UNAVAILABLE`) ; aucune demande n'est enregistrée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: IDENTITY_PROVIDER_UNAVAILABLE
+                message: Le fournisseur d'identité est indisponible ; la demande n'a pas pu être traitée.
+                details: []
+    delete:
+      tags:
+        - Profil
+      operationId: cancelEmailChange
+      summary: Annuler ma demande de changement d'e-mail
+      description: |
+        Annule la demande de changement d'e-mail en attente du Compte utilisateur actif du sujet
+        authentifié (`204` idempotent). L'annulation effective d'une demande existante invalide son
+        jeton et écrit `PERSON_EMAIL_CHANGE_CANCELLED` dans la même transaction ; aucune écriture
+        d'audit si aucune demande n'était en attente. Endpoint self-service : un jeton valide et un
+        Compte utilisateur actif suffisent.
+      responses:
+        '204':
+          description: Demande annulée ou aucune demande en attente
+        '401':
+          description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: Compte désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '404':
+          description: Aucun Compte utilisateur pour le sujet authentifié (`ACCOUNT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCOUNT_NOT_FOUND
+                message: Compte utilisateur introuvable.
                 details: []
   /api/v1/me/login-history:
     get:
@@ -1818,9 +1970,54 @@ components:
             efface la coordonnée).
           examples:
             - '+33 6 12 34 56 78'
+    UpdateMyEmailRequest:
+      type: object
+      description: |
+        Nouvelle adresse e-mail demandée. L'adresse est normalisée (espaces de début et de fin
+        retirés, minuscules) et validée comme à la création ; la langue des e-mails techniques est
+        `fr` par défaut ou `ar` (RTL).
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+          description: Nouvelle adresse e-mail (normalisée et unique).
+          examples:
+            - marie.martin@example.test
+        language:
+          type:
+            - string
+            - 'null'
+          enum:
+            - fr
+            - ar
+            - null
+          description: |
+            Langue des e-mails techniques (`fr` ou `ar` ; `fr` si absent ou `null`).
+    PendingEmailChangeResponse:
+      type: object
+      description: |
+        Demande de changement d'e-mail en attente : adresse cible et échéance de vérification.
+        Tant que la nouvelle adresse n'est pas vérifiée, l'adresse actuelle reste active.
+      required:
+        - pendingEmail
+        - pendingEmailExpiresAt
+      properties:
+        pendingEmail:
+          type: string
+          format: email
+          description: Adresse e-mail cible normalisée, en attente de vérification.
+        pendingEmailExpiresAt:
+          type: string
+          format: date-time
+          description: Échéance de vérification (création de la demande + 24 heures).
     MyProfileResponse:
       type: object
-      description: Profil de l'utilisateur authentifié (identité, e-mail et Profils cumulés).
+      description: |
+        Profil de l'utilisateur authentifié (identité, e-mail, téléphone facultatif, demande de
+        changement d'e-mail en attente et Profils cumulés).
       required:
         - personId
         - lastName
@@ -1828,6 +2025,8 @@ components:
         - birthDate
         - email
         - phone
+        - pendingEmail
+        - pendingEmailExpiresAt
         - profiles
       properties:
         personId:
@@ -1848,6 +2047,18 @@ components:
             - string
             - 'null'
           description: Téléphone facultatif (`null` s'il n'est pas renseigné).
+        pendingEmail:
+          type:
+            - string
+            - 'null'
+          format: email
+          description: Adresse cible d'une demande en attente de vérification (`null` si aucune).
+        pendingEmailExpiresAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Échéance de la demande en attente (`null` si aucune).
         profiles:
           type: array
           description: |
@@ -2227,6 +2438,8 @@ components:
         - ACCOUNT_DELETED
         - PERSON_ANONYMIZED
         - PERSON_UPDATED
+        - PERSON_EMAIL_CHANGE_REQUESTED
+        - PERSON_EMAIL_CHANGE_CANCELLED
         - LOGIN_SUCCEEDED
         - LOGIN_FAILED
         - MFA_ENABLED
@@ -2403,6 +2616,7 @@ components:
             - REQUIRED
             - TOO_LONG
             - INVALID_EMAIL
+            - INVALID_LANGUAGE
             - INVALID_BIRTH_DATE
             - OUT_OF_RANGE
             - INVALID_PERIOD

@@ -2,6 +2,8 @@ import { PersonApiError, type PersonFieldErrorDetail } from '../api/persons';
 import { ProfileApiError } from '../api/profile';
 import type { TranslationKey } from '../i18n/translations';
 import type {
+  EmailChangeField,
+  EmailChangeFormErrors,
   PersonField,
   PersonFormErrorCode,
   PersonFormErrors,
@@ -232,4 +234,64 @@ export function mapUpdateProfileError(error: unknown): UpdateProfileErrorMapping
 
 export function mapUpdatePersonError(error: unknown): UpdatePersonErrorMapping {
   return mapEditablePersonError(error, PERSON_UPDATE_ERROR_KEYS);
+}
+
+export interface EmailChangeErrorMapping {
+  fieldErrors: EmailChangeFormErrors;
+  generalError: TranslationKey | null;
+}
+
+const EMAIL_CHANGE_FIELD_BY_NAME: Record<string, EmailChangeField> = {
+  email: 'email',
+};
+
+const EMAIL_CHANGE_CODE_ERROR_KEYS: Record<string, TranslationKey> = {
+  PERSON_ANONYMIZED: 'profile.error.anonymized',
+  ACCESS_DENIED: 'profile.error.accessDenied',
+  ACCOUNT_NOT_FOUND: 'profile.accountInactive',
+  INVALID_REQUEST: 'profile.error.invalidRequest',
+  IDENTITY_PROVIDER_UNAVAILABLE: 'profile.email.error.providerUnavailable',
+};
+
+const EMAIL_CHANGE_STATUS_ERROR_KEYS: Record<number, TranslationKey> = {
+  401: 'auth.sessionExpired',
+  403: 'profile.error.accessDenied',
+  404: 'profile.accountInactive',
+  503: 'profile.email.error.providerUnavailable',
+};
+
+export function mapEmailChangeError(error: unknown): EmailChangeErrorMapping {
+  if (!(error instanceof ProfileApiError)) {
+    return { fieldErrors: {}, generalError: 'profile.email.error.request' };
+  }
+  if (error.code === 'VALIDATION_ERROR') {
+    const fieldErrors = mapFieldDetails(error.details, EMAIL_CHANGE_FIELD_BY_NAME);
+    return {
+      fieldErrors,
+      generalError: Object.keys(fieldErrors).length === 0 ? 'profile.error.validation' : null,
+    };
+  }
+  if (error.code === 'PERSON_EMAIL_ALREADY_EXISTS') {
+    return { fieldErrors: { email: 'EMAIL_ALREADY_EXISTS' }, generalError: null };
+  }
+  const generalError =
+    (error.code === null ? undefined : EMAIL_CHANGE_CODE_ERROR_KEYS[error.code]) ??
+    (error.status === null ? undefined : EMAIL_CHANGE_STATUS_ERROR_KEYS[error.status]) ??
+    'profile.email.error.request';
+  return { fieldErrors: {}, generalError };
+}
+
+export function mapCancelEmailChangeError(error: unknown): TranslationKey {
+  if (error instanceof ProfileApiError) {
+    if (error.status === 401) {
+      return 'auth.sessionExpired';
+    }
+    if (error.status === 403 || error.code === 'ACCESS_DENIED') {
+      return 'profile.error.accessDenied';
+    }
+    if (error.status === 404 || error.code === 'ACCOUNT_NOT_FOUND') {
+      return 'profile.accountInactive';
+    }
+  }
+  return 'profile.email.error.cancel';
 }

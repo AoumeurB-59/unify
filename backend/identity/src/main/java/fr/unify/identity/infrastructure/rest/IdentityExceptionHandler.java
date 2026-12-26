@@ -8,6 +8,7 @@ import fr.unify.identity.application.AccountValidationException;
 import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.InvitationAlreadyAcceptedException;
 import fr.unify.identity.application.InvitationValidationException;
+import fr.unify.identity.application.PersonEmailAlreadyExistsException;
 import fr.unify.identity.application.PersonNotFoundException;
 import fr.unify.identity.application.PersonProfileAnonymizedException;
 import fr.unify.identity.application.PersonProfileValidationException;
@@ -15,6 +16,7 @@ import fr.unify.identity.application.ProfileAlreadyAssignedException;
 import fr.unify.identity.application.ProfileNotAssignedException;
 import fr.unify.identity.application.SelfServiceProfileRequiredException;
 import fr.unify.identity.application.UserAccountAlreadyExistsForPersonException;
+import fr.unify.identity.domain.EmailChangeRequestValidationException;
 import fr.unify.shared.infrastructure.rest.ApiError;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -40,6 +42,7 @@ public class IdentityExceptionHandler {
   public static final String ACCOUNT_ALREADY_DISABLED = "ACCOUNT_ALREADY_DISABLED";
   public static final String ACCOUNT_ALREADY_ACTIVE = "ACCOUNT_ALREADY_ACTIVE";
   public static final String PERSON_ANONYMIZED = "PERSON_ANONYMIZED";
+  public static final String PERSON_EMAIL_ALREADY_EXISTS = "PERSON_EMAIL_ALREADY_EXISTS";
 
   @ExceptionHandler(AccountNotFoundException.class)
   ResponseEntity<ApiError> handleNotFound(AccountNotFoundException exception) {
@@ -162,5 +165,26 @@ public class IdentityExceptionHandler {
             ApiError.of(
                 PERSON_ANONYMIZED,
                 "Cette Personne a été anonymisée et ne peut plus être modifiée."));
+  }
+
+  @ExceptionHandler(PersonEmailAlreadyExistsException.class)
+  ResponseEntity<ApiError> handlePersonEmailAlreadyExists(
+      PersonEmailAlreadyExistsException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                PERSON_EMAIL_ALREADY_EXISTS,
+                "Une Personne ou une demande en attente utilise déjà cet e-mail."));
+  }
+
+  @ExceptionHandler(EmailChangeRequestValidationException.class)
+  ResponseEntity<ApiError> handleEmailChangeValidation(
+      EmailChangeRequestValidationException exception) {
+    List<ApiError.FieldError> details =
+        exception.errors().stream()
+            .map(error -> new ApiError.FieldError(error.field(), error.code()))
+            .toList();
+    return ResponseEntity.badRequest()
+        .body(new ApiError(VALIDATION_ERROR, "La requête contient des champs invalides.", details));
   }
 }

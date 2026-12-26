@@ -21,6 +21,8 @@ export const TEST_PROFILE: UserProfile = {
   birthDate: '1990-05-12',
   email: 'marie.dupont@example.test',
   phone: '+33 6 12 34 56 78',
+  pendingEmail: null,
+  pendingEmailExpiresAt: null,
   profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
 };
 
@@ -59,6 +61,17 @@ export function makeProfileApi(profile: UserProfile = TEST_PROFILE): ProfileApi 
   return {
     getMyProfile: vi.fn(() => Promise.resolve(profile)),
     updateMyPerson: vi.fn(() => Promise.resolve(profile)),
+    requestEmailChange: vi.fn(() =>
+      Promise.resolve(
+        profile.pendingEmail === null
+          ? null
+          : {
+              pendingEmail: profile.pendingEmail,
+              pendingEmailExpiresAt: profile.pendingEmailExpiresAt ?? '2026-12-27T10:00:00Z',
+            },
+      ),
+    ),
+    cancelEmailChange: vi.fn(() => Promise.resolve()),
   };
 }
 

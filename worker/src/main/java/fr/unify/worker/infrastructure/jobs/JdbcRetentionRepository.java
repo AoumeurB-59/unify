@@ -9,8 +9,9 @@ import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Adaptateur JDBC de purge des tables soumises à la rétention de 6 mois (ADR 0027). Il participe à
- * la transaction ouverte par le cas d'usage applicatif.
+ * Adaptateur JDBC de purge des tables soumises à la rétention (ADR 0027) et des demandes de
+ * changement d'e-mail expirées (ADR 0040). Il participe à la transaction ouverte par le cas d'usage
+ * applicatif.
  */
 public class JdbcRetentionRepository implements RetentionRepository {
 
@@ -21,12 +22,15 @@ public class JdbcRetentionRepository implements RetentionRepository {
   }
 
   @Override
-  public PurgeOutcome purgeOlderThan(Instant cutoff) {
+  public PurgeOutcome purgeOlderThan(Instant cutoff, Instant now) {
     OffsetDateTime cutoffValue = OffsetDateTime.ofInstant(cutoff, ZoneOffset.UTC);
+    OffsetDateTime nowValue = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
     int connections =
         jdbcTemplate.update("delete from connection_history where occurred_at < ?", cutoffValue);
     int technicalLogs =
         jdbcTemplate.update("delete from technical_logs where occurred_at < ?", cutoffValue);
-    return new PurgeOutcome(connections, technicalLogs);
+    int emailChanges =
+        jdbcTemplate.update("delete from email_change_requests where expires_at <= ?", nowValue);
+    return new PurgeOutcome(connections, technicalLogs, emailChanges);
   }
 }

@@ -5,11 +5,13 @@ import fr.unify.identity.application.AssignProfileUseCase;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.AuditLogRepository;
 import fr.unify.identity.application.BootstrapFirstAdministratorUseCase;
+import fr.unify.identity.application.CancelEmailChangeUseCase;
 import fr.unify.identity.application.CorrelationIdPort;
 import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.DeactivateAccountUseCase;
 import fr.unify.identity.application.DeleteUserAccountUseCase;
+import fr.unify.identity.application.EmailChangeRequestRepository;
 import fr.unify.identity.application.GetMyProfileUseCase;
 import fr.unify.identity.application.GetPermissionMatrixUseCase;
 import fr.unify.identity.application.GetUserAccountUseCase;
@@ -20,10 +22,12 @@ import fr.unify.identity.application.ListAuditEntriesUseCase;
 import fr.unify.identity.application.ListMyLoginHistoryUseCase;
 import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
 import fr.unify.identity.application.LoadDemoDataUseCase;
+import fr.unify.identity.application.PendingEmailChangeLookup;
 import fr.unify.identity.application.PermissionCatalogPort;
 import fr.unify.identity.application.PermissionMatrixChangeRepository;
 import fr.unify.identity.application.PermissionMatrixRepository;
 import fr.unify.identity.application.PersonDirectoryPort;
+import fr.unify.identity.application.PersonEmailDirectoryPort;
 import fr.unify.identity.application.PersonProfileUpdatePort;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
@@ -33,6 +37,7 @@ import fr.unify.identity.application.ReactivateAccountUseCase;
 import fr.unify.identity.application.RecordAuditEntryUseCase;
 import fr.unify.identity.application.RecordAuthenticationEventUseCase;
 import fr.unify.identity.application.RemoveProfileUseCase;
+import fr.unify.identity.application.RequestEmailChangeUseCase;
 import fr.unify.identity.application.ResendInvitationUseCase;
 import fr.unify.identity.application.RevokeAccountSessionsUseCase;
 import fr.unify.identity.application.UpdateMyPersonUseCase;
@@ -43,6 +48,7 @@ import fr.unify.identity.infrastructure.audit.AuditProperties;
 import fr.unify.identity.infrastructure.audit.HmacPersonPseudonymizer;
 import fr.unify.identity.infrastructure.audit.TraceContextCorrelationIdAdapter;
 import fr.unify.shared.application.AuthorizationPort;
+import fr.unify.shared.application.DomainEventPublisher;
 import fr.unify.shared.application.SessionRevocationPort;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -137,14 +143,26 @@ public class IdentityConfiguration {
   }
 
   @Bean
+  PendingEmailChangeLookup pendingEmailChangeLookup(
+      EmailChangeRequestRepository requests, Clock auditClock) {
+    return new PendingEmailChangeLookup(requests, auditClock);
+  }
+
+  @Bean
   GetMyProfileUseCase getMyProfileUseCase(
       CurrentSubjectPort currentSubject,
       UserAccountRepository accounts,
       PersonDirectoryPort personDirectory,
       AuditLogRecorder auditLog,
-      AcceptPendingInvitationUseCase acceptPendingInvitation) {
+      AcceptPendingInvitationUseCase acceptPendingInvitation,
+      PendingEmailChangeLookup pendingEmailChanges) {
     return new GetMyProfileUseCase(
-        currentSubject, accounts, personDirectory, auditLog, acceptPendingInvitation);
+        currentSubject,
+        accounts,
+        personDirectory,
+        auditLog,
+        acceptPendingInvitation,
+        pendingEmailChanges);
   }
 
   @Bean
@@ -153,9 +171,46 @@ public class IdentityConfiguration {
       UserAccountRepository accounts,
       PersonProfileUpdatePort personUpdater,
       AuditLogRecorder auditLog,
-      AcceptPendingInvitationUseCase acceptPendingInvitation) {
+      AcceptPendingInvitationUseCase acceptPendingInvitation,
+      PendingEmailChangeLookup pendingEmailChanges) {
     return new UpdateMyPersonUseCase(
-        currentSubject, accounts, personUpdater, auditLog, acceptPendingInvitation);
+        currentSubject,
+        accounts,
+        personUpdater,
+        auditLog,
+        acceptPendingInvitation,
+        pendingEmailChanges);
+  }
+
+  @Bean
+  RequestEmailChangeUseCase requestEmailChangeUseCase(
+      CurrentSubjectPort currentSubject,
+      UserAccountRepository accounts,
+      PersonEmailDirectoryPort personEmails,
+      IdentityProviderPort identityProvider,
+      EmailChangeRequestRepository requests,
+      AuditLogRecorder auditLog,
+      DomainEventPublisher events,
+      Clock auditClock) {
+    return new RequestEmailChangeUseCase(
+        currentSubject,
+        accounts,
+        personEmails,
+        identityProvider,
+        requests,
+        auditLog,
+        events,
+        auditClock);
+  }
+
+  @Bean
+  CancelEmailChangeUseCase cancelEmailChangeUseCase(
+      CurrentSubjectPort currentSubject,
+      UserAccountRepository accounts,
+      EmailChangeRequestRepository requests,
+      AuditLogRecorder auditLog,
+      Clock auditClock) {
+    return new CancelEmailChangeUseCase(currentSubject, accounts, requests, auditLog, auditClock);
   }
 
   @Bean

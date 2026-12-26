@@ -22,6 +22,7 @@ public class AnonymizePersonUseCase {
   private final AuthorizationPort authorization;
   private final CurrentActorPort currentActor;
   private final LinkedAccountAnonymizationPort linkedAccounts;
+  private final LinkedEmailChangeCleanupPort linkedEmailChanges;
   private final PersonAuditPort audit;
 
   public AnonymizePersonUseCase(
@@ -29,11 +30,13 @@ public class AnonymizePersonUseCase {
       AuthorizationPort authorization,
       CurrentActorPort currentActor,
       LinkedAccountAnonymizationPort linkedAccounts,
+      LinkedEmailChangeCleanupPort linkedEmailChanges,
       PersonAuditPort audit) {
     this.repository = Objects.requireNonNull(repository, "repository");
     this.authorization = Objects.requireNonNull(authorization, "authorization");
     this.currentActor = Objects.requireNonNull(currentActor, "currentActor");
     this.linkedAccounts = Objects.requireNonNull(linkedAccounts, "linkedAccounts");
+    this.linkedEmailChanges = Objects.requireNonNull(linkedEmailChanges, "linkedEmailChanges");
     this.audit = Objects.requireNonNull(audit, "audit");
   }
 
@@ -49,6 +52,7 @@ public class AnonymizePersonUseCase {
     Person anonymized = person.anonymize();
     linkedAccounts.anonymizeLinkedAccount(
         anonymized.id(), anonymized.email(), anonymized.firstName());
+    linkedEmailChanges.removePendingEmailChange(anonymized.id());
     Person saved = repository.save(anonymized);
     audit.recordPersonAnonymized(actor, saved.id());
     return saved;

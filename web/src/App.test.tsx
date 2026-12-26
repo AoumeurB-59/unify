@@ -65,7 +65,7 @@ function authenticatedAuth(overrides: Partial<AuthClient> = {}): AuthClient {
 }
 
 function profileApiWith(getMyProfile: ProfileApi['getMyProfile']): ProfileApi {
-  return { getMyProfile, updateMyPerson: vi.fn() };
+  return { ...makeProfileApi(), getMyProfile };
 }
 
 function mockSystemDark() {
@@ -316,7 +316,7 @@ describe('profil et navigation', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Mon profil' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('Dupont')).toBeInTheDocument();
-    expect(screen.getByText('marie.dupont@example.test')).toBeInTheDocument();
+    expect(screen.getAllByText('marie.dupont@example.test').length).toBeGreaterThan(0);
     expect(screen.getByText('12/05/1990')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: 'Tableau de bord' }));
@@ -334,7 +334,7 @@ describe('profil et navigation', () => {
     });
     const getMyProfile = vi.fn<ProfileApi['getMyProfile']>().mockResolvedValue(TEST_PROFILE);
     const updateMyPerson = vi.fn<ProfileApi['updateMyPerson']>().mockResolvedValue(updated);
-    renderApp(authenticatedAuth(), { getMyProfile, updateMyPerson });
+    renderApp(authenticatedAuth(), { ...makeProfileApi(), getMyProfile, updateMyPerson });
     await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
     expect(screen.getByText('Marie Dupont')).toBeInTheDocument();
 
@@ -810,7 +810,7 @@ describe('langue, direction et thème', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'ملفي الشخصي' })).toBeInTheDocument();
     expect(screen.getByText('12/05/1990')).toBeInTheDocument();
-    expect(screen.getByText('marie.dupont@example.test')).toBeInTheDocument();
+    expect(screen.getAllByText('marie.dupont@example.test').length).toBeGreaterThan(0);
   });
 
   it('suit le thème système par défaut, bascule clair/sombre, permet le retour au système et conserve le choix', async () => {

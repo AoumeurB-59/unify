@@ -113,6 +113,7 @@ final class SharedTestInfrastructure {
         truncate table
           user_account_profiles,
           user_accounts,
+          email_change_requests,
           persons,
           audit_logs,
           permission_matrix_changes,

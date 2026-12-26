@@ -11,10 +11,13 @@ import static org.mockito.Mockito.when;
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.CurrentSubjectPort;
+import fr.unify.identity.application.EmailChangeRequestRepository;
 import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.application.InvalidPersonDraftException;
 import fr.unify.identity.application.PersonDraft;
+import fr.unify.identity.application.PersonEmailDirectoryPort;
+import fr.unify.identity.application.PersonEmailInfo;
 import fr.unify.identity.application.PersonProfileAnonymizedException;
 import fr.unify.identity.application.PersonProfileUpdate;
 import fr.unify.identity.application.PersonProfileUpdatePort;
@@ -25,9 +28,11 @@ import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.LinkedAccountAnonymizationPort;
+import fr.unify.person.application.LinkedEmailChangeCleanupPort;
 import fr.unify.person.application.NewPerson;
 import fr.unify.person.application.PersonAuditPort;
 import fr.unify.person.application.PersonNotFoundException;
+import fr.unify.person.application.PersonRepository;
 import fr.unify.person.application.UpdatePerson;
 import fr.unify.person.application.UpdatePersonDetailsUseCase;
 import fr.unify.person.domain.Person;
@@ -220,6 +225,42 @@ class IdentityPersonBridgeConfigurationTest {
     port.anonymizeLinkedAccount(PERSON_ID, "anonyme-1@anonyme.invalid", "Anonymisé");
 
     verify(identityProvider, never()).anonymizeUser(any(), any());
+  }
+
+  @Test
+  void bridgesPersonEmailDirectoryLookupAndUniquenessCheck() {
+    PersonRepository persons = mock(PersonRepository.class);
+    Person person =
+        Person.reconstitute(
+            PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", null, false);
+    Person anonymized =
+        Person.reconstitute(
+            PERSON_ID, "Anonymisé", "Anonymisé", BIRTH_DATE, "anonyme@anonyme.invalid", null, true);
+    when(persons.findById(PERSON_ID)).thenReturn(Optional.of(person));
+    when(persons.findByEmail("marie.dupont@example.test")).thenReturn(Optional.of(person));
+    when(persons.findByEmail("autre@example.test")).thenReturn(Optional.empty());
+    PersonEmailDirectoryPort port = configuration.personEmailDirectoryPort(persons);
+
+    assertThat(port.findByPersonId(PERSON_ID))
+        .contains(new PersonEmailInfo("marie.dupont@example.test", false));
+    assertThat(port.existsByEmailOtherThan("marie.dupont@example.test", PERSON_ID)).isFalse();
+    assertThat(port.existsByEmailOtherThan("marie.dupont@example.test", UUID.randomUUID()))
+        .isTrue();
+    assertThat(port.existsByEmailOtherThan("autre@example.test", PERSON_ID)).isFalse();
+
+    when(persons.findById(PERSON_ID)).thenReturn(Optional.of(anonymized));
+    assertThat(port.findByPersonId(PERSON_ID))
+        .contains(new PersonEmailInfo("anonyme@anonyme.invalid", true));
+  }
+
+  @Test
+  void bridgesPendingEmailChangeCleanupOnAnonymization() {
+    EmailChangeRequestRepository emailChanges = mock(EmailChangeRequestRepository.class);
+    LinkedEmailChangeCleanupPort port = configuration.linkedEmailChangeCleanupPort(emailChanges);
+
+    port.removePendingEmailChange(PERSON_ID);
+
+    verify(emailChanges).deleteByPersonId(PERSON_ID);
   }
 
   @Test

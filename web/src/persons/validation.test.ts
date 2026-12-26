@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  personFieldErrorKey,
+  validateEmailChangeForm,
   validatePersonForm,
   validateProfileForm,
   type PersonFormValues,
@@ -183,5 +185,29 @@ describe('validateProfileForm', () => {
     expect(
       validateProfileForm({ ...VALID_PROFILE_VALUES, birthDate: '2026-12-22' }, TODAY),
     ).toEqual({});
+  });
+});
+
+describe('validateEmailChangeForm', () => {
+  it('accepte une adresse valide et normalise la validation', () => {
+    expect(validateEmailChangeForm({ email: '  Nouvelle.Adresse@Example.TEST  ' })).toEqual({});
+  });
+
+  it('signale une adresse requise, trop longue ou invalide', () => {
+    expect(validateEmailChangeForm({ email: '   ' })).toEqual({ email: 'REQUIRED' });
+    expect(validateEmailChangeForm({ email: `${'a'.repeat(310)}@example.test` })).toEqual({
+      email: 'TOO_LONG',
+    });
+    expect(validateEmailChangeForm({ email: 'pas-un-email' })).toEqual({
+      email: 'INVALID_EMAIL',
+    });
+  });
+
+  it('associe chaque code de champ à une clé de traduction, dont la langue invalide', () => {
+    expect(personFieldErrorKey('INVALID_EMAIL')).toBe('persons.validation.invalidEmail');
+    expect(personFieldErrorKey('INVALID_LANGUAGE')).toBe('persons.validation.invalidLanguage');
+    expect(personFieldErrorKey('EMAIL_ALREADY_EXISTS')).toBe(
+      'persons.validation.emailAlreadyExists',
+    );
   });
 });

@@ -1,6 +1,7 @@
 package fr.unify.identity.application;
 
 import fr.unify.identity.domain.Profile;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -9,8 +10,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Profil de l'utilisateur authentifié : son identité, son e-mail, son téléphone facultatif et ses
- * Profils (cumulables, incluant toujours le Profil self-service).
+ * Profil de l'utilisateur authentifié : son identité, son e-mail, son téléphone facultatif, son
+ * éventuelle demande de changement d'e-mail en attente et ses Profils (cumulables, incluant
+ * toujours le Profil self-service).
  */
 public record MyProfile(
     UUID personId,
@@ -19,6 +21,8 @@ public record MyProfile(
     LocalDate birthDate,
     String email,
     String phone,
+    String pendingEmail,
+    Instant pendingEmailExpiresAt,
     Set<Profile> profiles) {
 
   public MyProfile {

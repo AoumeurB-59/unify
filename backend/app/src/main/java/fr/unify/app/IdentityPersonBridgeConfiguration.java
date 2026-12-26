@@ -3,11 +3,14 @@ package fr.unify.app;
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.CurrentSubjectPort;
+import fr.unify.identity.application.EmailChangeRequestRepository;
 import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.application.InvalidPersonDraftException;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonDraft;
+import fr.unify.identity.application.PersonEmailDirectoryPort;
+import fr.unify.identity.application.PersonEmailInfo;
 import fr.unify.identity.application.PersonProfileAnonymizedException;
 import fr.unify.identity.application.PersonProfileFieldError;
 import fr.unify.identity.application.PersonProfileUpdate;
@@ -25,6 +28,7 @@ import fr.unify.identity.domain.AuditEventType;
 import fr.unify.person.application.CurrentActorPort;
 import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.LinkedAccountAnonymizationPort;
+import fr.unify.person.application.LinkedEmailChangeCleanupPort;
 import fr.unify.person.application.NewPerson;
 import fr.unify.person.application.PersonAuditPort;
 import fr.unify.person.application.PersonNotFoundException;
@@ -65,6 +69,26 @@ class IdentityPersonBridgeConfiguration {
             .map(IdentityPersonBridgeConfiguration::summary)
             .filter(person -> PersonSearchMatcher.matches(person, query))
             .toList();
+  }
+
+  @Bean
+  PersonEmailDirectoryPort personEmailDirectoryPort(PersonRepository persons) {
+    return new PersonEmailDirectoryPort() {
+      @Override
+      public java.util.Optional<PersonEmailInfo> findByPersonId(UUID personId) {
+        return persons
+            .findById(personId)
+            .map(person -> new PersonEmailInfo(person.email(), person.anonymized()));
+      }
+
+      @Override
+      public boolean existsByEmailOtherThan(String email, UUID personId) {
+        return persons
+            .findByEmail(email)
+            .filter(person -> !person.id().equals(personId))
+            .isPresent();
+      }
+    };
   }
 
   @Bean
@@ -129,6 +153,12 @@ class IdentityPersonBridgeConfiguration {
                 identityProvider.anonymizeUser(
                     account.subject(),
                     new IdentityProviderUser(anonymousEmail, anonymousName, anonymousName)));
+  }
+
+  @Bean
+  LinkedEmailChangeCleanupPort linkedEmailChangeCleanupPort(
+      EmailChangeRequestRepository emailChanges) {
+    return emailChanges::deleteByPersonId;
   }
 
   private static PersonSummary findOrCreate(

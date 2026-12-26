@@ -112,6 +112,9 @@ final class FakeIdentityProvider implements IdentityProviderPort {
 
   @Override
   public Optional<String> findUserByEmail(String email) {
+    if (failKeycloak) {
+      throw new IdentityProviderException("API Admin Keycloak indisponible : recherche");
+    }
     return existingSubject;
   }
 
