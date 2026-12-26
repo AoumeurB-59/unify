@@ -4,7 +4,9 @@ import fr.unify.person.application.AnonymizePersonUseCase;
 import fr.unify.person.application.CreatePersonUseCase;
 import fr.unify.person.application.GetPersonUseCase;
 import fr.unify.person.application.ListPersonsUseCase;
+import fr.unify.person.application.UpdatePersonUseCase;
 import fr.unify.person.domain.Person;
+import fr.unify.person.domain.PersonUpdate;
 import fr.unify.shared.infrastructure.rest.ApiError;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -20,6 +22,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -27,7 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Tag(
     name = "Personnes",
-    description = "Création, consultation, recherche et anonymisation RGPD des Personnes.")
+    description =
+        "Création, consultation, recherche, modification et anonymisation RGPD des Personnes.")
 @RestController
 @RequestMapping("/api/v1/persons")
 public class PersonController {
@@ -35,16 +39,19 @@ public class PersonController {
   private final CreatePersonUseCase createPerson;
   private final GetPersonUseCase getPerson;
   private final ListPersonsUseCase listPersons;
+  private final UpdatePersonUseCase updatePerson;
   private final AnonymizePersonUseCase anonymizePerson;
 
   public PersonController(
       CreatePersonUseCase createPerson,
       GetPersonUseCase getPerson,
       ListPersonsUseCase listPersons,
+      UpdatePersonUseCase updatePerson,
       AnonymizePersonUseCase anonymizePerson) {
     this.createPerson = createPerson;
     this.getPerson = getPerson;
     this.listPersons = listPersons;
+    this.updatePerson = updatePerson;
     this.anonymizePerson = anonymizePerson;
   }
 
@@ -162,6 +169,56 @@ public class PersonController {
   public PersonResponse get(
       @Parameter(description = "Identifiant UUID de la Personne.") @PathVariable UUID id) {
     return PersonResponse.from(getPerson.get(id));
+  }
+
+  @Operation(
+      operationId = "updatePerson",
+      summary = "Modifier les informations d'une Personne",
+      description =
+          "Modifie les seuls `lastName`, `firstName` et `phone` de la Personne visée ; la date de"
+              + " naissance, l'e-mail, l'identifiant, l'éventuel Compte utilisateur et ses Profils"
+              + " ne sont jamais modifiés, même s'ils sont présents dans le corps. Une Personne"
+              + " anonymisée ne peut plus être modifiée (`409 PERSON_ANONYMIZED`). Une modification"
+              + " sans changement réel renvoie `200` sans écriture ni entrée d'audit ; toute"
+              + " modification effective est tracée dans le journal d'audit (`PERSON_UPDATED`) avec"
+              + " les seuls noms des champs modifiés. Exige la permission `person/person/UPDATE`"
+              + " (détenue par le seul Profil Administrateur par défaut).")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Personne actualisée",
+        content = @Content(schema = @Schema(implementation = PersonResponse.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description =
+            "Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,"
+                + " `TOO_LONG`) ou requête mal formée (`INVALID_REQUEST`).",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "401",
+        description = "Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description =
+            "Permission `person/person/UPDATE` absente, Compte utilisateur absent ou désactivé"
+                + " (`ACCESS_DENIED`).",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Personne introuvable (`PERSON_NOT_FOUND`).",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "409",
+        description = "La Personne est anonymisée (`PERSON_ANONYMIZED`).",
+        content = @Content(schema = @Schema(implementation = ApiError.class)))
+  })
+  @PutMapping("/{id}")
+  public PersonResponse update(
+      @Parameter(description = "Identifiant UUID de la Personne à modifier.") @PathVariable UUID id,
+      @RequestBody UpdatePersonRequest request) {
+    PersonUpdate result = updatePerson.update(id, request.toCommand());
+    return PersonResponse.from(result.person());
   }
 
   @Operation(

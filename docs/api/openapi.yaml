@@ -28,7 +28,7 @@ tags:
   - name: Profil
     description: Profil de l'utilisateur authentifié (identité, e-mail, téléphone, Profils) et édition self-service.
   - name: Personnes
-    description: Création, consultation, recherche et anonymisation RGPD des Personnes.
+    description: Création, consultation, recherche, modification et anonymisation RGPD des Personnes.
   - name: Comptes utilisateur
     description: Invitation, consultation, gestion des Profils, cycle de vie et suppression RGPD des Comptes utilisateur.
   - name: Journal d'audit
@@ -471,6 +471,107 @@ paths:
               example:
                 code: PERSON_NOT_FOUND
                 message: Personne introuvable.
+                details: []
+    put:
+      tags:
+        - Personnes
+      operationId: updatePerson
+      summary: Modifier les informations d'une Personne
+      description: |
+        Modifie les seuls `lastName`, `firstName` et `phone` de la Personne visée. La date de
+        naissance, l'e-mail, l'identifiant, l'éventuel Compte utilisateur et ses Profils ne sont
+        jamais modifiés, même s'ils sont présents dans le corps. Les règles de validation sont
+        celles de la création : nom et prénom obligatoires (espaces de début et de fin retirés,
+        200 caractères maximum), téléphone facultatif (espaces retirés, 40 caractères maximum ;
+        absent, `null` ou vide efface la coordonnée). Une modification sans changement réel renvoie
+        `200` sans écriture ni entrée d'audit ; toute modification effective est tracée dans le
+        journal d'audit (`PERSON_UPDATED`) avec les seuls noms des champs modifiés. Une Personne
+        anonymisée ne peut plus être modifiée (`409 PERSON_ANONYMIZED`). Exige la permission
+        `person/person/UPDATE` (détenue par le seul Profil Administrateur par défaut).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identifiant UUID de la Personne à modifier.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePersonRequest'
+            example:
+              lastName: Dupont
+              firstName: Marie
+              phone: '+33 6 12 34 56 78'
+      responses:
+        '200':
+          description: Personne actualisée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonResponse'
+              example:
+                id: 00000000-0000-0000-0000-000000000001
+                lastName: Dupont
+                firstName: Marie
+                birthDate: '1990-05-12'
+                email: marie.dupont@example.test
+                phone: '+33 6 12 34 56 78'
+        '400':
+          description: |
+            Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
+            `TOO_LONG`) ou requête mal formée (`INVALID_REQUEST`, par exemple un identifiant UUID
+            mal formé ou un JSON illisible).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: lastName
+                    code: REQUIRED
+        '401':
+          description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `person/person/UPDATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '404':
+          description: Personne introuvable (`PERSON_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PERSON_NOT_FOUND
+                message: Personne introuvable.
+                details: []
+        '409':
+          description: La Personne est anonymisée (`PERSON_ANONYMIZED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PERSON_ANONYMIZED
+                message: Cette Personne a été anonymisée et ne peut plus être modifiée.
                 details: []
   /api/v1/persons/{id}/anonymize:
     post:
@@ -1640,6 +1741,37 @@ components:
       description: |
         Champs éditables du profil. La date de naissance et l'e-mail ne sont jamais modifiés, même
         s'ils sont présents dans le corps ; aucun identifiant de Personne n'est accepté.
+      required:
+        - lastName
+        - firstName
+      properties:
+        lastName:
+          type: string
+          maxLength: 200
+          description: Nom de famille (espaces de début et de fin retirés).
+          examples:
+            - Dupont
+        firstName:
+          type: string
+          maxLength: 200
+          description: Prénom (espaces de début et de fin retirés).
+          examples:
+            - Marie
+        phone:
+          type:
+            - string
+            - 'null'
+          maxLength: 40
+          description: |
+            Téléphone facultatif (espaces de début et de fin retirés ; absent, `null` ou vide
+            efface la coordonnée).
+          examples:
+            - '+33 6 12 34 56 78'
+    UpdatePersonRequest:
+      type: object
+      description: |
+        Champs modifiables d'une Personne. La date de naissance, l'e-mail et l'identifiant ne sont
+        jamais modifiés, même s'ils sont présents dans le corps.
       required:
         - lastName
         - firstName

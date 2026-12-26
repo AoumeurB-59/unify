@@ -2,11 +2,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/patterns/page-header';
-import { useState, type ReactNode, type SubmitEvent } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { LoginHistoryApi } from '../api/loginHistory';
 import type { ProfileApi, UserProfile } from '../api/profile';
 import { LoginHistorySection } from '../components/LoginHistorySection';
-import { PersonFieldInput } from '../components/PersonFieldInput';
+import { PersonEditableForm, type EditablePersonUpdate } from '../components/PersonEditableForm';
 import { ProfileBadges } from '../components/ProfileBadges';
 import {
   REGIONAL_TIME_ZONE_LABEL,
@@ -16,16 +16,7 @@ import {
   formatTime,
 } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
-import type { TranslationKey } from '../i18n/translations';
 import { mapUpdateProfileError } from '../persons/errors';
-import {
-  clearFieldError,
-  personFieldErrorKey,
-  validateProfileForm,
-  type ProfileEditableField,
-  type ProfileFormErrors,
-  type ProfileFormValues,
-} from '../persons/validation';
 
 const REGIONAL_CURRENCY_SAMPLE = 1234.56;
 
@@ -49,14 +40,6 @@ interface ProfilePageProps {
   onProfileUpdated: (profile: UserProfile) => void;
 }
 
-function formValues(profile: UserProfile): ProfileFormValues {
-  return {
-    lastName: profile.lastName,
-    firstName: profile.firstName,
-    phone: profile.phone ?? '',
-  };
-}
-
 export function ProfilePage({
   profile,
   profileApi,
@@ -72,75 +55,24 @@ export function ProfilePage({
   });
   const currentProfile = localProfile.source === profile ? localProfile.value : profile;
   const [editing, setEditing] = useState(false);
-  const [values, setValues] = useState<ProfileFormValues>(() => formValues(profile));
-  const [errors, setErrors] = useState<ProfileFormErrors>({});
-  const [generalError, setGeneralError] = useState<TranslationKey | null>(null);
   const [success, setSuccess] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
 
   function startEditing() {
-    setValues(formValues(currentProfile));
-    setErrors({});
-    setGeneralError(null);
     setSuccess(false);
     setEditing(true);
   }
 
   function cancelEditing() {
-    if (submitting) {
-      return;
-    }
     setEditing(false);
-    setErrors({});
-    setGeneralError(null);
   }
 
-  function handleFieldChange(field: ProfileEditableField, value: string) {
-    setValues((current) => ({ ...current, [field]: value }));
-    setErrors((current) =>
-      current[field] === undefined ? current : clearFieldError(current, field),
-    );
+  async function saveProfile(update: EditablePersonUpdate) {
+    const updated = await profileApi.updateMyPerson(accessToken, update);
+    setLocalProfile({ source: profile, value: updated });
+    setEditing(false);
+    setSuccess(true);
+    onProfileUpdated(updated);
   }
-
-  function fieldErrorMessage(field: ProfileEditableField): string | undefined {
-    const code = errors[field];
-    return code === undefined ? undefined : t(personFieldErrorKey(code));
-  }
-
-  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (submitting) {
-      return;
-    }
-    const validationErrors = validateProfileForm(values);
-    setGeneralError(null);
-    setErrors(validationErrors);
-    setSuccess(false);
-    if (Object.keys(validationErrors).length > 0) {
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const phone = values.phone.trim();
-      const updated = await profileApi.updateMyPerson(accessToken, {
-        lastName: values.lastName.trim(),
-        firstName: values.firstName.trim(),
-        phone: phone.length > 0 ? phone : null,
-      });
-      setLocalProfile({ source: profile, value: updated });
-      setEditing(false);
-      setSuccess(true);
-      onProfileUpdated(updated);
-    } catch (caught) {
-      const failure = mapUpdateProfileError(caught);
-      setErrors(failure.fieldErrors);
-      setGeneralError(failure.generalError);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  const hasFieldErrors = Object.keys(errors).length > 0;
 
   return (
     <div className="space-y-6">
@@ -163,11 +95,6 @@ export function ProfilePage({
             <AlertDescription>{t('profile.success.updated')}</AlertDescription>
           </Alert>
         )}
-        {generalError !== null && (
-          <Alert variant="danger">
-            <AlertDescription>{t(generalError)}</AlertDescription>
-          </Alert>
-        )}
 
         {editing ? (
           <>
@@ -182,70 +109,19 @@ export function ProfilePage({
               </dd>
             </DetailList>
             <p className="m-0 text-sm text-muted-foreground">{t('profile.readOnlyHint')}</p>
-            <form
-              className="flex flex-col gap-5 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6"
-              aria-label={t('profile.editFormLabel')}
-              noValidate
-              onSubmit={(event) => {
-                void handleSubmit(event);
+            <PersonEditableForm
+              initialValues={{
+                lastName: currentProfile.lastName,
+                firstName: currentProfile.firstName,
+                phone: currentProfile.phone ?? '',
               }}
-            >
-              {hasFieldErrors && (
-                <Alert variant="danger">
-                  <AlertDescription>{t('persons.error.form')}</AlertDescription>
-                </Alert>
-              )}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <PersonFieldInput
-                  id="lastName"
-                  label={t('persons.lastName')}
-                  type="text"
-                  value={values.lastName}
-                  required
-                  autoComplete="family-name"
-                  errorMessage={fieldErrorMessage('lastName')}
-                  onChange={(value) => {
-                    handleFieldChange('lastName', value);
-                  }}
-                />
-                <PersonFieldInput
-                  id="firstName"
-                  label={t('persons.firstName')}
-                  type="text"
-                  value={values.firstName}
-                  required
-                  autoComplete="given-name"
-                  errorMessage={fieldErrorMessage('firstName')}
-                  onChange={(value) => {
-                    handleFieldChange('firstName', value);
-                  }}
-                />
-                <PersonFieldInput
-                  id="phone"
-                  label={t('persons.phoneOptional')}
-                  type="tel"
-                  value={values.phone}
-                  autoComplete="tel"
-                  errorMessage={fieldErrorMessage('phone')}
-                  onChange={(value) => {
-                    handleFieldChange('phone', value);
-                  }}
-                />
-              </div>
-              <div className="flex flex-wrap gap-3 border-t border-border pt-4">
-                <Button type="submit" disabled={submitting}>
-                  {t(submitting ? 'profile.saving' : 'profile.save')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={submitting}
-                  onClick={cancelEditing}
-                >
-                  {t('persons.cancel')}
-                </Button>
-              </div>
-            </form>
+              formLabel={t('profile.editFormLabel')}
+              saveLabel={t('profile.save')}
+              savingLabel={t('profile.saving')}
+              mapError={mapUpdateProfileError}
+              onSubmit={saveProfile}
+              onCancel={cancelEditing}
+            />
           </>
         ) : (
           <DetailList>

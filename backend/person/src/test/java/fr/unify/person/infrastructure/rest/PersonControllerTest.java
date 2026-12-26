@@ -8,6 +8,7 @@ import fr.unify.person.application.GetPersonUseCase;
 import fr.unify.person.application.ListPersonsUseCase;
 import fr.unify.person.application.PageResult;
 import fr.unify.person.application.PersonRepository;
+import fr.unify.person.application.UpdatePersonUseCase;
 import fr.unify.person.domain.Person;
 import fr.unify.shared.application.AccessDeniedException;
 import fr.unify.shared.application.AuthorizationPort;
@@ -33,6 +34,8 @@ class PersonControllerTest {
 
   private final InMemoryPersonRepository repository = new InMemoryPersonRepository();
   private final List<UUID> auditedAnonymizations = new ArrayList<>();
+  private final List<UUID> auditedUpdates = new ArrayList<>();
+  private final List<String> auditedUpdateFields = new ArrayList<>();
   private final JsonMapper json = JsonMapper.builder().build();
   private RestTestClient client;
 
@@ -55,10 +58,20 @@ class PersonControllerTest {
             () -> Optional.of("subject-admin"),
             (personId, email, name) -> {},
             (actor, personId) -> auditedAnonymizations.add(personId));
+    UpdatePersonUseCase updatePerson =
+        new UpdatePersonUseCase(
+            repository,
+            authorization,
+            () -> Optional.of("subject-admin"),
+            (actor, personId, changedFields) -> {
+              auditedUpdates.add(personId);
+              auditedUpdateFields.addAll(changedFields);
+            });
     return new PersonController(
         new CreatePersonUseCase(repository, authorization),
         new GetPersonUseCase(repository, authorization),
         new ListPersonsUseCase(repository, authorization),
+        updatePerson,
         anonymizePerson);
   }
 
@@ -316,6 +329,208 @@ class PersonControllerTest {
     assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
     assertThat(repository.findById(person.id()).orElseThrow().lastName()).isEqualTo("Dupont");
     assertThat(auditedAnonymizations).isEmpty();
+  }
+
+  @Test
+  void updatesOnlyEditableFieldsAndReturnsUpdatedDetail() {
+    Person person =
+        repository.save(
+            Person.create(
+                "Dupont",
+                "Marie",
+                LocalDate.of(1990, 5, 12),
+                "marie.dupont@example.test",
+                "0612345678"));
+
+    EntityExchangeResult<String> response =
+        client
+            .put()
+            .uri("/api/v1/persons/{id}", person.id())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {"id":"%s","lastName":"  Martin  ","firstName":" Claire ","birthDate":"2000-01-01",
+                 "email":"pirate@example.test","phone":"  0711223344  "}
+                """
+                    .formatted(UUID.randomUUID()))
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = body(response);
+    assertThat(body.path("id").asString()).isEqualTo(person.id().toString());
+    assertThat(body.path("lastName").asString()).isEqualTo("Martin");
+    assertThat(body.path("firstName").asString()).isEqualTo("Claire");
+    assertThat(body.path("birthDate").asString()).isEqualTo("1990-05-12");
+    assertThat(body.path("email").asString()).isEqualTo("marie.dupont@example.test");
+    assertThat(body.path("phone").asString()).isEqualTo("0711223344");
+    Person stored = repository.findById(person.id()).orElseThrow();
+    assertThat(stored.lastName()).isEqualTo("Martin");
+    assertThat(stored.birthDate()).isEqualTo(LocalDate.of(1990, 5, 12));
+    assertThat(stored.email()).isEqualTo("marie.dupont@example.test");
+    assertThat(auditedUpdates).containsExactly(person.id());
+    assertThat(auditedUpdateFields).containsExactly("lastName", "firstName", "phone");
+  }
+
+  @Test
+  void treatsUnchangedUpdateAsNoOpWithoutAudit() {
+    Person person =
+        repository.save(
+            Person.create(
+                "Dupont",
+                "Marie",
+                LocalDate.of(1990, 5, 12),
+                "marie.dupont@example.test",
+                "0612345678"));
+
+    client
+        .put()
+        .uri("/api/v1/persons/{id}", person.id())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            """
+            {"lastName":" Dupont ","firstName":"Marie","phone":"0612345678"}
+            """)
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    assertThat(auditedUpdates).isEmpty();
+  }
+
+  @Test
+  void mapsAnonymizedPersonUpdateToConflictCode() {
+    Person anonymized =
+        repository.save(
+            Person.create(
+                    "Dupont",
+                    "Marie",
+                    LocalDate.of(1990, 5, 12),
+                    "marie.dupont@example.test",
+                    "0612345678")
+                .anonymize());
+
+    EntityExchangeResult<String> response =
+        client
+            .put()
+            .uri("/api/v1/persons/{id}", anonymized.id())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {"lastName":"Martin","firstName":"Claire","phone":null}
+                """)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(HttpStatus.CONFLICT)
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(body(response).path("code").asString()).isEqualTo("PERSON_ANONYMIZED");
+    assertThat(auditedUpdates).isEmpty();
+  }
+
+  @Test
+  void mapsUpdateValidationErrorsAndMalformedRequests() {
+    Person person =
+        repository.save(
+            Person.create(
+                "Dupont",
+                "Marie",
+                LocalDate.of(1990, 5, 12),
+                "marie.dupont@example.test",
+                "0612345678"));
+
+    EntityExchangeResult<String> validation =
+        client
+            .put()
+            .uri("/api/v1/persons/{id}", person.id())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {"lastName":"   ","firstName":"%s","phone":"%s"}
+                """
+                    .formatted("a".repeat(201), "0".repeat(41)))
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+    JsonNode validationBody = body(validation);
+    assertThat(validationBody.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(validationBody.path("details").size()).isEqualTo(3);
+
+    EntityExchangeResult<String> malformed =
+        client
+            .put()
+            .uri("/api/v1/persons/{id}", person.id())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{")
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(malformed).path("code").asString()).isEqualTo("INVALID_REQUEST");
+
+    EntityExchangeResult<String> invalidUuid =
+        client
+            .put()
+            .uri("/api/v1/persons/pas-un-uuid")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {"lastName":"Martin","firstName":"Claire","phone":null}
+                """)
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(invalidUuid).path("code").asString()).isEqualTo("INVALID_REQUEST");
+    assertThat(repository.findById(person.id()).orElseThrow().lastName()).isEqualTo("Dupont");
+    assertThat(auditedUpdates).isEmpty();
+  }
+
+  @Test
+  void mapsUpdateDeniedPermissionToForbiddenWithoutWritingOrAuditing() {
+    Person person =
+        repository.save(
+            Person.create(
+                "Dupont",
+                "Marie",
+                LocalDate.of(1990, 5, 12),
+                "marie.dupont@example.test",
+                "0612345678"));
+    RestTestClient deniedClient =
+        RestTestClient.bindToController(
+                controller(permission -> {
+                  throw new AccessDeniedException("Permission refusée");
+                }))
+            .configureServer(builder ->
+                builder.setControllerAdvice(
+                    new PersonExceptionHandler(), new ApiExceptionHandler()))
+            .build();
+
+    EntityExchangeResult<String> response =
+        deniedClient
+            .put()
+            .uri("/api/v1/persons/{id}", person.id())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {"lastName":"Martin","firstName":"Claire","phone":null}
+                """)
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
+    assertThat(repository.findById(person.id()).orElseThrow().lastName()).isEqualTo("Dupont");
+    assertThat(auditedUpdates).isEmpty();
   }
 
   @Test

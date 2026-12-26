@@ -42,6 +42,7 @@
 | `V13`   | `V13__create_jobs_and_retention_tables.sql` | Tables `jobs` (outbox transactionnelle et file de jobs du worker), `connection_history` et `technical_logs` soumises à la rétention de 6 mois. |
 | `V14`   | `V14__create_session_revocations.sql` | Table `session_revocations` : instant de la dernière révocation des sessions par sujet Keycloak, pour refuser immédiatement (`401`) les jetons d'accès émis avant. |
 | `V15`   | `V15__add_person_anonymization_marker_and_update_audit_event.sql` | Colonne `anonymized` sur `persons` (marqueur d'anonymisation persistant, avec reprise des Personnes déjà anonymisées) et ajout du type d'événement d'audit `PERSON_UPDATED` (modification self-service du profil). |
+| `V16`   | `V16__seed_person_update_permission.sql` | Ajout de la permission `person/person/UPDATE` (modification des informations d'une Personne par l'Administrateur) au seul Profil Administrateur. |
 
 ### Table technique `flyway_schema_history`
 
@@ -130,6 +131,14 @@ ni à l'e-mail ; une Personne dont `anonymized` vaut `true` est refusée (`409 P
 Une modification effective écrit une entrée `PERSON_UPDATED` dans `audit_logs` avec les seuls noms
 des champs modifiés (`details.fields`).
 
+**Modification par l'Administrateur** (ticket 02) : les mêmes champs `last_name`, `first_name` et
+`phone` peuvent être modifiés via `PUT /api/v1/persons/{id}` par un détenteur de la permission
+`person/person/UPDATE` (attribuée par défaut au seul Profil `ADMINISTRATEUR`, migration `V16`).
+La date de naissance, l'e-mail, l'identifiant et l'éventuel Compte utilisateur avec ses Profils ne
+sont jamais modifiés ; une Personne anonymisée est refusée (`409 PERSON_ANONYMIZED`) ; une
+modification effective écrit `PERSON_UPDATED` dans la même transaction (`details.fields`), un
+no-op ne produit ni écriture ni audit.
+
 ## Table `user_accounts`
 
 **Compte utilisateur** (ADR 0021, ADR 0022) : rattaché à une **Personne** (au plus un compte par
@@ -196,7 +205,7 @@ et qu'aucune permission fantôme n'existe.
 
 Seed du lot 1 : le seul Profil `ADMINISTRATEUR` détient
 `identity/account/{READ,CREATE,UPDATE,DELETE}`, `identity/audit/READ`,
-`identity/permission-matrix/{READ,UPDATE}` et `person/person/{READ,CREATE,DELETE}` ; aucun autre Profil
+`identity/permission-matrix/{READ,UPDATE}` et `person/person/{READ,CREATE,UPDATE,DELETE}` ; aucun autre Profil
 ne détient de permission. Les permissions du module `identity` sont protégées : elles ne peuvent
 pas être retirées de la matrice via l'API (ticket 08).
 
@@ -216,7 +225,7 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
 | `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system`, `anonymous` ou `keycloak` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `PERSON_UPDATED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`) | Type d'événement d'audit (dont `PERSON_UPDATED` : modification self-service du profil, détails limités aux noms des champs modifiés) |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `PERSON_UPDATED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`) | Type d'événement d'audit (dont `PERSON_UPDATED` : modification d'une Personne, self-service ou administration, détails limités aux noms des champs modifiés) |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
 | `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
 | `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante, `profiles` d'une invitation…) |
