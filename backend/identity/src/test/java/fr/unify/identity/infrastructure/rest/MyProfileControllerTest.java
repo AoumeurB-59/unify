@@ -422,6 +422,11 @@ class MyProfileControllerTest {
           }
 
           @Override
+          public Optional<EmailChangeRequest> findByTokenHashForUpdate(String tokenHash) {
+            return Optional.empty();
+          }
+
+          @Override
           public void deleteByPersonId(UUID personId) {}
 
           @Override

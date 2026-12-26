@@ -14,9 +14,14 @@ final class FakeIdentityProvider implements IdentityProviderPort {
   private final List<String> enabledSubjects = new ArrayList<>();
   private final List<String> deletedSubjects = new ArrayList<>();
   private final List<AnonymizedUser> anonymizedUsers = new ArrayList<>();
+  private final List<UpdatedLoginEmail> updatedLoginEmails = new ArrayList<>();
   private Optional<String> existingSubject = Optional.empty();
   private boolean failActivation;
   private boolean failKeycloak;
+
+  List<UpdatedLoginEmail> updatedLoginEmails() {
+    return List.copyOf(updatedLoginEmails);
+  }
 
   List<String> revokedSubjects() {
     return List.copyOf(revokedSubjects);
@@ -119,6 +124,14 @@ final class FakeIdentityProvider implements IdentityProviderPort {
   }
 
   @Override
+  public void updateLoginEmail(String subject, String email) {
+    if (failKeycloak) {
+      throw new IdentityProviderException("API Admin Keycloak indisponible : identité");
+    }
+    updatedLoginEmails.add(new UpdatedLoginEmail(subject, email));
+  }
+
+  @Override
   public String createUser(IdentityProviderUser user) {
     createdUsers.add(user);
     return "subject-created";
@@ -133,4 +146,6 @@ final class FakeIdentityProvider implements IdentityProviderPort {
   }
 
   record AnonymizedUser(String subject, IdentityProviderUser identity) {}
+
+  record UpdatedLoginEmail(String subject, String email) {}
 }

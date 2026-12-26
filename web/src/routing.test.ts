@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   isAuditRoute,
+  isEmailChangeConfirmationRoute,
   isPermissionsRoute,
   isPersonsRoute,
+  isPublicRoute,
   pathForRoute,
   routeFromPath,
 } from './routing';
@@ -17,6 +19,7 @@ describe('routage de l’espace authentifié', () => {
     expect(pathForRoute({ name: 'person-detail', personId: 'a/b' })).toBe('/personnes/a%2Fb');
     expect(pathForRoute({ name: 'permissions' })).toBe('/permissions');
     expect(pathForRoute({ name: 'audit' })).toBe('/audit');
+    expect(pathForRoute({ name: 'email-change-confirm' })).toBe('/confirmer-email');
   });
 
   it('reconnaît chaque écran, avec ou sans barre finale', () => {
@@ -45,6 +48,16 @@ describe('routage de l’espace authentifié', () => {
     expect(routeFromPath('/permissions/')).toEqual({ name: 'permissions' });
     expect(routeFromPath('/audit')).toEqual({ name: 'audit' });
     expect(routeFromPath('/audit/')).toEqual({ name: 'audit' });
+    expect(routeFromPath('/confirmer-email')).toEqual({ name: 'email-change-confirm' });
+    expect(routeFromPath('/confirmer-email/')).toEqual({ name: 'email-change-confirm' });
+  });
+
+  it('reconnaît la page publique de confirmation hors espace authentifié', () => {
+    expect(isEmailChangeConfirmationRoute({ name: 'email-change-confirm' })).toBe(true);
+    expect(isPublicRoute({ name: 'email-change-confirm' })).toBe(true);
+    expect(isEmailChangeConfirmationRoute({ name: 'profile' })).toBe(false);
+    expect(isPublicRoute({ name: 'profile' })).toBe(false);
+    expect(isPublicRoute({ name: 'dashboard' })).toBe(false);
   });
 
   it('reconnaît la section d’administration des Personnes', () => {

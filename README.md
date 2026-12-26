@@ -191,6 +191,7 @@ déclarée hors du contexte appelant.
 | `PUT /api/v1/me/person` | Modifie les seuls nom, prénom, date de naissance et téléphone de la Personne liée au Compte utilisateur actif (`200` avec le profil actualisé) ; aucun identifiant de Personne n'est accepté, l'e-mail reste inchangé ; `birthDate` obligatoire (ISO `yyyy-MM-dd`, non future) ; `400 VALIDATION_ERROR` (`REQUIRED`, `TOO_LONG`, `INVALID_BIRTH_DATE`)/`INVALID_REQUEST`, `401`, `403 ACCESS_DENIED`, `404 ACCOUNT_NOT_FOUND`, `409 PERSON_ANONYMIZED` |
 | `PUT /api/v1/me/email` | Demande le changement de son adresse e-mail (`{email, language?}` : `fr` par défaut, `ar` RTL ; validation `REQUIRED`/`TOO_LONG`/`INVALID_EMAIL`/`INVALID_LANGUAGE`) : `202` avec `pendingEmail` et `pendingEmailExpiresAt` (24 h) après publication des jobs outbox, `204` sans écriture si l'adresse est l'adresse actuelle, `409 PERSON_EMAIL_ALREADY_EXISTS` si déjà utilisée ou ciblée, `409 PERSON_ANONYMIZED`, `401`/`403 ACCESS_DENIED`/`404 ACCOUNT_NOT_FOUND`, `503 IDENTITY_PROVIDER_UNAVAILABLE` |
 | `DELETE /api/v1/me/email` | Annule la demande en attente (`204` idempotent) ; `PERSON_EMAIL_CHANGE_CANCELLED` seulement si une demande existait ; `401`/`403 ACCESS_DENIED`/`404 ACCOUNT_NOT_FOUND` |
+| `POST /api/v1/email-changes/confirm` | Endpoint **public** sans authentification (`{token}`) : consomme la demande correspondant à l'empreinte SHA-256 du jeton et bascule l'adresse. `204` après mise à jour de `Personne.email`, synchronisation Keycloak (`email`, `username`, `emailVerified=true`), révocation de toutes les sessions et renvoi de l'activation si l'invitation est en attente ; `400 INVALID_EMAIL_CHANGE_TOKEN` (jeton inconnu, expiré ou déjà utilisé) ou `VALIDATION_ERROR`/`INVALID_REQUEST`, `409 PERSON_EMAIL_ALREADY_EXISTS`/`PERSON_ANONYMIZED`, `503 IDENTITY_PROVIDER_UNAVAILABLE` (aucune écriture, jeton conservé) |
 
 L'édition self-service (`PUT /api/v1/me/person`) n'exige aucune permission de la matrice de
 permissions : un jeton valide et un **Compte utilisateur** actif suffisent, la cible étant toujours
@@ -217,16 +218,32 @@ charge utile ne contient que l'identifiant de la demande — ni adresse e-mail n
 identique à l'adresse actuelle est un no-op `204` sans écriture ni audit ; toute nouvelle demande
 remplace la précédente (nouvel identifiant, jeton précédent invalidé, échéance recalculée) et permet
 de renvoyer l'e-mail ; `DELETE /api/v1/me/email` annule la demande (`204` idempotent). Rien ne
-change dans `persons.email` ni dans Keycloak tant que la nouvelle adresse n'est pas confirmée
-(l'écran public de confirmation relève du ticket suivant) ; l'ancienne adresse reçoit une
-notification informative sans lien et le worker envoie à la nouvelle adresse un lien vers
-`/confirmer-email?token=...` (jeton aléatoire de 256 bits généré par le worker, seule son empreinte
-SHA-256 est stockée). Les demandes expirées sont supprimées par purge opportuniste et par
-`PURGE_RETENTION` ; l'**Anonymisation** d'une Personne supprime sa demande en attente. Le journal
-d'audit trace `PERSON_EMAIL_CHANGE_REQUESTED` (création ou changement d'adresse cible uniquement,
-détails `{channel}` sans aucune valeur d'adresse) et `PERSON_EMAIL_CHANGE_CANCELLED` (annulation
-explicite effective) ; l'écran « Mon profil » propose l'action dédiée « Modifier l'e-mail », affiche
-l'état en attente et permet le renvoi et l'annulation en français et en arabe RTL.
+change dans `persons.email` ni dans Keycloak tant que la nouvelle adresse n'est pas confirmée ;
+l'ancienne adresse reçoit une notification informative sans lien et le worker envoie à la nouvelle
+adresse un lien vers `/confirmer-email?token=...` (jeton aléatoire de 256 bits généré par le
+worker, seule son empreinte SHA-256 est stockée).
+
+La confirmation passe par l'endpoint **public** `POST /api/v1/email-changes/confirm` (`{token}`,
+sans jeton d'authentification), alimenté par la page publique Web `/confirmer-email?token=...`
+(accessible sans session ni garde d'authentification, états chargement/succès/erreurs localisés en
+français et arabe RTL, aucune divulgation d'adresse). La demande est consommée atomiquement (un seul
+clic concurrent réussit) après revérification que la Personne n'est pas anonymisée et que l'adresse
+est toujours disponible (`409 PERSON_EMAIL_ALREADY_EXISTS` sinon, sans modification). Les appels
+Keycloak précèdent toute écriture en base : mise à jour de l'identité de connexion (`email`,
+`username`, `emailVerified=true`), renvoi de l'activation par le mécanisme Keycloak existant si
+l'invitation du **Compte utilisateur** est encore en attente, révocation de toutes les sessions. Une
+indisponibilité Keycloak renvoie `503 IDENTITY_PROVIDER_UNAVAILABLE` sans écriture et laisse le jeton
+utilisable ; un jeton inconnu, expiré ou déjà consommé renvoie le même code générique `400
+INVALID_EMAIL_CHANGE_TOKEN` sans écriture ni audit. Après succès Keycloak, `Personne.email`, la
+suppression de la demande, la révocation enregistrée (jetons antérieurs refusés immédiatement en
+`401`) et l'audit `PERSON_UPDATED` (`fields=email`, acteur = demandeur d'origine, aucune valeur
+d'adresse, chaîne vérifiable) sont dans la même transaction. Les demandes expirées sont supprimées
+par purge opportuniste et par `PURGE_RETENTION` ; l'**Anonymisation** d'une Personne supprime sa
+demande en attente et rend son jeton invalide. Le journal d'audit trace aussi
+`PERSON_EMAIL_CHANGE_REQUESTED` (création ou changement d'adresse cible uniquement, détails
+`{channel}` sans aucune valeur d'adresse) et `PERSON_EMAIL_CHANGE_CANCELLED` (annulation explicite
+effective) ; l'écran « Mon profil » propose l'action dédiée « Modifier l'e-mail », affiche l'état en
+attente et permet le renvoi et l'annulation en français et en arabe RTL.
 
 Au lot 1, seul le Profil Administrateur détient des permissions (gestion des comptes `identity/account/*`
 et des Personnes `person/person/{READ,CREATE,UPDATE,DELETE}`) ; aucun autre Profil ne peut gérer les comptes ni

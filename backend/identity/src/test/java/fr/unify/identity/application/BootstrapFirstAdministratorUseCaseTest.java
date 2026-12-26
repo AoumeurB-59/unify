@@ -255,5 +255,10 @@ class BootstrapFirstAdministratorUseCaseTest {
       }
       activationSubjects.add(subject);
     }
+
+    @Override
+    public void updateLoginEmail(String subject, String email) {
+      throw new UnsupportedOperationException();
+    }
   }
 }

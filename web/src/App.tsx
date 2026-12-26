@@ -20,7 +20,8 @@ import { AuthenticatedSpace } from './components/AuthenticatedSpace';
 import { useI18n } from './i18n/I18nProvider';
 import type { TranslationKey } from './i18n/translations';
 import { PreferencesProvider } from './preferences/PreferencesProvider';
-import { useRoute, type AppRoute } from './routing';
+import { EmailChangeConfirmationPage } from './pages/EmailChangeConfirmationPage';
+import { isPublicRoute, useRoute, type AppRoute } from './routing';
 import { isShowcaseEnabled } from './showcase/enabled';
 
 export interface AppProps {
@@ -274,7 +275,19 @@ function AppContent({
 }
 
 function RoutedApplication(props: Required<AppProps>) {
+  const { language } = useI18n();
   const { route, navigate } = useRoute();
+
+  if (isPublicRoute(route)) {
+    return (
+      <EmailChangeConfirmationPage
+        profileApi={props.profileApi}
+        onLogin={() => {
+          void props.auth.login(language).catch(() => undefined);
+        }}
+      />
+    );
+  }
 
   if (route.name === 'showcase' && isShowcaseEnabled()) {
     return (

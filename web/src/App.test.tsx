@@ -916,3 +916,39 @@ describe('accessibilité de base', () => {
     expect(screen.getByRole('button', { name: 'تسجيل الخروج' })).toBeInTheDocument();
   });
 });
+
+describe('page publique de confirmation d’e-mail', () => {
+  it('rend la page sans session ni garde d’authentification et confirme le jeton', async () => {
+    window.history.replaceState({}, '', '/confirmer-email?token=jeton-url');
+    const restoreSession = vi.fn<AuthClient['restoreSession']>();
+    const getCurrentUser = vi.fn<AuthClient['getCurrentUser']>();
+    const login = vi.fn<AuthClient['login']>().mockResolvedValue();
+    const auth = makeAuth({ restoreSession, getCurrentUser, login });
+    const confirm = vi.fn<ProfileApi['confirmEmailChange']>().mockResolvedValue();
+    const profileApi: ProfileApi = { ...makeProfileApi(), confirmEmailChange: confirm };
+
+    renderApp(auth, profileApi);
+
+    expect(await screen.findByText('Adresse e-mail confirmée')).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledWith('jeton-url');
+    expect(restoreSession).not.toHaveBeenCalled();
+    expect(getCurrentUser).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }));
+    expect(login).toHaveBeenCalledWith('fr');
+  });
+
+  it('affiche l’erreur localisée lorsque le jeton est refusé', async () => {
+    window.history.replaceState({}, '', '/confirmer-email?token=jeton-expire');
+    const confirm = vi
+      .fn<ProfileApi['confirmEmailChange']>()
+      .mockRejectedValue(new ProfileApiError(400, 'Message', 'INVALID_EMAIL_CHANGE_TOKEN'));
+    const profileApi: ProfileApi = { ...makeProfileApi(), confirmEmailChange: confirm };
+
+    renderApp(makeAuth(), profileApi);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ce lien de confirmation est invalide, expiré ou déjà utilisé.',
+    );
+  });
+});

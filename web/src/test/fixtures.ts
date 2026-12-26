@@ -72,6 +72,7 @@ export function makeProfileApi(profile: UserProfile = TEST_PROFILE): ProfileApi 
       ),
     ),
     cancelEmailChange: vi.fn(() => Promise.resolve()),
+    confirmEmailChange: vi.fn(() => Promise.resolve()),
   };
 }
 

@@ -295,6 +295,59 @@ class PersonTest {
     assertThat(person.lastName()).isEqualTo("Dupont");
   }
 
+  @Test
+  void changesEmailWithNormalizationAndReportsEmailAsOnlyChangedField() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    PersonUpdate update = person.changeEmail("  Nouvelle.Adresse@Example.TEST ");
+
+    assertThat(update.changedFields()).containsExactly("email");
+    Person updated = update.person();
+    assertThat(updated.id()).isEqualTo(person.id());
+    assertThat(updated.email()).isEqualTo("nouvelle.adresse@example.test");
+    assertThat(updated.lastName()).isEqualTo("Dupont");
+    assertThat(updated.firstName()).isEqualTo("Marie");
+    assertThat(updated.birthDate()).isEqualTo(BIRTH_DATE);
+    assertThat(updated.phone()).isEqualTo("0612345678");
+    assertThat(updated.anonymized()).isFalse();
+    assertThat(person.email()).isEqualTo("marie.dupont@example.test");
+  }
+
+  @Test
+  void treatsUnchangedEmailAsNoOp() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    PersonUpdate update = person.changeEmail("  MARIE.DUPONT@Example.TEST ");
+
+    assertThat(update.changedFields()).isEmpty();
+    assertThat(update.person()).isSameAs(person);
+  }
+
+  @Test
+  void rejectsInvalidEmailOnChange() {
+    Person person =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+
+    assertValidation(() -> person.changeEmail(" "), tuple("email", PersonFieldError.REQUIRED));
+    assertValidation(
+        () -> person.changeEmail("pas-un-email"), tuple("email", PersonFieldError.INVALID_EMAIL));
+    assertValidation(
+        () -> person.changeEmail("a".repeat(Person.MAX_EMAIL_LENGTH) + "@example.test"),
+        tuple("email", PersonFieldError.TOO_LONG));
+  }
+
+  @Test
+  void refusesToChangeEmailOfAnonymizedPerson() {
+    Person anonymized =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678")
+            .anonymize();
+
+    assertThatThrownBy(() -> anonymized.changeEmail("nouvelle@example.test"))
+        .isInstanceOf(PersonAnonymizedException.class);
+  }
+
   private static void assertValidation(
       org.assertj.core.api.ThrowableAssert.ThrowingCallable call,
       org.assertj.core.groups.Tuple... expectedErrors) {
