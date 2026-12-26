@@ -31,3 +31,6 @@ Thumbs.db
 
 # Collection Bruno locale (jetons et requêtes non versionnés)
 bruno/
+
+# Scripts locaux non versionnés
+utils/
