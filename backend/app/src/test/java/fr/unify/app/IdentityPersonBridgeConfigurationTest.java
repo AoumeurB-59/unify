@@ -86,30 +86,37 @@ class IdentityPersonBridgeConfigurationTest {
   @Test
   void bridgesProfileUpdateAndMapsUpdatedPersonSummary() {
     UpdatePersonDetailsUseCase updatePersonDetails = mock(UpdatePersonDetailsUseCase.class);
+    LocalDate newBirthDate = LocalDate.of(1991, 6, 15);
     Person updated =
         Person.reconstitute(
-            PERSON_ID, "Martin", "Claire", BIRTH_DATE, "admin.premier@example.test", null, false);
-    when(updatePersonDetails.update(PERSON_ID, new UpdatePerson(" Martin ", "Claire", null)))
-        .thenReturn(new PersonUpdate(updated, List.of("lastName", "firstName", "phone")));
+            PERSON_ID, "Martin", "Claire", newBirthDate, "admin.premier@example.test", null, false);
+    when(updatePersonDetails.update(
+            PERSON_ID, new UpdatePerson(" Martin ", "Claire", newBirthDate, null)))
+        .thenReturn(
+            new PersonUpdate(updated, List.of("lastName", "firstName", "birthDate", "phone")));
 
     PersonProfileUpdatePort port = configuration.personProfileUpdatePort(updatePersonDetails);
-    var result = port.update(PERSON_ID, new PersonProfileUpdate(" Martin ", "Claire", null));
+    var result =
+        port.update(PERSON_ID, new PersonProfileUpdate(" Martin ", "Claire", newBirthDate, null));
 
     assertThat(result.person().lastName()).isEqualTo("Martin");
     assertThat(result.person().firstName()).isEqualTo("Claire");
     assertThat(result.person().phone()).isNull();
-    assertThat(result.changedFields()).containsExactly("lastName", "firstName", "phone");
+    assertThat(result.person().birthDate()).isEqualTo(newBirthDate);
+    assertThat(result.changedFields())
+        .containsExactly("lastName", "firstName", "birthDate", "phone");
   }
 
   @Test
   void bridgesProfileValidationErrorsToIdentityOwnedException() {
     UpdatePersonDetailsUseCase updatePersonDetails = mock(UpdatePersonDetailsUseCase.class);
-    when(updatePersonDetails.update(PERSON_ID, new UpdatePerson("", "Claire", null)))
+    when(updatePersonDetails.update(PERSON_ID, new UpdatePerson("", "Claire", BIRTH_DATE, null)))
         .thenThrow(
             new PersonValidationException(List.of(new PersonFieldError("lastName", "REQUIRED"))));
     PersonProfileUpdatePort port = configuration.personProfileUpdatePort(updatePersonDetails);
 
-    assertThatThrownBy(() -> port.update(PERSON_ID, new PersonProfileUpdate("", "Claire", null)))
+    assertThatThrownBy(
+            () -> port.update(PERSON_ID, new PersonProfileUpdate("", "Claire", BIRTH_DATE, null)))
         .isInstanceOf(PersonProfileValidationException.class)
         .satisfies(exception -> {
           PersonProfileValidationException invalid = (PersonProfileValidationException) exception;
@@ -123,24 +130,26 @@ class IdentityPersonBridgeConfigurationTest {
   @Test
   void bridgesAnonymizedPersonRefusalToIdentityOwnedException() {
     UpdatePersonDetailsUseCase updatePersonDetails = mock(UpdatePersonDetailsUseCase.class);
-    when(updatePersonDetails.update(PERSON_ID, new UpdatePerson("Martin", "Claire", null)))
+    when(updatePersonDetails.update(
+            PERSON_ID, new UpdatePerson("Martin", "Claire", BIRTH_DATE, null)))
         .thenThrow(new PersonAnonymizedException(PERSON_ID));
     PersonProfileUpdatePort port = configuration.personProfileUpdatePort(updatePersonDetails);
 
-    assertThatThrownBy(
-            () -> port.update(PERSON_ID, new PersonProfileUpdate("Martin", "Claire", null)))
+    assertThatThrownBy(() ->
+            port.update(PERSON_ID, new PersonProfileUpdate("Martin", "Claire", BIRTH_DATE, null)))
         .isInstanceOf(PersonProfileAnonymizedException.class);
   }
 
   @Test
   void failsWithIllegalStateWhenPersonOfAccountIsMissing() {
     UpdatePersonDetailsUseCase updatePersonDetails = mock(UpdatePersonDetailsUseCase.class);
-    when(updatePersonDetails.update(PERSON_ID, new UpdatePerson("Martin", "Claire", null)))
+    when(updatePersonDetails.update(
+            PERSON_ID, new UpdatePerson("Martin", "Claire", BIRTH_DATE, null)))
         .thenThrow(new PersonNotFoundException(PERSON_ID));
     PersonProfileUpdatePort port = configuration.personProfileUpdatePort(updatePersonDetails);
 
-    assertThatThrownBy(
-            () -> port.update(PERSON_ID, new PersonProfileUpdate("Martin", "Claire", null)))
+    assertThatThrownBy(() ->
+            port.update(PERSON_ID, new PersonProfileUpdate("Martin", "Claire", BIRTH_DATE, null)))
         .isInstanceOf(IllegalStateException.class)
         .hasCauseInstanceOf(PersonNotFoundException.class);
   }

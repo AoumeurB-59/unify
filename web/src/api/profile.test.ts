@@ -126,6 +126,7 @@ describe('HttpProfileApi', () => {
       api.updateMyPerson('jeton-123', {
         lastName: ' Martin ',
         firstName: 'Claire',
+        birthDate: '1990-05-12',
         phone: null,
       }),
     ).resolves.toEqual(updated);
@@ -136,7 +137,12 @@ describe('HttpProfileApi', () => {
         'Content-Type': 'application/json',
         Authorization: 'Bearer jeton-123',
       },
-      body: JSON.stringify({ lastName: ' Martin ', firstName: 'Claire', phone: null }),
+      body: JSON.stringify({
+        lastName: ' Martin ',
+        firstName: 'Claire',
+        birthDate: '1990-05-12',
+        phone: null,
+      }),
     });
   });
 
@@ -157,7 +163,12 @@ describe('HttpProfileApi', () => {
     const api = new HttpProfileApi('http://api.example.test', fetchImpl);
 
     await expect(
-      api.updateMyPerson('jeton-123', { lastName: '', firstName: 'Claire', phone: '' }),
+      api.updateMyPerson('jeton-123', {
+        lastName: '',
+        firstName: 'Claire',
+        birthDate: '1990-05-12',
+        phone: '',
+      }),
     ).rejects.toMatchObject({
       name: 'ProfileApiError',
       status: 400,

@@ -20,13 +20,14 @@ export interface PersonFormValues {
   phone: string;
 }
 
-export type ProfileEditableField = 'lastName' | 'firstName' | 'phone';
+export type ProfileEditableField = 'lastName' | 'firstName' | 'birthDate' | 'phone';
 
 export type ProfileFormErrors = Partial<Record<ProfileEditableField, PersonFormErrorCode>>;
 
 export interface ProfileFormValues {
   lastName: string;
   firstName: string;
+  birthDate: string;
   phone: string;
 }
 
@@ -151,7 +152,10 @@ export function personFieldErrorKey(code: PersonFormErrorCode): TranslationKey {
   }
 }
 
-export function validateProfileForm(values: ProfileFormValues): ProfileFormErrors {
+export function validateProfileForm(
+  values: ProfileFormValues,
+  today: Date = new Date(),
+): ProfileFormErrors {
   const errors: ProfileFormErrors = {};
   const lastNameError = validateRequiredText(values.lastName, MAX_NAME_LENGTH);
   if (lastNameError !== undefined) {
@@ -160,6 +164,10 @@ export function validateProfileForm(values: ProfileFormValues): ProfileFormError
   const firstNameError = validateRequiredText(values.firstName, MAX_NAME_LENGTH);
   if (firstNameError !== undefined) {
     errors.firstName = firstNameError;
+  }
+  const birthDateError = validateBirthDate(values.birthDate, today);
+  if (birthDateError !== undefined) {
+    errors.birthDate = birthDateError;
   }
   const phoneError = validatePhone(values.phone);
   if (phoneError !== undefined) {

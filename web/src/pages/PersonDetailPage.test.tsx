@@ -210,7 +210,7 @@ describe('PersonDetailPage en français', () => {
     expect(screen.getByText('Téléphone').nextElementSibling).toHaveTextContent('Non renseigné');
   }, 15_000);
 
-  it('ouvre le formulaire d’édition, garde date de naissance et e-mail en lecture seule et annule sans écrire', async () => {
+  it('ouvre le formulaire d’édition avec la date de naissance éditable, garde l’e-mail en lecture seule et annule sans écrire', async () => {
     const user = userEvent.setup();
     const updatePerson = vi.fn<PersonApi['updatePerson']>();
     renderDetail({ api: makePersonApi({ updatePerson }) });
@@ -220,17 +220,12 @@ describe('PersonDetailPage en français', () => {
     expect(screen.getByRole('form', { name: 'Modifier la Personne' })).toBeInTheDocument();
     expect(screen.getByLabelText('Nom')).toHaveValue('Dupont');
     expect(screen.getByLabelText('Prénom')).toHaveValue('Marie');
+    expect(screen.getByLabelText('Date de naissance')).toHaveValue('1990-05-12');
     expect(screen.getByLabelText('Téléphone (facultatif)')).toHaveValue('+33 6 12 34 56 78');
-    expect(
-      screen.getByText('La date de naissance et l’e-mail ne sont pas modifiables ici.'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Date de naissance').nextElementSibling).toHaveTextContent(
-      '12/05/1990',
-    );
+    expect(screen.getByText('L’e-mail n’est pas modifiable ici.')).toBeInTheDocument();
     expect(screen.getByText('E-mail').nextElementSibling).toHaveTextContent(
       'marie.dupont@example.test',
     );
-    expect(screen.queryByLabelText('Date de naissance')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('E-mail')).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Martin' } });
@@ -263,13 +258,39 @@ describe('PersonDetailPage en français', () => {
     ).toBeInTheDocument();
   });
 
+  it('valide la date de naissance côté client avant envoi', async () => {
+    const user = userEvent.setup();
+    const updatePerson = vi.fn<PersonApi['updatePerson']>();
+    renderDetail({ api: makePersonApi({ updatePerson }) });
+
+    await user.click(await screen.findByRole('button', { name: 'Modifier la Personne' }));
+    fireEvent.change(screen.getByLabelText('Date de naissance'), {
+      target: { value: '2999-01-01' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    expect(updatePerson).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Le formulaire contient des erreurs.');
+    expect(screen.getByLabelText('Date de naissance')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Date de naissance')).toHaveAccessibleDescription(
+      'Date de naissance invalide.',
+    );
+
+    fireEvent.change(screen.getByLabelText('Date de naissance'), { target: { value: '' } });
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(updatePerson).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Date de naissance')).toHaveAccessibleDescription(
+      'Ce champ est obligatoire.',
+    );
+  });
+
   it('enregistre les champs modifiables, annonce le succès et actualise la fiche', async () => {
     const user = userEvent.setup();
     const updated = makePerson({
       lastName: 'Martin',
       firstName: 'Claire',
       email: 'marie.dupont@example.test',
-      birthDate: '1990-05-12',
+      birthDate: '1991-06-15',
       phone: null,
     });
     const updatePerson = vi.fn<PersonApi['updatePerson']>().mockResolvedValue(updated);
@@ -278,6 +299,9 @@ describe('PersonDetailPage en français', () => {
     await user.click(await screen.findByRole('button', { name: 'Modifier la Personne' }));
     fireEvent.change(screen.getByLabelText('Nom'), { target: { value: '  Martin  ' } });
     fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: ' Claire ' } });
+    fireEvent.change(screen.getByLabelText('Date de naissance'), {
+      target: { value: '1991-06-15' },
+    });
     fireEvent.change(screen.getByLabelText('Téléphone (facultatif)'), {
       target: { value: '   ' },
     });
@@ -287,6 +311,7 @@ describe('PersonDetailPage en français', () => {
       expect(updatePerson).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID, {
         lastName: 'Martin',
         firstName: 'Claire',
+        birthDate: '1991-06-15',
         phone: null,
       });
     });
@@ -295,7 +320,7 @@ describe('PersonDetailPage en français', () => {
     expect(screen.getByText('Nom').nextElementSibling).toHaveTextContent('Martin');
     expect(screen.getByText('Prénom').nextElementSibling).toHaveTextContent('Claire');
     expect(screen.getByText('Date de naissance').nextElementSibling).toHaveTextContent(
-      '12/05/1990',
+      '15/06/1991',
     );
     expect(screen.getByText('E-mail').nextElementSibling).toHaveTextContent(
       'marie.dupont@example.test',
@@ -308,6 +333,7 @@ describe('PersonDetailPage en français', () => {
     const updatePerson = vi.fn<PersonApi['updatePerson']>().mockRejectedValue(
       new PersonApiError(400, 'VALIDATION_ERROR', [
         { field: 'lastName', code: 'REQUIRED' },
+        { field: 'birthDate', code: 'INVALID_BIRTH_DATE' },
         { field: 'phone', code: 'TOO_LONG' },
       ]),
     );
@@ -322,6 +348,10 @@ describe('PersonDetailPage en français', () => {
     expect(screen.getByLabelText('Nom')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Nom')).toHaveAccessibleDescription('Ce champ est obligatoire.');
     expect(screen.getByLabelText('Téléphone (facultatif)')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Date de naissance')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Date de naissance')).toHaveAccessibleDescription(
+      'Date de naissance invalide.',
+    );
     expect(screen.getByLabelText('Téléphone (facultatif)')).toHaveAccessibleDescription(
       'Ce champ dépasse la longueur maximale autorisée.',
     );
@@ -401,10 +431,9 @@ describe('PersonDetailPage en arabe', () => {
     expect(screen.getByRole('form', { name: 'تعديل الشخص' })).toBeInTheDocument();
     expect(screen.getByLabelText('اللقب')).toHaveValue('Dupont');
     expect(screen.getByLabelText('الاسم الشخصي')).toHaveValue('Marie');
+    expect(screen.getByLabelText('تاريخ الميلاد')).toHaveValue('1990-05-12');
     expect(screen.getByLabelText('الهاتف (اختياري)')).toHaveValue('+33 6 12 34 56 78');
-    expect(
-      screen.getByText('تاريخ الميلاد والبريد الإلكتروني غير قابلين للتعديل هنا.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('البريد الإلكتروني غير قابل للتعديل هنا.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'حفظ' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'إلغاء' })).toBeInTheDocument();
     expect(document.documentElement.dir).toBe('rtl');

@@ -31,6 +31,7 @@ export interface UserProfile {
 export interface UpdateMyPersonInput {
   lastName: string;
   firstName: string;
+  birthDate: string;
   phone: string | null;
 }
 
@@ -161,6 +162,7 @@ export class HttpProfileApi implements ProfileApi {
       body: JSON.stringify({
         lastName: input.lastName,
         firstName: input.firstName,
+        birthDate: input.birthDate,
         phone: input.phone,
       }),
     });

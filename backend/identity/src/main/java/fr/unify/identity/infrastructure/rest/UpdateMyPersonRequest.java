@@ -2,12 +2,16 @@ package fr.unify.identity.infrastructure.rest;
 
 import fr.unify.identity.application.UpdateMyPerson;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.LocalDate;
 
-/** Corps de la requête de modification self-service du profil (nom, prénom, téléphone). */
+/**
+ * Corps de la requête de modification self-service du profil (nom, prénom, date de naissance,
+ * téléphone).
+ */
 @Schema(
     description =
-        "Champs éditables du profil. La date de naissance et l'e-mail ne sont jamais modifiés, même"
-            + " s'ils sont présents dans le corps ; aucun identifiant de Personne n'est accepté.")
+        "Champs éditables du profil. L'e-mail n'est jamais modifié, même s'il est présent dans le"
+            + " corps ; aucun identifiant de Personne n'est accepté.")
 public record UpdateMyPersonRequest(
     @Schema(
             description = "Nom de famille (espaces de début et de fin retirés).",
@@ -22,6 +26,12 @@ public record UpdateMyPersonRequest(
             example = "Marie")
         String firstName,
     @Schema(
+            description = "Date de naissance (ISO 8601, non future).",
+            format = "date",
+            requiredMode = Schema.RequiredMode.REQUIRED,
+            example = "1990-05-12")
+        LocalDate birthDate,
+    @Schema(
             description =
                 "Téléphone facultatif (espaces retirés ; absent, `null` ou vide efface la"
                     + " coordonnée).",
@@ -31,6 +41,6 @@ public record UpdateMyPersonRequest(
         String phone) {
 
   UpdateMyPerson toCommand() {
-    return new UpdateMyPerson(lastName, firstName, phone);
+    return new UpdateMyPerson(lastName, firstName, birthDate, phone);
   }
 }

@@ -127,6 +127,7 @@ export interface UpdatePersonErrorMapping {
 const EDITABLE_PERSON_FIELD_BY_NAME: Record<string, ProfileEditableField> = {
   lastName: 'lastName',
   firstName: 'firstName',
+  birthDate: 'birthDate',
   phone: 'phone',
 };
 

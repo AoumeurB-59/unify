@@ -363,15 +363,15 @@ class PersonControllerTest {
     assertThat(body.path("id").asString()).isEqualTo(person.id().toString());
     assertThat(body.path("lastName").asString()).isEqualTo("Martin");
     assertThat(body.path("firstName").asString()).isEqualTo("Claire");
-    assertThat(body.path("birthDate").asString()).isEqualTo("1990-05-12");
+    assertThat(body.path("birthDate").asString()).isEqualTo("2000-01-01");
     assertThat(body.path("email").asString()).isEqualTo("marie.dupont@example.test");
     assertThat(body.path("phone").asString()).isEqualTo("0711223344");
     Person stored = repository.findById(person.id()).orElseThrow();
     assertThat(stored.lastName()).isEqualTo("Martin");
-    assertThat(stored.birthDate()).isEqualTo(LocalDate.of(1990, 5, 12));
+    assertThat(stored.birthDate()).isEqualTo(LocalDate.of(2000, 1, 1));
     assertThat(stored.email()).isEqualTo("marie.dupont@example.test");
     assertThat(auditedUpdates).containsExactly(person.id());
-    assertThat(auditedUpdateFields).containsExactly("lastName", "firstName", "phone");
+    assertThat(auditedUpdateFields).containsExactly("lastName", "firstName", "birthDate", "phone");
   }
 
   @Test
@@ -391,7 +391,7 @@ class PersonControllerTest {
         .contentType(MediaType.APPLICATION_JSON)
         .body(
             """
-            {"lastName":" Dupont ","firstName":"Marie","phone":"0612345678"}
+            {"lastName":" Dupont ","firstName":"Marie","birthDate":"1990-05-12","phone":"0612345678"}
             """)
         .exchange()
         .expectStatus()
@@ -419,7 +419,7 @@ class PersonControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 """
-                {"lastName":"Martin","firstName":"Claire","phone":null}
+                {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
                 """)
             .exchange()
             .expectStatus()
@@ -449,7 +449,7 @@ class PersonControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 """
-                {"lastName":"   ","firstName":"%s","phone":"%s"}
+                {"lastName":"   ","firstName":"%s","birthDate":"1990-05-12","phone":"%s"}
                 """
                     .formatted("a".repeat(201), "0".repeat(41)))
             .exchange()
@@ -481,7 +481,7 @@ class PersonControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 """
-                {"lastName":"Martin","firstName":"Claire","phone":null}
+                {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
                 """)
             .exchange()
             .expectStatus()
@@ -520,7 +520,7 @@ class PersonControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 """
-                {"lastName":"Martin","firstName":"Claire","phone":null}
+                {"lastName":"Martin","firstName":"Claire","birthDate":"1990-05-12","phone":null}
                 """)
             .exchange()
             .expectStatus()
@@ -531,6 +531,60 @@ class PersonControllerTest {
     assertThat(body(response).path("code").asString()).isEqualTo("ACCESS_DENIED");
     assertThat(repository.findById(person.id()).orElseThrow().lastName()).isEqualTo("Dupont");
     assertThat(auditedUpdates).isEmpty();
+  }
+
+  @Test
+  void mapsBirthDateValidationErrorsToStableCodes() {
+    Person person =
+        repository.save(
+            Person.create(
+                "Dupont",
+                "Marie",
+                LocalDate.of(1990, 5, 12),
+                "marie.dupont@example.test",
+                "0612345678"));
+
+    EntityExchangeResult<String> missing =
+        client
+            .put()
+            .uri("/api/v1/persons/{id}", person.id())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {"lastName":"Dupont","firstName":"Marie","phone":null}
+                """)
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(missing).path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body(missing).path("details").get(0).path("field").asString())
+        .isEqualTo("birthDate");
+    assertThat(body(missing).path("details").get(0).path("code").asString()).isEqualTo("REQUIRED");
+
+    EntityExchangeResult<String> future =
+        client
+            .put()
+            .uri("/api/v1/persons/{id}", person.id())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {"lastName":"Dupont","firstName":"Marie","birthDate":"2999-01-01","phone":null}
+                """)
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(future).path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body(future).path("details").get(0).path("field").asString()).isEqualTo("birthDate");
+    assertThat(body(future).path("details").get(0).path("code").asString())
+        .isEqualTo("INVALID_BIRTH_DATE");
+
+    assertThat(auditedUpdates).isEmpty();
+    assertThat(repository.findById(person.id()).orElseThrow().birthDate())
+        .isEqualTo(LocalDate.of(1990, 5, 12));
   }
 
   @Test

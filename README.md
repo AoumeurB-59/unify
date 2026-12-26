@@ -140,7 +140,7 @@ et cas d'usage, `infrastructure` JPA et REST) ; le schéma est créé par la mig
 | `POST /api/v1/persons`                | Créer une Personne (`201` + en-tête `Location`), e-mail normalisé et unique (`409` sinon)         |
 | `GET /api/v1/persons`                 | Liste paginée (`page`, `size` de 1 à 100) et recherche `search` sur nom, prénom ou e-mail         |
 | `GET /api/v1/persons/{id}`            | Fiche détaillée d'une Personne (`404` si introuvable)                                             |
-| `PUT /api/v1/persons/{id}`            | Modifie les seuls nom, prénom et téléphone d'une Personne (`200`, fiche actualisée) ; date de naissance, e-mail, identifiant, Compte utilisateur et Profils inchangés ; `409 PERSON_ANONYMIZED` si anonymisée |
+| `PUT /api/v1/persons/{id}`            | Modifie les seuls nom, prénom, date de naissance et téléphone d'une Personne (`200`, fiche actualisée) ; e-mail, identifiant, Compte utilisateur et Profils inchangés ; `409 PERSON_ANONYMIZED` si anonymisée |
 | `POST /api/v1/persons/{id}/anonymize` | Anonymisation irréversible des données personnelles sur demande RGPD (`200`, Personne anonymisée) |
 
 Les endpoints exigent un jeton Keycloak valide (`401` sinon) et la permission `person/person/READ`,
@@ -154,11 +154,11 @@ Contrat complet : `docs/api/openapi.yaml`.
 
 La modification d'une Personne par l'Administrateur (`PUT /api/v1/persons/{id}`, permission
 `person/person/UPDATE`, migration `V16__seed_person_update_permission.sql`) accepte le corps
-`{lastName, firstName, phone}` et applique les mêmes règles de validation que la création. Un no-op
-renvoie `200` sans écriture ni audit ; une modification effective écrit `PERSON_UPDATED` dans la même
-transaction (acteur, Personne pseudonymisée, noms des champs modifiés seulement). L'écran « Fiche de la
-Personne » propose l'édition en français et en arabe RTL ; la date de naissance et l'e-mail y sont en
-lecture seule.
+`{lastName, firstName, birthDate, phone}` et applique les mêmes règles de validation que la création
+(`birthDate` obligatoire, ISO `yyyy-MM-dd`, au plus la date du jour, sans borne d'ancienneté). Un
+no-op renvoie `200` sans écriture ni audit ; une modification effective écrit `PERSON_UPDATED` dans la
+même transaction (acteur, Personne pseudonymisée, noms des champs modifiés seulement). L'écran « Fiche
+de la Personne » propose l'édition en français et en arabe RTL ; l'e-mail y reste en lecture seule.
 
 Validation manuelle (ticket 04, antérieure au contrôle par permission) :
 `docs/operations/ticket-04-validation-manuelle.md`.
@@ -185,7 +185,7 @@ déclarée hors du contexte appelant.
 | Endpoint         | Rôle                                                                                                                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/v1/me` | Profil de l'utilisateur authentifié : identité (nom, prénom, date de naissance), e-mail, téléphone facultatif (`phone`, nullable) et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
-| `PUT /api/v1/me/person` | Modifie les seuls nom, prénom et téléphone de la Personne liée au Compte utilisateur actif (`200` avec le profil actualisé) ; aucun identifiant de Personne n'est accepté, la date de naissance et l'e-mail restent inchangés ; `400 VALIDATION_ERROR`/`INVALID_REQUEST`, `401`, `403 ACCESS_DENIED`, `404 ACCOUNT_NOT_FOUND`, `409 PERSON_ANONYMIZED` |
+| `PUT /api/v1/me/person` | Modifie les seuls nom, prénom, date de naissance et téléphone de la Personne liée au Compte utilisateur actif (`200` avec le profil actualisé) ; aucun identifiant de Personne n'est accepté, l'e-mail reste inchangé ; `birthDate` obligatoire (ISO `yyyy-MM-dd`, non future) ; `400 VALIDATION_ERROR` (`REQUIRED`, `TOO_LONG`, `INVALID_BIRTH_DATE`)/`INVALID_REQUEST`, `401`, `403 ACCESS_DENIED`, `404 ACCOUNT_NOT_FOUND`, `409 PERSON_ANONYMIZED` |
 
 L'édition self-service (`PUT /api/v1/me/person`) n'exige aucune permission de la matrice de
 permissions : un jeton valide et un **Compte utilisateur** actif suffisent, la cible étant toujours
@@ -198,7 +198,7 @@ dans la même transaction, avec l'acteur et la **Personne** référencée par id
 et pour seul détail la liste stable des noms des champs modifiés (`fields`, jamais les valeurs). Une
 **Personne** anonymisée (colonne `persons.anonymized`) est refusée en `409 PERSON_ANONYMIZED` sans
 écriture ni audit. L'application expose aussi `phone` sur `GET /api/v1/me` et l'écran « Mon profil »
-permet l'édition (nom, prénom, téléphone ; date de naissance et e-mail en lecture seule) en
+permet l'édition (nom, prénom, date de naissance, téléphone ; e-mail en lecture seule) en
 français et en arabe RTL.
 
 Au lot 1, seul le Profil Administrateur détient des permissions (gestion des comptes `identity/account/*`

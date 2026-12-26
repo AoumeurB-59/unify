@@ -21,3 +21,19 @@ test('espace authentifié avec API interceptée : tableau de bord puis profil', 
     'Connexion réussie',
   );
 });
+
+test('l’espace authentifié permet de corriger la date de naissance', async ({ page }) => {
+  await mockApi(page);
+  await seedAuthenticatedSession(page);
+  await page.goto('/profil');
+
+  await expect(page.getByRole('heading', { name: 'Mon profil' })).toBeVisible();
+  await page.getByRole('button', { name: 'Modifier mes informations' }).click();
+  const birthDate = page.getByLabel('Date de naissance');
+  await expect(birthDate).toHaveValue('1990-05-12');
+  await birthDate.fill('1991-06-15');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+
+  await expect(page.getByRole('status')).toContainText('Profil mis à jour.');
+  await expect(page.getByText('15/06/1991')).toBeVisible();
+});

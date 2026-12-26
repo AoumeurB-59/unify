@@ -64,13 +64,16 @@ public class MyProfileController {
       operationId = "updateMyPerson",
       summary = "Modifier les informations de mon profil",
       description =
-          "Modifie les seuls nom, prénom et téléphone de la Personne liée au Compte utilisateur"
-              + " actif du sujet du jeton ; aucun identifiant de Personne n'est accepté et une"
-              + " Personne anonymisée ne peut plus être modifiée. Une modification sans changement"
-              + " réel renvoie `200` sans écriture ni entrée d'audit ; toute modification effective"
-              + " est tracée dans le journal d'audit (`PERSON_UPDATED`) avec les seuls noms des"
-              + " champs modifiés. Endpoint self-service : un jeton valide et un Compte utilisateur"
-              + " actif suffisent.")
+          "Modifie les seuls `lastName`, `firstName`, `birthDate` et `phone` de la Personne liée au"
+              + " Compte utilisateur actif du sujet du jeton ; l'e-mail n'est jamais modifié, même"
+              + " s'il est présent dans le corps, et aucun identifiant de Personne n'est accepté."
+              + " La date de naissance est obligatoire, au format ISO `yyyy-MM-dd`, au plus la date"
+              + " du jour, sans borne d'ancienneté ; le téléphone est facultatif (absent, `null` ou"
+              + " vide efface la coordonnée). Une Personne anonymisée ne peut plus être modifiée."
+              + " Une modification sans changement réel renvoie `200` sans écriture ni entrée"
+              + " d'audit ; toute modification effective est tracée dans le journal d'audit"
+              + " (`PERSON_UPDATED`) avec les seuls noms des champs modifiés. Endpoint"
+              + " self-service : un jeton valide et un Compte utilisateur actif suffisent.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -80,7 +83,7 @@ public class MyProfileController {
         responseCode = "400",
         description =
             "Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,"
-                + " `TOO_LONG`) ou requête mal formée (`INVALID_REQUEST`).",
+                + " `TOO_LONG`, `INVALID_BIRTH_DATE`) ou requête mal formée (`INVALID_REQUEST`).",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "401",
