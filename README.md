@@ -607,7 +607,11 @@ PR, validations lourdes à la demande (workflows GitHub Actions manuels `e2e-com
   `admin.premier@example.test`), démarre les services cœur et exécute
   `web/e2e/compose/journey.spec.ts` : activation par e-mail (Mailpit), MFA TOTP Keycloak, création
   d'une Personne, invitation d'un Compte utilisateur, `200`/`403`/`401`, révocation de sessions,
-  journal d'audit, arabe/RTL, historique des connexions via le SPI Keycloak et en-têtes nginx. La
+  journal d'audit, arabe/RTL, historique des connexions via le SPI Keycloak, changement d'e-mail
+  vérifié de bout en bout (demande depuis Mon profil, e-mail de vérification à la nouvelle adresse et
+  notification sans lien à l'ancienne capturés dans Mailpit, confirmation publique
+  `/confirmer-email?token=...`, session révoquée, connexion avec la nouvelle adresse et refus de
+  l'ancienne, audit `PERSON_UPDATED` `fields=email`) et en-têtes nginx. La
   fumée `npm run test:e2e` ignore `compose/**` et `perf/**`.
 - **Playwright rapide par PR** : `npm run test:e2e` (job `e2e`) exécute la fumée et des parcours
   sans Docker avec API interceptée (`page.route`) : écran de connexion vers l'autorisation OIDC,
