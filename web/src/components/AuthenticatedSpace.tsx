@@ -150,6 +150,9 @@ function AuthenticatedRoute({
           accountApi={accountApi}
           accessToken={accessToken}
           personId={route.personId}
+          canUpdate={isAdmin}
+          permissionApi={permissionApi}
+          profiles={profile.profiles}
           onBack={() => {
             onNavigate({ name: 'persons' });
           }}

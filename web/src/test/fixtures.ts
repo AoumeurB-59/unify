@@ -83,6 +83,8 @@ export const TEST_PERSON: Person = {
   birthDate: '1990-05-12',
   email: 'marie.dupont@example.test',
   phone: '+33 6 12 34 56 78',
+  pendingEmail: null,
+  pendingEmailExpiresAt: null,
 };
 
 export function makePerson(overrides: Partial<Person> = {}): Person {
@@ -107,6 +109,12 @@ export function makePersonApi(overrides: Partial<PersonApi> = {}): PersonApi {
     createPerson: vi.fn<PersonApi['createPerson']>().mockResolvedValue(TEST_PERSON),
     updatePerson: vi.fn<PersonApi['updatePerson']>().mockResolvedValue(TEST_PERSON),
     anonymizePerson: vi.fn<PersonApi['anonymizePerson']>().mockResolvedValue(TEST_PERSON),
+    requestPersonEmailChange: vi
+      .fn<PersonApi['requestPersonEmailChange']>()
+      .mockResolvedValue({ type: 'updated', person: TEST_PERSON }),
+    cancelPersonEmailChange: vi
+      .fn<PersonApi['cancelPersonEmailChange']>()
+      .mockResolvedValue(undefined),
     ...overrides,
   };
 }
