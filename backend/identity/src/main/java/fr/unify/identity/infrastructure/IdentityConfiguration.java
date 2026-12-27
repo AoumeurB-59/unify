@@ -5,6 +5,7 @@ import fr.unify.identity.application.AssignProfileUseCase;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.AuditLogRepository;
 import fr.unify.identity.application.BootstrapFirstAdministratorUseCase;
+import fr.unify.identity.application.CancelAdministrativeEmailChangeUseCase;
 import fr.unify.identity.application.CancelEmailChangeUseCase;
 import fr.unify.identity.application.ConfirmEmailChangeUseCase;
 import fr.unify.identity.application.CorrelationIdPort;
@@ -28,6 +29,7 @@ import fr.unify.identity.application.PermissionCatalogPort;
 import fr.unify.identity.application.PermissionMatrixChangeRepository;
 import fr.unify.identity.application.PermissionMatrixRepository;
 import fr.unify.identity.application.PersonDirectoryPort;
+import fr.unify.identity.application.PersonEmailAvailabilityUseCase;
 import fr.unify.identity.application.PersonEmailDirectoryPort;
 import fr.unify.identity.application.PersonEmailUpdatePort;
 import fr.unify.identity.application.PersonProfileUpdatePort;
@@ -39,6 +41,7 @@ import fr.unify.identity.application.ReactivateAccountUseCase;
 import fr.unify.identity.application.RecordAuditEntryUseCase;
 import fr.unify.identity.application.RecordAuthenticationEventUseCase;
 import fr.unify.identity.application.RemoveProfileUseCase;
+import fr.unify.identity.application.RequestAdministrativeEmailChangeUseCase;
 import fr.unify.identity.application.RequestEmailChangeUseCase;
 import fr.unify.identity.application.ResendInvitationUseCase;
 import fr.unify.identity.application.RevokeAccountSessionsUseCase;
@@ -216,6 +219,33 @@ public class IdentityConfiguration {
   }
 
   @Bean
+  RequestAdministrativeEmailChangeUseCase requestAdministrativeEmailChangeUseCase(
+      UserAccountRepository accounts,
+      PersonEmailDirectoryPort personEmails,
+      IdentityProviderPort identityProvider,
+      EmailChangeRequestRepository requests,
+      AuditLogRecorder auditLog,
+      DomainEventPublisher events,
+      Clock auditClock) {
+    return new RequestAdministrativeEmailChangeUseCase(
+        accounts, personEmails, identityProvider, requests, auditLog, events, auditClock);
+  }
+
+  @Bean
+  CancelAdministrativeEmailChangeUseCase cancelAdministrativeEmailChangeUseCase(
+      EmailChangeRequestRepository requests, AuditLogRecorder auditLog, Clock auditClock) {
+    return new CancelAdministrativeEmailChangeUseCase(requests, auditLog, auditClock);
+  }
+
+  @Bean
+  PersonEmailAvailabilityUseCase personEmailAvailabilityUseCase(
+      EmailChangeRequestRepository requests,
+      IdentityProviderPort identityProvider,
+      Clock auditClock) {
+    return new PersonEmailAvailabilityUseCase(requests, identityProvider, auditClock);
+  }
+
+  @Bean
   ConfirmEmailChangeUseCase confirmEmailChangeUseCase(
       EmailChangeRequestRepository requests,
       UserAccountRepository accounts,
@@ -280,11 +310,12 @@ public class IdentityConfiguration {
   DeleteUserAccountUseCase deleteUserAccountUseCase(
       UserAccountRepository accounts,
       IdentityProviderPort identityProvider,
+      EmailChangeRequestRepository emailChanges,
       AuthorizationPort authorization,
       CurrentSubjectPort currentSubject,
       AuditLogRecorder auditLog) {
     return new DeleteUserAccountUseCase(
-        accounts, identityProvider, authorization, currentSubject, auditLog);
+        accounts, identityProvider, emailChanges, authorization, currentSubject, auditLog);
   }
 
   @Bean

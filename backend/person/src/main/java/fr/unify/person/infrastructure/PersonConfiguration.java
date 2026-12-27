@@ -1,6 +1,7 @@
 package fr.unify.person.infrastructure;
 
 import fr.unify.person.application.AnonymizePersonUseCase;
+import fr.unify.person.application.CancelPersonEmailChangeUseCase;
 import fr.unify.person.application.ChangePersonEmailUseCase;
 import fr.unify.person.application.CreatePersonUseCase;
 import fr.unify.person.application.CurrentActorPort;
@@ -10,8 +11,10 @@ import fr.unify.person.application.LinkedAccountAnonymizationPort;
 import fr.unify.person.application.LinkedEmailChangeCleanupPort;
 import fr.unify.person.application.ListPersonsUseCase;
 import fr.unify.person.application.PersonAuditPort;
+import fr.unify.person.application.PersonEmailAdministrationPort;
 import fr.unify.person.application.PersonRepository;
 import fr.unify.person.application.PersonUpdateAuditPort;
+import fr.unify.person.application.RequestPersonEmailChangeUseCase;
 import fr.unify.person.application.UpdatePersonDetailsUseCase;
 import fr.unify.person.application.UpdatePersonUseCase;
 import fr.unify.shared.application.AuthorizationPort;
@@ -72,5 +75,27 @@ public class PersonConfiguration {
   @Bean
   ChangePersonEmailUseCase changePersonEmailUseCase(PersonRepository repository) {
     return new ChangePersonEmailUseCase(repository);
+  }
+
+  @Bean
+  RequestPersonEmailChangeUseCase requestPersonEmailChangeUseCase(
+      PersonRepository repository,
+      AuthorizationPort authorization,
+      CurrentActorPort currentActor,
+      PersonUpdateAuditPort audit,
+      PersonEmailAdministrationPort emailAdministration,
+      LinkedEmailChangeCleanupPort pendingEmailChanges) {
+    return new RequestPersonEmailChangeUseCase(
+        repository, authorization, currentActor, audit, emailAdministration, pendingEmailChanges);
+  }
+
+  @Bean
+  CancelPersonEmailChangeUseCase cancelPersonEmailChangeUseCase(
+      PersonRepository repository,
+      AuthorizationPort authorization,
+      CurrentActorPort currentActor,
+      PersonEmailAdministrationPort emailAdministration) {
+    return new CancelPersonEmailChangeUseCase(
+        repository, authorization, currentActor, emailAdministration);
   }
 }

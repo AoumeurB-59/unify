@@ -2,14 +2,18 @@ package fr.unify.app;
 
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
+import fr.unify.identity.application.CancelAdministrativeEmailChangeUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.EmailChangeRequestRepository;
+import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.application.InvalidPersonDraftException;
+import fr.unify.identity.application.PendingEmailChangeLookup;
 import fr.unify.identity.application.PersonDirectoryPort;
 import fr.unify.identity.application.PersonDraft;
 import fr.unify.identity.application.PersonEmailAlreadyExistsException;
+import fr.unify.identity.application.PersonEmailAvailabilityUseCase;
 import fr.unify.identity.application.PersonEmailDirectoryPort;
 import fr.unify.identity.application.PersonEmailInfo;
 import fr.unify.identity.application.PersonEmailUpdatePort;
@@ -25,8 +29,12 @@ import fr.unify.identity.application.PersonSearchMatcher;
 import fr.unify.identity.application.PersonSearchPort;
 import fr.unify.identity.application.PersonSummary;
 import fr.unify.identity.application.PseudonymPersonDirectoryPort;
+import fr.unify.identity.application.RequestAdministrativeEmailChangeUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AuditEventType;
+import fr.unify.identity.domain.EmailChangeRequest;
+import fr.unify.identity.domain.EmailChangeRequestValidationException;
+import fr.unify.identity.domain.EmailChangeTarget;
 import fr.unify.person.application.ChangePersonEmailUseCase;
 import fr.unify.person.application.CurrentActorPort;
 import fr.unify.person.application.DuplicatePersonEmailException;
@@ -34,14 +42,20 @@ import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.LinkedAccountAnonymizationPort;
 import fr.unify.person.application.LinkedEmailChangeCleanupPort;
 import fr.unify.person.application.NewPerson;
+import fr.unify.person.application.PendingEmailChangeView;
 import fr.unify.person.application.PersonAuditPort;
+import fr.unify.person.application.PersonEmailAdministrationPort;
+import fr.unify.person.application.PersonIdentityProviderUnavailableException;
 import fr.unify.person.application.PersonNotFoundException;
+import fr.unify.person.application.PersonPendingEmailPort;
 import fr.unify.person.application.PersonRepository;
 import fr.unify.person.application.PersonUpdateAuditPort;
 import fr.unify.person.application.UpdatePerson;
 import fr.unify.person.application.UpdatePersonDetailsUseCase;
+import fr.unify.person.application.ValidatedEmailChange;
 import fr.unify.person.domain.Person;
 import fr.unify.person.domain.PersonAnonymizedException;
+import fr.unify.person.domain.PersonFieldError;
 import fr.unify.person.domain.PersonUpdate;
 import fr.unify.person.domain.PersonValidationException;
 import java.util.HashMap;
@@ -183,6 +197,78 @@ class IdentityPersonBridgeConfiguration {
   LinkedEmailChangeCleanupPort linkedEmailChangeCleanupPort(
       EmailChangeRequestRepository emailChanges) {
     return emailChanges::deleteByPersonId;
+  }
+
+  @Bean
+  PersonPendingEmailPort personPendingEmailPort(PendingEmailChangeLookup lookup) {
+    return personId ->
+        lookup
+            .find(personId)
+            .map(pending ->
+                new PendingEmailChangeView(
+                    pending.pendingEmail(), pending.pendingEmailExpiresAt()));
+  }
+
+  @Bean
+  PersonEmailAdministrationPort personEmailAdministrationPort(
+      UserAccountRepository accounts,
+      RequestAdministrativeEmailChangeUseCase requestEmailChange,
+      CancelAdministrativeEmailChangeUseCase cancelEmailChange,
+      PersonEmailAvailabilityUseCase emailAvailability) {
+    return new PersonEmailAdministrationPort() {
+      @Override
+      public ValidatedEmailChange validateEmailChange(String email, String language) {
+        try {
+          EmailChangeTarget target = EmailChangeRequest.validateTarget(email, language);
+          return new ValidatedEmailChange(target.email(), target.language().code());
+        } catch (EmailChangeRequestValidationException exception) {
+          List<PersonFieldError> errors =
+              exception.errors().stream()
+                  .map(error -> new PersonFieldError(error.field(), error.code()))
+                  .toList();
+          throw new PersonValidationException(errors);
+        }
+      }
+
+      @Override
+      public boolean hasLinkedAccount(UUID personId) {
+        return accounts.existsByPersonId(personId);
+      }
+
+      @Override
+      public java.util.Optional<PendingEmailChangeView> requestDeferredEmailChange(
+          UUID personId, ValidatedEmailChange validated, String actor) {
+        try {
+          return requestEmailChange
+              .request(personId, validated.email(), validated.language(), actor)
+              .map(pending ->
+                  new PendingEmailChangeView(
+                      pending.pendingEmail(), pending.pendingEmailExpiresAt()));
+        } catch (PersonEmailAlreadyExistsException exception) {
+          throw new DuplicatePersonEmailException(validated.email());
+        } catch (PersonProfileAnonymizedException exception) {
+          throw new PersonAnonymizedException(personId);
+        } catch (fr.unify.identity.application.PersonNotFoundException exception) {
+          throw new PersonNotFoundException(personId);
+        } catch (IdentityProviderException exception) {
+          throw new PersonIdentityProviderUnavailableException();
+        }
+      }
+
+      @Override
+      public void cancelPendingEmailChange(UUID personId, String actor) {
+        cancelEmailChange.cancel(personId, actor);
+      }
+
+      @Override
+      public boolean isEmailTakenOutside(UUID personId, String email) {
+        try {
+          return emailAvailability.isTakenOutsidePerson(email, personId);
+        } catch (IdentityProviderException exception) {
+          throw new PersonIdentityProviderUnavailableException();
+        }
+      }
+    };
   }
 
   private static PersonSummary findOrCreate(

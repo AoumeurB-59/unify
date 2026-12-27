@@ -14,6 +14,8 @@ const PERSON = {
   birthDate: '1990-05-12',
   email: 'marie.dupont@example.test',
   phone: '+33 6 12 34 56 78',
+  pendingEmail: null,
+  pendingEmailExpiresAt: null,
 };
 
 const PAGE = {
@@ -43,6 +45,8 @@ describe('parsePerson', () => {
     expect(() => parsePerson({ ...PERSON, id: 42 })).toThrow(PersonApiError);
     expect(() => parsePerson({ ...PERSON, phone: undefined })).toThrow(PersonApiError);
     expect(() => parsePerson({ ...PERSON, lastName: null })).toThrow(PersonApiError);
+    expect(() => parsePerson({ ...PERSON, pendingEmail: undefined })).toThrow(PersonApiError);
+    expect(() => parsePerson({ ...PERSON, pendingEmailExpiresAt: 12 })).toThrow(PersonApiError);
   });
 });
 
@@ -228,6 +232,96 @@ describe('HttpPersonApi', () => {
       status: 400,
       code: 'VALIDATION_ERROR',
       details: [{ field: 'lastName', code: 'REQUIRED' }],
+    });
+  });
+
+  it('demande un changement d’e-mail différé et lit l’adresse en attente', async () => {
+    const pending = {
+      pendingEmail: 'nouvelle@example.test',
+      pendingEmailExpiresAt: '2026-12-27T10:00:00Z',
+    };
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(pending, 202));
+    const api = new HttpPersonApi('http://api.example.test', fetchImpl);
+
+    await expect(
+      api.requestPersonEmailChange('jeton-123', 'id/a', {
+        email: 'nouvelle@example.test',
+        language: 'ar',
+      }),
+    ).resolves.toEqual({ type: 'pending', pending });
+    expect(fetchImpl).toHaveBeenCalledWith('http://api.example.test/api/v1/persons/id%2Fa/email', {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        Authorization: 'Bearer jeton-123',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email: 'nouvelle@example.test', language: 'ar' }),
+    });
+  });
+
+  it('modifie directement l’e-mail d’une Personne sans Compte utilisateur', async () => {
+    const updated = { ...PERSON, email: 'directe@example.test' };
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(updated));
+    const api = new HttpPersonApi('http://api.example.test', fetchImpl);
+
+    await expect(
+      api.requestPersonEmailChange('jeton-123', PERSON.id, {
+        email: 'directe@example.test',
+        language: 'fr',
+      }),
+    ).resolves.toEqual({ type: 'updated', person: updated });
+  });
+
+  it('traite une adresse inchangée comme un no-op sans contenu', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(new Response(null, { status: 204 }));
+    const api = new HttpPersonApi('http://api.example.test', fetchImpl);
+
+    await expect(
+      api.requestPersonEmailChange('jeton-123', PERSON.id, {
+        email: PERSON.email,
+        language: 'fr',
+      }),
+    ).resolves.toEqual({ type: 'unchanged' });
+  });
+
+  it('annule une demande de changement d’e-mail', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(new Response(null, { status: 204 }));
+    const api = new HttpPersonApi('http://api.example.test', fetchImpl);
+
+    await expect(api.cancelPersonEmailChange('jeton-123', 'id/a')).resolves.toBeUndefined();
+    expect(fetchImpl).toHaveBeenCalledWith('http://api.example.test/api/v1/persons/id%2Fa/email', {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Authorization: 'Bearer jeton-123',
+      },
+    });
+  });
+
+  it('propage les erreurs métier de changement d’e-mail', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(
+      jsonResponse(
+        {
+          code: 'PERSON_EMAIL_ALREADY_EXISTS',
+          message: 'Une Personne utilise déjà cet e-mail.',
+          details: [],
+        },
+        409,
+      ),
+    );
+    const api = new HttpPersonApi('http://api.example.test', fetchImpl);
+
+    await expect(
+      api.requestPersonEmailChange('jeton-123', PERSON.id, {
+        email: 'prise@example.test',
+        language: 'fr',
+      }),
+    ).rejects.toMatchObject({
+      name: 'PersonApiError',
+      status: 409,
+      code: 'PERSON_EMAIL_ALREADY_EXISTS',
+      details: [],
     });
   });
 

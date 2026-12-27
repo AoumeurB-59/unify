@@ -1,3 +1,4 @@
+import type { Language } from '../i18n/translations';
 import { apiConfig, type FetchLike } from './config';
 import { parseFieldErrorDetails, type FieldErrorDetail } from './errors';
 
@@ -13,6 +14,8 @@ export interface Person {
   birthDate: string;
   email: string;
   phone: string | null;
+  pendingEmail: string | null;
+  pendingEmailExpiresAt: string | null;
 }
 
 export interface PersonPage {
@@ -44,12 +47,33 @@ export interface UpdatePersonInput {
   phone: string | null;
 }
 
+export interface UpdatePersonEmailInput {
+  email: string;
+  language: Language;
+}
+
+export interface PersonPendingEmailChange {
+  pendingEmail: string;
+  pendingEmailExpiresAt: string;
+}
+
+export type PersonEmailChangeResult =
+  | { type: 'updated'; person: Person }
+  | { type: 'pending'; pending: PersonPendingEmailChange }
+  | { type: 'unchanged' };
+
 export interface PersonApi {
   listPersons: (accessToken: string, params?: PersonSearchParams) => Promise<PersonPage>;
   getPerson: (accessToken: string, id: string) => Promise<Person>;
   createPerson: (accessToken: string, input: CreatePersonInput) => Promise<Person>;
   updatePerson: (accessToken: string, id: string, input: UpdatePersonInput) => Promise<Person>;
   anonymizePerson: (accessToken: string, id: string) => Promise<Person>;
+  requestPersonEmailChange: (
+    accessToken: string,
+    id: string,
+    input: UpdatePersonEmailInput,
+  ) => Promise<PersonEmailChangeResult>;
+  cancelPersonEmailChange: (accessToken: string, id: string) => Promise<void>;
 }
 
 export const DEFAULT_PERSON_PAGE_SIZE = 20;
@@ -101,6 +125,17 @@ function parsePhone(record: Record<string, unknown>): string | null {
   return value;
 }
 
+function parseNullableString(record: Record<string, unknown>, field: string): string | null {
+  const value = record[field];
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    throw invalidResponse();
+  }
+  return value;
+}
+
 export function parsePerson(value: unknown): Person {
   if (!isRecord(value)) {
     throw invalidResponse();
@@ -112,6 +147,18 @@ export function parsePerson(value: unknown): Person {
     birthDate: requireString(value, 'birthDate'),
     email: requireString(value, 'email'),
     phone: parsePhone(value),
+    pendingEmail: parseNullableString(value, 'pendingEmail'),
+    pendingEmailExpiresAt: parseNullableString(value, 'pendingEmailExpiresAt'),
+  };
+}
+
+export function parsePersonPendingEmailChange(value: unknown): PersonPendingEmailChange {
+  if (!isRecord(value)) {
+    throw invalidResponse();
+  }
+  return {
+    pendingEmail: requireString(value, 'pendingEmail'),
+    pendingEmailExpiresAt: requireString(value, 'pendingEmailExpiresAt'),
   };
 }
 
@@ -252,6 +299,45 @@ export class HttpPersonApi implements PersonApi {
     }
     const body: unknown = await response.json();
     return parsePerson(body);
+  }
+
+  async requestPersonEmailChange(
+    accessToken: string,
+    id: string,
+    input: UpdatePersonEmailInput,
+  ): Promise<PersonEmailChangeResult> {
+    const response = await this.fetchImpl(
+      `${this.baseUrl}/api/v1/persons/${encodeURIComponent(id)}/email`,
+      {
+        method: 'PUT',
+        headers: buildHeaders(accessToken, true),
+        body: JSON.stringify({ email: input.email, language: input.language }),
+      },
+    );
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    if (response.status === 204) {
+      return { type: 'unchanged' };
+    }
+    const body: unknown = await response.json();
+    if (response.status === 202) {
+      return { type: 'pending', pending: parsePersonPendingEmailChange(body) };
+    }
+    return { type: 'updated', person: parsePerson(body) };
+  }
+
+  async cancelPersonEmailChange(accessToken: string, id: string): Promise<void> {
+    const response = await this.fetchImpl(
+      `${this.baseUrl}/api/v1/persons/${encodeURIComponent(id)}/email`,
+      {
+        method: 'DELETE',
+        headers: buildHeaders(accessToken),
+      },
+    );
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
   }
 }
 

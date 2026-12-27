@@ -28,6 +28,15 @@ export const DEFAULT_PROFILE: FakeProfile = {
   profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
 };
 
+export const ADMIN_PERSON = {
+  id: '00000000-0000-0000-0000-000000000010',
+  lastName: 'Dupont',
+  firstName: 'Marie',
+  birthDate: '1990-05-12',
+  email: 'marie.dupont@example.test',
+  phone: '+33 6 12 34 56 78',
+};
+
 export async function mockKeycloak(page: Page): Promise<void> {
   await page.route('http://localhost:8180/**', async (route: Route) => {
     const url = route.request().url();
@@ -128,31 +137,12 @@ export async function mockApi(page: Page, profile: FakeProfile = DEFAULT_PROFILE
     if (method === 'PUT') {
       const payload = route.request().postDataJSON() as Record<string, unknown> | null;
       const rawEmail = payload?.email;
-      if (typeof rawEmail !== 'string' || rawEmail.trim().length === 0) {
-        await route.fulfill({
-          status: 400,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            code: 'VALIDATION_ERROR',
-            message: 'La requête contient des champs invalides.',
-            details: [{ field: 'email', code: 'REQUIRED' }],
-          }),
-        });
+      const validationCode = emailValidationCode(rawEmail);
+      if (validationCode !== null) {
+        await respondEmailValidationError(route, validationCode);
         return;
       }
-      const normalized = rawEmail.trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-        await route.fulfill({
-          status: 400,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            code: 'VALIDATION_ERROR',
-            message: 'La requête contient des champs invalides.',
-            details: [{ field: 'email', code: 'INVALID_EMAIL' }],
-          }),
-        });
-        return;
-      }
+      const normalized = (rawEmail as string).trim().toLowerCase();
       if (normalized === currentProfile.email) {
         await route.fulfill({ status: 204 });
         return;
@@ -207,6 +197,182 @@ export async function mockApi(page: Page, profile: FakeProfile = DEFAULT_PROFILE
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify(currentProfile),
+    });
+  });
+}
+
+export interface FakePersonAccount {
+  id: string;
+  personId: string;
+  status: 'ACTIVE' | 'DISABLED';
+  invitationStatus: 'PENDING' | 'ACCEPTED';
+  profiles: string[];
+  createdAt: string;
+}
+
+export const DEFAULT_PERSON_ACCOUNT: FakePersonAccount = {
+  id: '33333333-3333-3333-3333-333333333333',
+  personId: '00000000-0000-0000-0000-000000000010',
+  status: 'ACTIVE',
+  invitationStatus: 'ACCEPTED',
+  profiles: ['ELEVE_ADHERENT'],
+  createdAt: '2026-01-15T09:30:00Z',
+};
+
+interface FakePerson {
+  id: string;
+  lastName: string;
+  firstName: string;
+  birthDate: string;
+  email: string;
+  phone: string | null;
+  pendingEmail: string | null;
+  pendingEmailExpiresAt: string | null;
+}
+
+type FakePersonInput = Omit<FakePerson, 'pendingEmail' | 'pendingEmailExpiresAt'> & {
+  pendingEmail?: string | null;
+  pendingEmailExpiresAt?: string | null;
+};
+
+const FAKE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function stringOr(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function personWithUpdate(
+  current: FakePerson,
+  payload: Record<string, unknown> | null,
+): FakePerson {
+  return {
+    ...current,
+    lastName: stringOr(payload?.lastName, current.lastName),
+    firstName: stringOr(payload?.firstName, current.firstName),
+    birthDate: stringOr(payload?.birthDate, current.birthDate),
+    phone: typeof payload?.phone === 'string' ? payload.phone : null,
+  };
+}
+
+function emailValidationCode(rawEmail: unknown): 'REQUIRED' | 'INVALID_EMAIL' | null {
+  if (typeof rawEmail !== 'string' || rawEmail.trim().length === 0) {
+    return 'REQUIRED';
+  }
+  return FAKE_EMAIL_PATTERN.test(rawEmail.trim().toLowerCase()) ? null : 'INVALID_EMAIL';
+}
+
+async function respondEmailValidationError(route: Route, code: string): Promise<void> {
+  await route.fulfill({
+    status: 400,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      code: 'VALIDATION_ERROR',
+      message: 'La requête contient des champs invalides.',
+      details: [{ field: 'email', code }],
+    }),
+  });
+}
+
+/**
+ * Intercepte les endpoints d'administration d'une Personne (fiche, Compte utilisateur et
+ * changement d'e-mail) pour les parcours Playwright rapides.
+ */
+export async function mockPersonApi(
+  page: Page,
+  person: FakePersonInput,
+  account: FakePersonAccount | null = null,
+): Promise<void> {
+  let currentPerson: FakePerson = {
+    pendingEmail: null,
+    pendingEmailExpiresAt: null,
+    ...person,
+  };
+
+  await page.route('**/api/v1/persons/*', async (route: Route) => {
+    const method = route.request().method();
+    if (method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(currentPerson),
+      });
+      return;
+    }
+    if (method === 'PUT') {
+      const payload = route.request().postDataJSON() as Record<string, unknown> | null;
+      currentPerson = personWithUpdate(currentPerson, payload);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(currentPerson),
+      });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await page.route('**/api/v1/persons/*/account', async (route: Route) => {
+    if (account === null) {
+      await route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: 'ACCOUNT_NOT_FOUND',
+          message: 'Compte utilisateur introuvable.',
+          details: [],
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(account),
+    });
+  });
+
+  await page.route('**/api/v1/persons/*/email', async (route: Route) => {
+    const method = route.request().method();
+    if (method === 'DELETE') {
+      currentPerson = { ...currentPerson, pendingEmail: null, pendingEmailExpiresAt: null };
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    if (method !== 'PUT') {
+      await route.fallback();
+      return;
+    }
+    const payload = route.request().postDataJSON() as Record<string, unknown> | null;
+    const rawEmail = payload?.email;
+    const validationCode = emailValidationCode(rawEmail);
+    if (validationCode !== null) {
+      await respondEmailValidationError(route, validationCode);
+      return;
+    }
+    const normalized = (rawEmail as string).trim().toLowerCase();
+    if (normalized === currentPerson.email) {
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    if (account === null) {
+      currentPerson = { ...currentPerson, email: normalized };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(currentPerson),
+      });
+      return;
+    }
+    const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    currentPerson = {
+      ...currentPerson,
+      pendingEmail: normalized,
+      pendingEmailExpiresAt: expiresAt,
+    };
+    await route.fulfill({
+      status: 202,
+      contentType: 'application/json',
+      body: JSON.stringify({ pendingEmail: normalized, pendingEmailExpiresAt: expiresAt }),
     });
   });
 }

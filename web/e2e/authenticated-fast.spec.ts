@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { mockApi, seedAuthenticatedSession } from './support/fastAuth';
+import {
+  ADMIN_PERSON,
+  DEFAULT_PERSON_ACCOUNT,
+  mockApi,
+  mockPersonApi,
+  seedAuthenticatedSession,
+} from './support/fastAuth';
 
 test('espace authentifié avec API interceptée : tableau de bord puis profil', async ({ page }) => {
   await mockApi(page);
@@ -69,4 +75,57 @@ test('l’espace authentifié permet de demander, renvoyer puis annuler un chang
   await expect(page.getByText('Demande de changement d’e-mail annulée.')).toBeVisible();
   await expect(section.getByText('En attente de vérification')).toHaveCount(0);
   await expect(section.getByText('camille.martin@example.test')).toBeVisible();
+});
+
+test('l’administration d’une Personne avec Compte utilisateur demande, renvoie puis annule un changement d’e-mail', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await mockPersonApi(page, ADMIN_PERSON, DEFAULT_PERSON_ACCOUNT);
+  await seedAuthenticatedSession(page);
+  await page.goto(`/personnes/${ADMIN_PERSON.id}`);
+
+  await expect(page.getByRole('heading', { name: 'Fiche de la Personne' })).toBeVisible();
+  const section = page.getByRole('region', { name: 'Adresse e-mail' });
+  await expect(section.getByText('marie.dupont@example.test').first()).toBeVisible();
+  await section.getByRole('button', { name: 'Modifier l’e-mail' }).click();
+  await section.getByLabel('Nouvelle adresse e-mail').fill('nouvelle.marie@example.test');
+  await section.getByRole('button', { name: 'Enregistrer' }).click();
+
+  await expect(
+    page.getByText(
+      'Demande enregistrée : un e-mail de vérification a été envoyé à la nouvelle adresse.',
+    ),
+  ).toBeVisible();
+  await expect(section.getByText('En attente de vérification')).toBeVisible();
+  await expect(section.getByText('nouvelle.marie@example.test').first()).toBeVisible();
+
+  await section.getByRole('button', { name: 'Renvoyer l’e-mail' }).click();
+  await expect(
+    page.getByText('E-mail de vérification renvoyé à l’adresse en attente.'),
+  ).toBeVisible();
+
+  await section.getByRole('button', { name: 'Annuler la demande' }).click();
+  await expect(page.getByText('Demande de changement d’e-mail annulée.')).toBeVisible();
+  await expect(section.getByText('En attente de vérification')).toHaveCount(0);
+  await expect(section.getByText('marie.dupont@example.test').first()).toBeVisible();
+});
+
+test('l’administration d’une Personne sans Compte utilisateur modifie directement l’e-mail', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await mockPersonApi(page, ADMIN_PERSON, null);
+  await seedAuthenticatedSession(page);
+  await page.goto(`/personnes/${ADMIN_PERSON.id}`);
+
+  const section = page.getByRole('region', { name: 'Adresse e-mail' });
+  await section.getByRole('button', { name: 'Modifier l’e-mail' }).click();
+  await section.getByLabel('Nouvelle adresse e-mail').fill('directe.marie@example.test');
+  await section.getByRole('button', { name: 'Enregistrer' }).click();
+
+  await expect(page.getByText('E-mail mis à jour.')).toBeVisible();
+  await expect(section.getByText('directe.marie@example.test').first()).toBeVisible();
+  await expect(section.getByText('En attente de vérification')).toHaveCount(0);
+  await expect(section.getByRole('button', { name: 'Renvoyer l’e-mail' })).toHaveCount(0);
 });

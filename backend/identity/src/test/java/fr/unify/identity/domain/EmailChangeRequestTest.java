@@ -95,6 +95,24 @@ class EmailChangeRequestTest {
   }
 
   @Test
+  void validatesAndNormalizesTargetWithoutCreatingARequest() {
+    EmailChangeTarget target =
+        EmailChangeRequest.validateTarget("  Nouvelle.Adresse@Example.TEST ", " ar ");
+
+    assertThat(target.email()).isEqualTo("nouvelle.adresse@example.test");
+    assertThat(target.language()).isEqualTo(EmailChangeLanguage.AR);
+
+    assertThatThrownBy(() -> EmailChangeRequest.validateTarget("", "en"))
+        .isInstanceOfSatisfying(
+            EmailChangeRequestValidationException.class,
+            exception ->
+                assertThat(exception.errors())
+                    .containsExactly(
+                        new EmailChangeRequestFieldError("email", "REQUIRED"),
+                        new EmailChangeRequestFieldError("language", "INVALID_LANGUAGE")));
+  }
+
+  @Test
   void rejectsBlankRequester() {
     assertThatThrownBy(() ->
             EmailChangeRequest.create(

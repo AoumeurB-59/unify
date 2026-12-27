@@ -15,7 +15,8 @@ public record PersonPageResponse(
     @Schema(minimum = "0", requiredMode = Schema.RequiredMode.REQUIRED) int totalPages) {
 
   static PersonPageResponse from(PageResult<Person> result) {
-    List<PersonResponse> items = result.items().stream().map(PersonResponse::from).toList();
+    List<PersonResponse> items =
+        result.items().stream().map(person -> PersonResponse.from(person, null)).toList();
     return new PersonPageResponse(
         items, result.page(), result.size(), result.totalElements(), result.totalPages());
   }

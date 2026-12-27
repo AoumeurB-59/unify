@@ -1,12 +1,14 @@
 package fr.unify.identity.infrastructure.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import fr.unify.identity.application.AssignProfileUseCase;
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.DeactivateAccountUseCase;
 import fr.unify.identity.application.DeleteUserAccountUseCase;
+import fr.unify.identity.application.EmailChangeRequestRepository;
 import fr.unify.identity.application.GetUserAccountUseCase;
 import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.IdentityProviderPort;
@@ -247,7 +249,12 @@ class UserAccountControllerTest {
             subject -> {});
     DeleteUserAccountUseCase deleteAccount =
         new DeleteUserAccountUseCase(
-            accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+            accounts,
+            identityProvider,
+            mock(EmailChangeRequestRepository.class),
+            authorization,
+            () -> Optional.of(ADMIN_SUBJECT),
+            auditLog);
     client =
         RestTestClient.bindToController(
                 new UserAccountController(
