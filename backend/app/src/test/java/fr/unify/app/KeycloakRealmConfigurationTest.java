@@ -30,6 +30,8 @@ class KeycloakRealmConfigurationTest {
     assertThat(realm.path("editUsernameAllowed").asBoolean()).isFalse();
     assertThat(realm.path("loginWithEmailAllowed").asBoolean()).isTrue();
     assertThat(realm.path("registrationEmailAsUsername").asBoolean()).isTrue();
+    assertThat(realm.path("attributes").path("unifyWebBaseUrl").asString())
+        .isEqualTo("${WEB_BASE_URL}");
     assertThat(realm.path("resetPasswordAllowed").asBoolean()).isTrue();
     assertThat(realm.path("verifyEmail").asBoolean()).isTrue();
     assertThat(realm.path("identityProviders").isEmpty()).isTrue();
