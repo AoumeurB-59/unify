@@ -2,10 +2,31 @@ package fr.unify.identity.infrastructure.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import fr.unify.identity.application.AuditEvent;
+import fr.unify.identity.application.AuditLogRecorder;
+import fr.unify.identity.application.DesignSystemThemeFieldError;
+import fr.unify.identity.application.DesignSystemThemeImportPayload;
+import fr.unify.identity.application.DesignSystemThemeRepository;
+import fr.unify.identity.application.ImportDesignSystemThemeUseCase;
 import fr.unify.identity.application.ListDesignSystemThemesUseCase;
+import fr.unify.identity.application.UserAccountRepository;
+import fr.unify.identity.domain.AuditEntry;
 import fr.unify.identity.domain.DesignSystemTheme;
+import fr.unify.identity.domain.IdentityPermissions;
+import fr.unify.identity.domain.Profile;
+import fr.unify.identity.domain.UserAccount;
+import fr.unify.shared.application.AccessDeniedException;
+import fr.unify.shared.application.AuthorizationPort;
+import fr.unify.shared.domain.Permission;
+import fr.unify.shared.infrastructure.rest.ApiExceptionHandler;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
@@ -13,49 +34,140 @@ import tools.jackson.databind.json.JsonMapper;
 
 class DesignSystemThemeControllerTest {
 
+  private static final UUID PERSON_ID = UUID.fromString("00000000-0000-0000-0000-000000000901");
+  private static final String SUBJECT = "subject-theme-admin";
+
   private final JsonMapper json = JsonMapper.builder().build();
+  private final List<DesignSystemTheme> stored = new ArrayList<>();
+  private final List<AuditEvent> auditEvents = new ArrayList<>();
+  private final List<Permission> requiredPermissions = new ArrayList<>();
+  private boolean denied;
+  private boolean labelExists;
+  private DesignSystemThemeImportPayload payload =
+      new DesignSystemThemeImportPayload(
+          "Thème perso", "{\"schemaVersion\":1,\"shape\":{\"radius\":1}}", List.of());
+  private RestTestClient client;
+
+  @BeforeEach
+  void setUp() {
+    stored.add(new DesignSystemTheme("papier-encre", "Papier & Encre", true, true, "{}"));
+    stored.add(
+        new DesignSystemTheme(
+            "ocean",
+            "Océan",
+            true,
+            false,
+            """
+            {"schemaVersion": 1, "shape": {"radius": 0.5}}
+            """));
+    stored.add(
+        new DesignSystemTheme(
+            "zzz",
+            "Thème importé",
+            false,
+            false,
+            """
+            {"schemaVersion": 1, "shape": {"radius": 1}}
+            """));
+    DesignSystemThemeRepository repository =
+        new DesignSystemThemeRepository() {
+          @Override
+          public List<DesignSystemTheme> findAll() {
+            return List.copyOf(stored);
+          }
+
+          @Override
+          public boolean existsByLabelIgnoreCase(String label) {
+            return labelExists;
+          }
+
+          @Override
+          public void save(DesignSystemTheme theme) {
+            stored.add(theme);
+          }
+        };
+    var authorization =
+        (AuthorizationPort)
+            permission -> {
+              requiredPermissions.add(permission);
+              if (denied) {
+                throw new AccessDeniedException("refus");
+              }
+            };
+    UserAccount admin = UserAccount.create(PERSON_ID, SUBJECT, Set.of(Profile.ADMINISTRATEUR));
+    UserAccountRepository accounts =
+        new UserAccountRepository() {
+          @Override
+          public UserAccount save(UserAccount account) {
+            return account;
+          }
+
+          @Override
+          public void delete(UserAccount account) {}
+
+          @Override
+          public Optional<UserAccount> findBySubject(String candidate) {
+            return SUBJECT.equals(candidate) ? Optional.of(admin) : Optional.empty();
+          }
+
+          @Override
+          public Optional<UserAccount> findByPersonId(UUID personId) {
+            return PERSON_ID.equals(personId) ? Optional.of(admin) : Optional.empty();
+          }
+
+          @Override
+          public boolean markInvitationAccepted(UUID accountId) {
+            return false;
+          }
+
+          @Override
+          public boolean existsByPersonId(UUID personId) {
+            return PERSON_ID.equals(personId);
+          }
+
+          @Override
+          public Optional<UserAccount> findAnyByProfile(Profile profile) {
+            return Optional.empty();
+          }
+        };
+    AuditLogRecorder recorder =
+        new AuditLogRecorder() {
+          @Override
+          public AuditEntry record(AuditEvent event) {
+            auditEvents.add(event);
+            return null;
+          }
+
+          @Override
+          public AuditEntry recordAccessDenied(AuditEvent event) {
+            auditEvents.add(event);
+            return null;
+          }
+        };
+    ListDesignSystemThemesUseCase listUseCase =
+        new ListDesignSystemThemesUseCase(repository, authorization);
+    ImportDesignSystemThemeUseCase importUseCase =
+        new ImportDesignSystemThemeUseCase(
+            repository,
+            rawBody -> payload,
+            authorization,
+            () -> Optional.of(SUBJECT),
+            accounts,
+            recorder);
+    client =
+        RestTestClient.bindToController(new DesignSystemThemeController(listUseCase, importUseCase))
+            .configureServer(builder ->
+                builder.setControllerAdvice(
+                    new IdentityExceptionHandler(), new ApiExceptionHandler()))
+            .build();
+  }
 
   @Test
   void returnsThePublicCatalogWithConfigAsJsonObject() {
-    ListDesignSystemThemesUseCase useCase =
-        new ListDesignSystemThemesUseCase(
-            () ->
-                List.of(
-                    new DesignSystemTheme(
-                        "zzz",
-                        "Thème importé",
-                        false,
-                        false,
-                        """
-                        {"schemaVersion": 1, "shape": {"radius": 1}}
-                        """),
-                    new DesignSystemTheme("papier-encre", "Papier & Encre", true, true, "{}"),
-                    new DesignSystemTheme(
-                        "ocean",
-                        "Océan",
-                        true,
-                        false,
-                        """
-                        {"schemaVersion": 1, "shape": {"radius": 0.5}}
-                        """)),
-            permission -> {
-              throw new AssertionError("le catalogue public ne doit exiger aucune permission");
-            });
-    RestTestClient client =
-        RestTestClient.bindToController(new DesignSystemThemeController(useCase)).build();
+    ResponseEntityCapture response = exchangeGet("/api/v1/design-system/catalog", null, 200);
 
-    EntityExchangeResult<String> response =
-        client
-            .get()
-            .uri("/api/v1/design-system/catalog")
-            .exchange()
-            .expectStatus()
-            .isOk()
-            .expectBody(String.class)
-            .returnResult();
-
-    assertThat(response.getResponseHeaders().getFirst("Content-Type")).contains("application/json");
-    JsonNode body = json.readTree(response.getResponseBody());
+    assertThat(response.contentType()).contains("application/json");
+    JsonNode body = response.body();
     assertThat(body.path("defaultThemeKey").asString()).isEqualTo("papier-encre");
     JsonNode themes = body.path("themes");
     assertThat(themes.size()).isEqualTo(3);
@@ -72,5 +184,147 @@ class DesignSystemThemeControllerTest {
     assertThat(themes.get(2).path("key").asString()).isEqualTo("zzz");
     assertThat(themes.get(2).path("builtIn").asBoolean()).isFalse();
     assertThat(themes.get(2).path("config").path("schemaVersion").asInt()).isEqualTo(1);
+    assertThat(requiredPermissions).isEmpty();
   }
+
+  @Test
+  void listsAdministrationThemesAsAnArrayWithReadPermission() {
+    ResponseEntityCapture response = exchangeGet("/api/v1/design-system/themes", null, 200);
+
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_READ);
+    JsonNode body = response.body();
+    assertThat(body.isArray()).isTrue();
+    assertThat(body.size()).isEqualTo(3);
+    assertThat(body.get(0).path("key").asString()).isEqualTo("ocean");
+    assertThat(body.get(2).path("key").asString()).isEqualTo("zzz");
+  }
+
+  @Test
+  void returnsAccessDeniedWhenAdministrationListIsForbidden() {
+    denied = true;
+
+    ResponseEntityCapture response = exchangeGet("/api/v1/design-system/themes", null, 403);
+
+    assertThat(response.body().path("code").asString()).isEqualTo("ACCESS_DENIED");
+  }
+
+  @Test
+  void importsAThemeWithCreatedStatus() {
+    EntityExchangeResult<String> result =
+        client
+            .post()
+            .uri("/api/v1/design-system/themes")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"label\":\"Thème perso\",\"config\":{\"schemaVersion\":1}}")
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
+    JsonNode body = json.readTree(result.getResponseBody());
+    assertThat(body.path("label").asString()).isEqualTo("Thème perso");
+    assertThat(body.path("key").asString()).isNotBlank();
+    assertThat(body.path("builtIn").asBoolean()).isFalse();
+    assertThat(body.path("isDefault").asBoolean()).isFalse();
+    assertThat(body.path("config").path("shape").path("radius").asDouble()).isEqualTo(1.0);
+    assertThat(stored).hasSize(4);
+    assertThat(auditEvents).hasSize(1);
+    assertThat(auditEvents.getFirst().details())
+        .containsEntry("themeKey", body.path("key").asString())
+        .containsEntry("label", "Thème perso");
+  }
+
+  @Test
+  void returnsValidationErrorsForInvalidImport() {
+    payload =
+        new DesignSystemThemeImportPayload(
+            "x".repeat(101),
+            null,
+            List.of(
+                new DesignSystemThemeFieldError(
+                    DesignSystemThemeFieldError.CONFIG,
+                    DesignSystemThemeFieldError.INVALID_THEME_CONFIG)));
+
+    EntityExchangeResult<String> result =
+        client
+            .post()
+            .uri("/api/v1/design-system/themes")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{}")
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = json.readTree(result.getResponseBody());
+    assertThat(body.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(body.path("details").get(0).path("field").asString()).isEqualTo("label");
+    assertThat(body.path("details").get(0).path("code").asString()).isEqualTo("TOO_LONG");
+    assertThat(body.path("details").get(1).path("field").asString()).isEqualTo("config");
+    assertThat(body.path("details").get(1).path("code").asString())
+        .isEqualTo("INVALID_THEME_CONFIG");
+  }
+
+  @Test
+  void returnsConflictForDuplicateLabel() {
+    labelExists = true;
+
+    EntityExchangeResult<String> result =
+        client
+            .post()
+            .uri("/api/v1/design-system/themes")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"label\":\"Océan\",\"config\":{}}")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(result.getResponseBody()).path("code").asString())
+        .isEqualTo("THEME_LABEL_ALREADY_EXISTS");
+  }
+
+  @Test
+  void checksAuthorizationBeforeValidatingTheImportBody() {
+    denied = true;
+    payload = new DesignSystemThemeImportPayload(null, null, List.of());
+
+    EntityExchangeResult<String> result =
+        client
+            .post()
+            .uri("/api/v1/design-system/themes")
+            .contentType(MediaType.TEXT_PLAIN)
+            .body("corps invalide")
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(result.getResponseBody()).path("code").asString())
+        .isEqualTo("ACCESS_DENIED");
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
+  }
+
+  private ResponseEntityCapture exchangeGet(String uri, String token, int expectedStatus) {
+    var request = client.get().uri(uri);
+    if (token != null) {
+      request = request.header("Authorization", "Bearer " + token);
+    }
+    EntityExchangeResult<String> result =
+        request
+            .exchange()
+            .expectStatus()
+            .isEqualTo(expectedStatus)
+            .expectBody(String.class)
+            .returnResult();
+    String contentType = result.getResponseHeaders().getFirst("Content-Type");
+    return new ResponseEntityCapture(json.readTree(result.getResponseBody()), contentType);
+  }
+
+  private record ResponseEntityCapture(JsonNode body, String contentType) {}
 }

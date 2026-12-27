@@ -4,6 +4,7 @@ import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
 import { useEffect, useRef, useState } from 'react';
 import type { UserAccountApi } from '../api/accounts';
 import type { AuditApi } from '../api/audit';
+import type { DesignSystemApi } from '../api/designSystem';
 import type { LoginHistoryApi } from '../api/loginHistory';
 import type { PermissionMatrixApi } from '../api/permissions';
 import type { PersonApi } from '../api/persons';
@@ -13,12 +14,19 @@ import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/translations';
 import { AuditLogPage } from '../pages/AuditLogPage';
 import { DashboardPage } from '../pages/DashboardPage';
+import { DesignSystemThemesPage } from '../pages/DesignSystemThemesPage';
 import { PermissionsMatrixPage } from '../pages/PermissionsMatrixPage';
 import { PersonCreatePage } from '../pages/PersonCreatePage';
 import { PersonDetailPage } from '../pages/PersonDetailPage';
 import { PersonsPage } from '../pages/PersonsPage';
 import { ProfilePage } from '../pages/ProfilePage';
-import { isAuditRoute, isPermissionsRoute, isPersonsRoute, type AppRoute } from '../routing';
+import {
+  isAuditRoute,
+  isDesignSystemRoute,
+  isPermissionsRoute,
+  isPersonsRoute,
+  type AppRoute,
+} from '../routing';
 
 type ProfileErrorReason = 'session' | 'inactive' | 'retryable';
 
@@ -58,6 +66,9 @@ function AccessDeniedPanel({ messageKey }: { messageKey: TranslationKey }) {
 }
 
 function accessDeniedKey(route: AppRoute): TranslationKey {
+  if (isDesignSystemRoute(route)) {
+    return 'designSystem.error.accessDenied';
+  }
   if (isAuditRoute(route)) {
     return 'audit.error.accessDenied';
   }
@@ -67,7 +78,12 @@ function accessDeniedKey(route: AppRoute): TranslationKey {
 }
 
 function isAdminOnlyRoute(route: AppRoute): boolean {
-  return isPersonsRoute(route) || isPermissionsRoute(route) || isAuditRoute(route);
+  return (
+    isPersonsRoute(route) ||
+    isPermissionsRoute(route) ||
+    isAuditRoute(route) ||
+    isDesignSystemRoute(route)
+  );
 }
 
 interface AuthenticatedRouteProps {
@@ -79,6 +95,7 @@ interface AuthenticatedRouteProps {
   permissionApi: PermissionMatrixApi;
   auditApi: AuditApi;
   loginHistoryApi: LoginHistoryApi;
+  designSystemApi: DesignSystemApi;
   accessToken: string;
   onNavigate: (route: AppRoute) => void;
   onProfileUpdated: (profile: UserProfile) => void;
@@ -93,6 +110,7 @@ function AuthenticatedRoute({
   permissionApi,
   auditApi,
   loginHistoryApi,
+  designSystemApi,
   accessToken,
   onNavigate,
   onProfileUpdated,
@@ -116,6 +134,8 @@ function AuthenticatedRoute({
       return <PermissionsMatrixPage permissionApi={permissionApi} accessToken={accessToken} />;
     case 'audit':
       return <AuditLogPage auditApi={auditApi} accessToken={accessToken} />;
+    case 'design-system':
+      return <DesignSystemThemesPage designSystemApi={designSystemApi} accessToken={accessToken} />;
     case 'persons':
       return (
         <PersonsPage
@@ -171,6 +191,7 @@ interface AuthenticatedSpaceProps {
   permissionApi: PermissionMatrixApi;
   auditApi: AuditApi;
   loginHistoryApi: LoginHistoryApi;
+  designSystemApi: DesignSystemApi;
   route: AppRoute;
   onNavigate: (route: AppRoute) => void;
   onSessionCheck: () => Promise<AuthenticatedUser | null>;
@@ -186,6 +207,7 @@ export function AuthenticatedSpace({
   permissionApi,
   auditApi,
   loginHistoryApi,
+  designSystemApi,
   route,
   onNavigate,
   onSessionCheck,
@@ -296,6 +318,7 @@ export function AuthenticatedSpace({
       permissionApi={permissionApi}
       auditApi={auditApi}
       loginHistoryApi={loginHistoryApi}
+      designSystemApi={designSystemApi}
       accessToken={user.accessToken}
       onNavigate={onNavigate}
       onProfileUpdated={handleProfileUpdated}

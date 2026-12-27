@@ -13,6 +13,7 @@ import {
   LayoutDashboardIcon,
   LogOutIcon,
   MenuIcon,
+  PaletteIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   ScrollTextIcon,
@@ -27,6 +28,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/translations';
 import {
   isAuditRoute,
+  isDesignSystemRoute,
   isPermissionsRoute,
   isPersonsRoute,
   pathForRoute,
@@ -43,6 +45,7 @@ const PROFILE_ROUTE: AppRoute = { name: 'profile' };
 const PERSONS_ROUTE: AppRoute = { name: 'persons' };
 const PERMISSIONS_ROUTE: AppRoute = { name: 'permissions' };
 const AUDIT_ROUTE: AppRoute = { name: 'audit' };
+const DESIGN_SYSTEM_ROUTE: AppRoute = { name: 'design-system' };
 
 const PAGE_TITLE_KEYS: Partial<Record<AppRoute['name'], TranslationKey>> = {
   dashboard: 'dashboard.title',
@@ -52,6 +55,7 @@ const PAGE_TITLE_KEYS: Partial<Record<AppRoute['name'], TranslationKey>> = {
   'person-detail': 'persons.detailTitle',
   permissions: 'permissions.title',
   audit: 'audit.title',
+  'design-system': 'designSystem.title',
 };
 
 function pageTitleKey(route: AppRoute): TranslationKey {
@@ -86,6 +90,7 @@ interface RoutePermissions {
   canManagePersons: boolean;
   canManagePermissions: boolean;
   canViewAudit: boolean;
+  canManageDesignSystem: boolean;
 }
 
 interface NavItemProps {
@@ -165,10 +170,12 @@ function SidebarNavigation({
   canManagePersons,
   canManagePermissions,
   canViewAudit,
+  canManageDesignSystem,
 }: SidebarNavigationProps) {
   const { t } = useI18n();
   const idPrefix = useId();
-  const hasAdminLinks = canManagePersons || canManagePermissions || canViewAudit;
+  const hasAdminLinks =
+    canManagePersons || canManagePermissions || canViewAudit || canManageDesignSystem;
 
   return (
     <nav aria-label={t('nav.main')} data-slot="app-navigation" className="space-y-4">
@@ -223,6 +230,16 @@ function SidebarNavigation({
               collapsed={collapsed}
               icon={ScrollTextIcon}
               label={t('nav.audit')}
+              onNavigate={onNavigate}
+            />
+          )}
+          {canManageDesignSystem && (
+            <NavItem
+              route={DESIGN_SYSTEM_ROUTE}
+              current={isDesignSystemRoute(route)}
+              collapsed={collapsed}
+              icon={PaletteIcon}
+              label={t('nav.designSystem')}
               onNavigate={onNavigate}
             />
           )}
@@ -294,6 +311,7 @@ export function AppShell({
   canManagePersons,
   canManagePermissions,
   canViewAudit,
+  canManageDesignSystem,
 }: AppShellProps) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
@@ -302,6 +320,7 @@ export function AppShell({
     canManagePersons,
     canManagePermissions,
     canViewAudit,
+    canManageDesignSystem,
   };
 
   function handleMobileNavigate(nextRoute: AppRoute) {

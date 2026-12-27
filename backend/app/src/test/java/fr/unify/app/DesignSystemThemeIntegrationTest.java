@@ -3,9 +3,24 @@ package fr.unify.app;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import fr.unify.identity.application.AuditLogRepository;
+import fr.unify.identity.application.UserAccountRepository;
+import fr.unify.identity.domain.AuditEntry;
+import fr.unify.identity.domain.AuditEventType;
+import fr.unify.identity.domain.Profile;
+import fr.unify.identity.domain.UserAccount;
+import fr.unify.person.application.PersonRepository;
+import fr.unify.person.domain.Person;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +28,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -22,9 +39,17 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class DesignSystemThemeIntegrationTest extends SharedIntegrationTest {
 
+  private static final String PSEUDONYM_KEY = SharedTestInfrastructure.PSEUDONYM_KEY;
+  private static final String ADMIN_SUBJECT = "subject-theme-admin";
+  private static final String NON_ADMIN_SUBJECT = "subject-theme-non-admin";
+  private static final TestIdentityServer IDENTITY = SharedTestInfrastructure.IDENTITY;
+
   @LocalServerPort private int port;
 
   @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private PersonRepository personRepository;
+  @Autowired private UserAccountRepository userAccountRepository;
+  @Autowired private AuditLogRepository auditLogRepository;
 
   private final JsonMapper json = JsonMapper.builder().build();
   private RestTestClient client;
@@ -311,6 +336,426 @@ class DesignSystemThemeIntegrationTest extends SharedIntegrationTest {
         jdbcTemplate.queryForObject(
             "select has_table_privilege(current_user, ?, ?)", Boolean.class, table, privilege);
     return Boolean.TRUE.equals(result);
+  }
+
+  @Test
+  void listsThemesForAdministrationWithReadPermission() {
+    createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.theme@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+
+    EntityExchangeResult<String> response =
+        client
+            .get()
+            .uri("/api/v1/design-system/themes")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode body = body(response);
+    assertThat(body.isArray()).isTrue();
+    assertThat(body.size()).isEqualTo(4);
+    assertThat(fieldValues(body, "key"))
+        .containsExactly("amethyste", "foret", "ocean", "papier-encre");
+    assertThat(fieldValues(body, "label"))
+        .containsExactly("Améthyste", "Forêt", "Océan", "Papier & Encre");
+    for (JsonNode theme : body) {
+      assertThat(theme.path("builtIn").asBoolean()).isTrue();
+      assertThat(theme.path("config").isObject()).isTrue();
+    }
+    assertThat(body.get(3).path("isDefault").asBoolean()).isTrue();
+  }
+
+  @Test
+  void deniesThemeAdministrationWithoutTokenOrPermissionAndAuditsRefusal() {
+    UUID nonAdminPersonId =
+        createAccount(Profile.ELEVE_ADHERENT, NON_ADMIN_SUBJECT, "eleve.theme@example.test");
+    String token = IDENTITY.tokenFor(NON_ADMIN_SUBJECT);
+
+    client.get().uri("/api/v1/design-system/themes").exchange().expectStatus().isUnauthorized();
+    client
+        .post()
+        .uri("/api/v1/design-system/themes")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body("{\"label\":\"Sans jeton\",\"config\":{}}")
+        .exchange()
+        .expectStatus()
+        .isUnauthorized();
+
+    long before = maxAuditSequence();
+    EntityExchangeResult<String> listDenied =
+        client
+            .get()
+            .uri("/api/v1/design-system/themes")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(listDenied).path("code").asString()).isEqualTo("ACCESS_DENIED");
+
+    EntityExchangeResult<String> importDenied =
+        client
+            .post()
+            .uri("/api/v1/design-system/themes")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"label\":\"\",\"config\":[]}")
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(importDenied).path("code").asString()).isEqualTo("ACCESS_DENIED");
+
+    EntityExchangeResult<String> wrongContentTypeDenied =
+        client
+            .post()
+            .uri("/api/v1/design-system/themes")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .contentType(MediaType.TEXT_PLAIN)
+            .body("corps invalide")
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(wrongContentTypeDenied).path("code").asString()).isEqualTo("ACCESS_DENIED");
+
+    List<AuditEntry> deniedEntries = entriesAfter(before);
+    assertThat(deniedEntries).hasSize(3);
+    assertThat(deniedEntries)
+        .allSatisfy(entry -> {
+          assertThat(entry.eventType()).isEqualTo(AuditEventType.ACCESS_DENIED);
+          assertThat(entry.actor()).isEqualTo(NON_ADMIN_SUBJECT);
+          assertThat(entry.personPseudonym()).isEqualTo(expectedPseudonym(nonAdminPersonId));
+          assertThat(entry.details()).containsEntry("reason", "MISSING_PERMISSION");
+        });
+    assertThat(deniedEntries)
+        .extracting(entry -> entry.details().get("permission"))
+        .containsExactly(
+            "identity/design-system/READ",
+            "identity/design-system/UPDATE",
+            "identity/design-system/UPDATE");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from design_system_themes where built_in = false", Integer.class))
+        .isZero();
+  }
+
+  @Test
+  void importsAValidThemeStoresJsonbAndAuditsIt() {
+    UUID adminPersonId =
+        createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.theme@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    long before = maxAuditSequence();
+
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/design-system/themes")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                """
+                {
+                  "label": "  Thème Perso  ",
+                  "config": {"schemaVersion": 1, "shape": {"radius": 1}}
+                }
+                """)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .expectBody(String.class)
+            .returnResult();
+
+    JsonNode created = body(response);
+    String key = created.path("key").asString();
+    assertThat(key).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    assertThat(created.path("label").asString()).isEqualTo("Thème Perso");
+    assertThat(created.path("builtIn").asBoolean()).isFalse();
+    assertThat(created.path("isDefault").asBoolean()).isFalse();
+    assertThat(created.path("config").path("schemaVersion").asInt()).isEqualTo(1);
+    assertThat(created.path("config").path("shape").path("radius").asDouble()).isEqualTo(1.0);
+
+    Map<String, Object> row =
+        jdbcTemplate.queryForMap(
+            """
+            select label, built_in, is_default, config::text as config, jsonb_typeof(config) as type
+            from design_system_themes where key = ?
+            """,
+            key);
+    assertThat(row.get("label")).isEqualTo("Thème Perso");
+    assertThat(row.get("built_in")).isEqualTo(false);
+    assertThat(row.get("is_default")).isEqualTo(false);
+    assertThat(row.get("type")).isEqualTo("object");
+    assertThat(String.valueOf(row.get("config"))).contains("\"radius\": 1");
+
+    AuditEntry audit = singleEntryAfter(before);
+    assertThat(audit.eventType()).isEqualTo(AuditEventType.DESIGN_SYSTEM_THEME_IMPORTED);
+    assertThat(audit.actor()).isEqualTo(ADMIN_SUBJECT);
+    assertThat(audit.personPseudonym()).isEqualTo(expectedPseudonym(adminPersonId));
+    assertThat(audit.details())
+        .containsEntry("themeKey", key)
+        .containsEntry("label", "Thème Perso");
+    assertThat(audit.hash()).isEqualTo(audit.recalculateHash());
+
+    JsonNode adminList =
+        body(
+            client
+                .get()
+                .uri("/api/v1/design-system/themes")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+    assertThat(adminList.size()).isEqualTo(5);
+    JsonNode imported = adminList.get(4);
+    assertThat(imported.path("key").asString()).isEqualTo(key);
+    assertThat(imported.path("label").asString()).isEqualTo("Thème Perso");
+    assertThat(imported.path("builtIn").asBoolean()).isFalse();
+
+    JsonNode publicCatalog =
+        body(
+            client
+                .get()
+                .uri("/api/v1/design-system/catalog")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+    assertThat(publicCatalog.path("themes").size()).isEqualTo(5);
+  }
+
+  @Test
+  void rollsBackThemeImportWhenAuditWriteFailsInTheSameTransaction() {
+    createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.theme@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    SharedTestInfrastructure.executeAsOwner(
+        """
+        CREATE OR REPLACE FUNCTION fail_design_system_theme_audit() RETURNS trigger AS $$
+        BEGIN
+          IF NEW.event_type = 'DESIGN_SYSTEM_THEME_IMPORTED' THEN
+            RAISE EXCEPTION 'audit indisponible';
+          END IF;
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql
+        """);
+    SharedTestInfrastructure.executeAsOwner(
+        """
+        CREATE TRIGGER trg_fail_design_system_theme_audit
+        BEFORE INSERT ON audit_logs
+        FOR EACH ROW EXECUTE FUNCTION fail_design_system_theme_audit()
+        """);
+    try {
+      client
+          .post()
+          .uri("/api/v1/design-system/themes")
+          .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+          .contentType(MediaType.APPLICATION_JSON)
+          .body("{\"label\":\"Audit bloqué\",\"config\":{\"schemaVersion\":1}}")
+          .exchange()
+          .expectStatus()
+          .is5xxServerError();
+    } finally {
+      SharedTestInfrastructure.executeAsOwner(
+          "DROP TRIGGER IF EXISTS trg_fail_design_system_theme_audit ON audit_logs");
+      SharedTestInfrastructure.executeAsOwner(
+          "DROP FUNCTION IF EXISTS fail_design_system_theme_audit()");
+    }
+
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from design_system_themes where label = 'Audit bloqué'",
+                Integer.class))
+        .isZero();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from audit_logs where event_type = 'DESIGN_SYSTEM_THEME_IMPORTED'",
+                Integer.class))
+        .isZero();
+  }
+
+  @Test
+  void rejectsInvalidImportEnvelopesWithStableValidationCodes() {
+    createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.theme@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    long before = maxAuditSequence();
+    String tooLongConfig =
+        "{\"label\":\"Trop long\",\"config\":{\"padding\":\"" + "x".repeat(65_536) + "\"}}";
+
+    assertValidationError(token, "{}", "label", "REQUIRED");
+    assertValidationError(token, "{\"label\":\"   \",\"config\":{}}", "label", "REQUIRED");
+    assertValidationError(
+        token, "{\"label\":\"" + "a".repeat(101) + "\",\"config\":{}}", "label", "TOO_LONG");
+    assertValidationError(token, "{\"label\":\"Sans config\"}", "config", "INVALID_THEME_CONFIG");
+    assertValidationError(
+        token, "{\"label\":\"Config nulle\",\"config\":null}", "config", "INVALID_THEME_CONFIG");
+    assertValidationError(
+        token, "{\"label\":\"Tableau\",\"config\":[]}", "config", "INVALID_THEME_CONFIG");
+    assertValidationError(
+        token,
+        "{\"label\":\"Version\",\"config\":{\"schemaVersion\":2}}",
+        "config",
+        "UNSUPPORTED_SCHEMA_VERSION");
+    assertValidationError(
+        token,
+        "{\"label\":\"Version texte\",\"config\":{\"schemaVersion\":\"1\"}}",
+        "config",
+        "UNSUPPORTED_SCHEMA_VERSION");
+    assertValidationError(
+        token,
+        "{\"label\":\"Version énorme\",\"config\":{\"schemaVersion\":99999999999999999999}}",
+        "config",
+        "UNSUPPORTED_SCHEMA_VERSION");
+    assertValidationError(token, tooLongConfig, "config", "TOO_LONG");
+    assertValidationError(token, "pas du json", "config", "INVALID_THEME_CONFIG");
+
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from design_system_themes where built_in = false", Integer.class))
+        .isZero();
+    assertThat(entriesAfter(before)).isEmpty();
+  }
+
+  @Test
+  void rejectsDuplicateThemeLabelsIgnoringCaseWithoutAudit() {
+    createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.theme@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    long before = maxAuditSequence();
+
+    client
+        .post()
+        .uri("/api/v1/design-system/themes")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body("{\"label\":\"Thème Perso\",\"config\":{}}")
+        .exchange()
+        .expectStatus()
+        .isCreated();
+    long beforeDuplicate = maxAuditSequence();
+
+    for (String duplicate : List.of("thème perso", "THÈME PERSO", "océan", "PAPIER & ENCRE")) {
+      EntityExchangeResult<String> response =
+          client
+              .post()
+              .uri("/api/v1/design-system/themes")
+              .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+              .contentType(MediaType.APPLICATION_JSON)
+              .body("{\"label\":\"" + duplicate + "\",\"config\":{}}")
+              .exchange()
+              .expectStatus()
+              .isEqualTo(409)
+              .expectBody(String.class)
+              .returnResult();
+      assertThat(body(response).path("code").asString()).isEqualTo("THEME_LABEL_ALREADY_EXISTS");
+    }
+
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from design_system_themes where built_in = false", Integer.class))
+        .isEqualTo(1);
+    assertThat(entriesAfter(before)).hasSize(1);
+    assertThat(entriesAfter(beforeDuplicate)).isEmpty();
+    assertThat(maxAuditSequence() - before).isEqualTo(1);
+  }
+
+  @Test
+  void exposesThemeAdministrationOperationsInTheRuntimeOpenApiDocument() {
+    JsonNode document =
+        body(
+            client
+                .get()
+                .uri("/v3/api-docs")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+
+    JsonNode themesPath = document.path("paths").path("/api/v1/design-system/themes");
+    assertThat(themesPath.path("get").path("operationId").asString())
+        .isEqualTo("listDesignSystemThemes");
+    assertThat(themesPath.path("post").path("operationId").asString())
+        .isEqualTo("importDesignSystemTheme");
+    assertThat(document.path("components").path("schemas").has("DesignSystemThemeImportRequest"))
+        .isTrue();
+    assertThat(
+            document
+                .path("paths")
+                .path("/api/v1/design-system/catalog")
+                .path("get")
+                .path("operationId")
+                .asString())
+        .isEqualTo("getDesignSystemCatalog");
+  }
+
+  private void assertValidationError(String token, String requestBody, String field, String code) {
+    EntityExchangeResult<String> response =
+        client
+            .post()
+            .uri("/api/v1/design-system/themes")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(requestBody)
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody(String.class)
+            .returnResult();
+    JsonNode error = body(response);
+    assertThat(error.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    List<String> details = new ArrayList<>();
+    for (JsonNode detail : error.path("details")) {
+      details.add(detail.path("field").asString() + ":" + detail.path("code").asString());
+    }
+    assertThat(details).contains(field + ":" + code);
+  }
+
+  private UUID createAccount(Profile profile, String subject, String email) {
+    Person person =
+        personRepository.save(
+            Person.create("Theme", "Test", LocalDate.of(1990, 1, 1), email, null));
+    userAccountRepository.save(
+        UserAccount.create(person.id(), subject, Set.of(profile)).acceptInvitation());
+    return person.id();
+  }
+
+  private long maxAuditSequence() {
+    Long value =
+        jdbcTemplate.queryForObject(
+            "select coalesce(max(sequence), 0) from audit_logs", Long.class);
+    return value == null ? 0L : value;
+  }
+
+  private List<AuditEntry> entriesAfter(long sequence) {
+    return auditLogRepository.findAllOrderedBySequence().stream()
+        .filter(entry -> entry.sequence() > sequence)
+        .toList();
+  }
+
+  private AuditEntry singleEntryAfter(long sequence) {
+    List<AuditEntry> entries = entriesAfter(sequence);
+    assertThat(entries).hasSize(1);
+    return entries.get(0);
+  }
+
+  private static String expectedPseudonym(UUID personId) {
+    try {
+      Mac mac = Mac.getInstance("HmacSHA256");
+      mac.init(new SecretKeySpec(PSEUDONYM_KEY.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+      return HexFormat.of()
+          .formatHex(mac.doFinal(personId.toString().getBytes(StandardCharsets.UTF_8)));
+    } catch (Exception exception) {
+      throw new IllegalStateException(exception);
+    }
   }
 
   private static List<String> fieldValues(JsonNode array, String field) {
