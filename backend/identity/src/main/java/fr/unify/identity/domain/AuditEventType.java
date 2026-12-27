@@ -23,7 +23,10 @@ public enum AuditEventType {
   MFA_ENABLED,
   MFA_DISABLED,
   RECOVERY_CODE_USED,
-  PASSWORD_RESET;
+  PASSWORD_RESET,
+  DESIGN_SYSTEM_THEME_IMPORTED,
+  DESIGN_SYSTEM_THEME_DELETED,
+  DESIGN_SYSTEM_DEFAULT_THEME_CHANGED;
 
   /** Indique si le type provient du flux entrant des événements d'authentification Keycloak. */
   public boolean isAuthenticationEvent() {

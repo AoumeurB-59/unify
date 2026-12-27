@@ -24,6 +24,9 @@ const EVENT_LABEL_KEYS: Record<AuditEventType, TranslationKey> = {
   MFA_DISABLED: 'audit.event.MFA_DISABLED',
   RECOVERY_CODE_USED: 'audit.event.RECOVERY_CODE_USED',
   PASSWORD_RESET: 'audit.event.PASSWORD_RESET',
+  DESIGN_SYSTEM_THEME_IMPORTED: 'audit.event.DESIGN_SYSTEM_THEME_IMPORTED',
+  DESIGN_SYSTEM_THEME_DELETED: 'audit.event.DESIGN_SYSTEM_THEME_DELETED',
+  DESIGN_SYSTEM_DEFAULT_THEME_CHANGED: 'audit.event.DESIGN_SYSTEM_DEFAULT_THEME_CHANGED',
 };
 
 export function auditEventLabel(t: Translate, eventType: AuditEventType): string {

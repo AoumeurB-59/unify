@@ -157,3 +157,25 @@ export interface DesignSystemLoadResult {
   status: DesignSystemLoadStatus;
   issues: DesignSystemIssue[];
 }
+
+/** Thème validé du catalogue public, avec sa configuration résolue complète. */
+export interface DesignSystemCatalogTheme {
+  key: string;
+  label: string;
+  builtIn: boolean;
+  isDefault: boolean;
+  config: ResolvedDesignSystem;
+}
+
+export interface DesignSystemCatalog {
+  defaultThemeKey: string | null;
+  themes: DesignSystemCatalogTheme[];
+}
+
+export type DesignSystemCatalogLoadStatus = 'applied' | 'invalid' | 'unavailable' | 'timeout';
+
+export interface DesignSystemCatalogLoadResult {
+  catalog: DesignSystemCatalog;
+  status: DesignSystemCatalogLoadStatus;
+  issues: DesignSystemIssue[];
+}

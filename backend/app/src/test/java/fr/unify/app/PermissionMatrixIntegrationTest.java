@@ -148,8 +148,8 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
     assertThat(matrix.path("profiles").size()).isEqualTo(5);
     assertThat(matrix.path("profiles").get(0).path("profile").asString())
         .isEqualTo("ADMINISTRATEUR");
-    assertThat(matrix.path("profiles").get(0).path("permissions").size()).isEqualTo(11);
-    assertThat(matrix.path("profiles").get(0).path("effectivePermissions").size()).isEqualTo(11);
+    assertThat(matrix.path("profiles").get(0).path("permissions").size()).isEqualTo(13);
+    assertThat(matrix.path("profiles").get(0).path("effectivePermissions").size()).isEqualTo(13);
     for (JsonNode profile : matrix.path("profiles")) {
       if (!profile.path("profile").asString().equals("ADMINISTRATEUR")) {
         assertThat(profile.path("permissions").size()).isZero();
@@ -157,12 +157,16 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
       }
     }
     JsonNode catalog = matrix.path("catalog");
-    assertThat(catalog.size()).isEqualTo(11);
+    assertThat(catalog.size()).isEqualTo(13);
     assertThat(catalog.toString())
         .contains(
             "{\"module\":\"identity\",\"feature\":\"account\",\"action\":\"READ\",\"removable\":false}")
         .contains(
             "{\"module\":\"identity\",\"feature\":\"permission-matrix\",\"action\":\"UPDATE\",\"removable\":false}")
+        .contains(
+            "{\"module\":\"identity\",\"feature\":\"design-system\",\"action\":\"READ\",\"removable\":true}")
+        .contains(
+            "{\"module\":\"identity\",\"feature\":\"design-system\",\"action\":\"UPDATE\",\"removable\":true}")
         .contains(
             "{\"module\":\"person\",\"feature\":\"person\",\"action\":\"READ\",\"removable\":true}")
         .contains(
@@ -180,7 +184,7 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
                 .expectBody(String.class)
                 .returnResult());
     assertThat(effective.path("profile").asString()).isEqualTo("ADMINISTRATEUR");
-    assertThat(effective.path("effectivePermissions").size()).isEqualTo(11);
+    assertThat(effective.path("effectivePermissions").size()).isEqualTo(13);
 
     JsonNode emptyEffective =
         body(
@@ -456,10 +460,55 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
             jdbcTemplate.queryForObject(
                 "select count(*) from profile_permissions where profile = 'ADMINISTRATEUR'",
                 Integer.class))
-        .isEqualTo(11);
+        .isEqualTo(13);
     assertThat(auditLogRepository.findAllOrderedBySequence())
         .filteredOn(entry -> entry.sequence() > before)
         .noneMatch(entry -> entry.eventType() == AuditEventType.PERMISSION_MATRIX_UPDATED);
+  }
+
+  @Test
+  void allowsGrantingAndRevokingNonProtectedDesignSystemPermissions() {
+    createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.matrix@example.test");
+    String adminToken = IDENTITY.tokenFor(ADMIN_SUBJECT);
+
+    JsonNode granted =
+        body(
+            client
+                .post()
+                .uri("/api/v1/permission-matrix/profiles/INTERVENANT/permissions")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(
+                    """
+                    {"module": "identity", "feature": "design-system", "action": "READ"}
+                    """)
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(String.class)
+                .returnResult());
+    assertThat(granted.path("permissions").toString())
+        .isEqualTo(
+            "[{\"module\":\"identity\",\"feature\":\"design-system\",\"action\":\"READ\",\"removable\":true}]");
+
+    JsonNode revoked =
+        body(
+            client
+                .delete()
+                .uri(
+                    "/api/v1/permission-matrix/profiles/INTERVENANT/permissions/identity/design-system/READ")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+    assertThat(revoked.path("permissions").size()).isZero();
+    assertThat(
+            auditLogRepository.findAllOrderedBySequence().stream()
+                .filter(entry -> entry.eventType() == AuditEventType.PERMISSION_MATRIX_UPDATED)
+                .count())
+        .isEqualTo(2);
   }
 
   @Test
@@ -651,6 +700,8 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
             new String[] {"identity", "audit", "READ"},
             new String[] {"identity", "permission-matrix", "READ"},
             new String[] {"identity", "permission-matrix", "UPDATE"},
+            new String[] {"identity", "design-system", "READ"},
+            new String[] {"identity", "design-system", "UPDATE"},
             new String[] {"person", "person", "READ"},
             new String[] {"person", "person", "CREATE"},
             new String[] {"person", "person", "UPDATE"},

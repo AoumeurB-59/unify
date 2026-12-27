@@ -37,6 +37,7 @@ class SecurityConfigurationTest {
   @Test
   void allowsPublicEndpointsWithoutToken() {
     restTestClient.get().uri("/api/v1/health").exchange().expectStatus().isOk();
+    restTestClient.get().uri("/api/v1/design-system/catalog").exchange().expectStatus().isOk();
     restTestClient.get().uri("/v3/api-docs").exchange().expectStatus().isOk();
     restTestClient.get().uri("/actuator/health/readiness").exchange().expectStatus().isOk();
   }
@@ -114,6 +115,11 @@ class SecurityConfigurationTest {
     @GetMapping("/api/v1/health")
     String health() {
       return "UP";
+    }
+
+    @GetMapping("/api/v1/design-system/catalog")
+    String catalog() {
+      return "{}";
     }
 
     @GetMapping("/v3/api-docs")

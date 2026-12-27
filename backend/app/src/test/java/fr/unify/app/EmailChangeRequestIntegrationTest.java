@@ -132,7 +132,7 @@ class EmailChangeRequestIntegrationTest extends SharedIntegrationTest {
         .contains("ix_email_change_requests_token_hash", "ix_email_change_requests_expires_at");
     assertThat(auditConstraint)
         .contains("PERSON_EMAIL_CHANGE_REQUESTED", "PERSON_EMAIL_CHANGE_CANCELLED");
-    assertThat(permissionCount).isEqualTo(11);
+    assertThat(permissionCount).isEqualTo(13);
     assertThat(permissions)
         .noneMatch(row ->
             String.valueOf(row.get("feature")).contains("email")

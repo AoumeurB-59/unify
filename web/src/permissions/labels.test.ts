@@ -18,6 +18,16 @@ describe('permissionLabel', () => {
     );
   });
 
+  it('localise les permissions d’administration du design system', () => {
+    const permission = { module: 'identity', feature: 'design-system', action: 'UPDATE' } as const;
+    expect(permissionLabel(translator('fr'), permission)).toBe(
+      'Identité — Thèmes du design system — Modifier',
+    );
+    expect(permissionLabel(translator('ar'), permission)).toBe(
+      'الهوية — مظاهر نظام التصميم — تعديل',
+    );
+  });
+
   it('retombe sur les identifiants bruts pour un module ou une fonctionnalité inconnue', () => {
     const fr = translator('fr');
     expect(permissionLabel(fr, { module: 'inconnu', feature: 'x', action: 'UPDATE' })).toBe(
