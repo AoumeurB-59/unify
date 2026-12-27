@@ -4,6 +4,12 @@ Complète les ADR 0018 (socle monorepo), 0024 (hébergement auto-géré), 0025 (
 0026 (objectifs de performance), 0034 (authentification déléguée Keycloak et son thème) et 0038
 (stratégie de tests).
 
+> **Amendée et complétée par l'[ADR 0041](0041-themes-design-system-administres.md)** : la
+> décision 6 (« aucun changement backend… ») est caduque pour le catalogue administré des thèmes
+> (backend, API, base de données, permissions, audit) ; la surcharge `design-system.json` devient
+> une couche de repli derrière le catalogue et le choix local de l'utilisateur. Les autres
+> décisions, dont le thème Keycloak statique, restent en vigueur.
+
 ## Contexte
 
 La définition produit (§19.1 à §19.3) demande un design system centralisé, des thèmes clair et

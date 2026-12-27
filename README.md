@@ -19,7 +19,7 @@ Unify est une application privée de gestion associative (adhérents, élèves, 
 | Infra locale  | Docker Compose                                                                                                                    |
 | CI            | GitHub Actions (bloquante, seuils qualité ADR 0025)                                                                               |
 
-Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0001 à 0040) et le vocabulaire métier dans `GLOSSARY.md`.
+Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0001 à 0041) et le vocabulaire métier dans `GLOSSARY.md`.
 
 ## Prérequis
 
@@ -648,8 +648,11 @@ Encre » versionnés (palettes claire/sombre explicites, Geist / IBM Plex Sans A
 auto-hébergées, rayon 0,75 rem) et surcharge facultative par déploiement via `design-system.json`
 à la racine du build Web (sans reconstruction, appliquée uniquement à la SPA). Les tokens shadcn
 (`--background`, `--primary`, `--border`…) dérivent de ces variables ; le thème clair/sombre, le
-choix français/arabe avec RTL et la persistance des préférences restent inchangés. Référence
-complète : `docs/design-system.md` (ADR 0039).
+choix français/arabe avec RTL et la persistance des préférences restent inchangés. Le catalogue
+de thèmes administré (quatre thèmes livrés, import JSON, thème par défaut, écran
+`/administration/design-system`) et la sélection locale par l'utilisateur complètent ce dispositif
+(ADR 0041) ; la surcharge `design-system.json` reste le repli. Référence complète :
+`docs/design-system.md` (ADR 0039 et ADR 0041).
 
 La SPA utilise `oidc-client-ts` en Authorization Code + PKCE (client public `unify-web`). En
 développement elle cible `http://localhost:8180/realms/unify` ; surchargez au build avec
@@ -727,7 +730,7 @@ et les workflows manuels/planifiés (ADR 0038 : `e2e-complet.yml`, `performance.
 ├── config/checkstyle # règles Checkstyle partagées
 ├── perf/             # seed de performance (5 000 Personnes) et scripts k6 (warmup, charge)
 ├── docs/
-│   ├── adr/          # décisions d'architecture (ADR 0001 à 0040)
+│   ├── adr/          # décisions d'architecture (ADR 0001 à 0041)
 │   ├── specs/        # spécifications de lot
 │   ├── architecture/ # C4 initial (contexte + conteneurs)
 │   ├── api/          # contrat OpenAPI versionné
@@ -776,7 +779,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 19 — Jeux de données de démonstration (dev/test)](docs/operations/ticket-19-validation-manuelle.md)
 - [Validation manuelle du ticket 20 — Parcours E2E sur pile réelle](docs/operations/ticket-20-validation-manuelle.md)
 - [Validation manuelle du ticket 21 — Sécurité, performance et documentation](docs/operations/ticket-21-validation-manuelle.md)
-- [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0026 (objectifs performance), 0031 (GitHub Actions), 0034 (authentification déléguée Keycloak), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1), 0038 (stratégie de tests : CI par PR rapide, validations à la demande), 0039 (design system Web configurable), 0040 (changement d'e-mail vérifié par l'application et le worker)
+- [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0026 (objectifs performance), 0031 (GitHub Actions), 0034 (authentification déléguée Keycloak), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1), 0038 (stratégie de tests : CI par PR rapide, validations à la demande), 0039 (design system Web configurable), 0040 (changement d'e-mail vérifié par l'application et le worker), 0041 (catalogue administré de thèmes du design system)
 
 ## Sauvegardes
 
