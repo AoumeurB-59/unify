@@ -37,6 +37,8 @@ tags:
     description: Consultation du journal d'audit append-only.
   - name: Matrice des permissions
     description: Consultation et modification de la matrice Profil → permissions.
+  - name: Design system
+    description: Catalogue public et administration des thèmes du design system.
 paths:
   /api/v1/health:
     get:
@@ -2092,6 +2094,288 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+  /api/v1/design-system/catalog:
+    get:
+      tags:
+        - Design system
+      operationId: getDesignSystemCatalog
+      summary: Consulter le catalogue public des thèmes du design system
+      description: |
+        Endpoint public, sans authentification : retourne la clé du thème par défaut et la
+        liste des thèmes du catalogue (`key`, `label`, `builtIn`, `isDefault`, `config`), thèmes
+        livrés puis importés triés par libellé. Chaque `config` est un objet JSON de surcharge du
+        schéma v1, fusionné avec les défauts du code par le client.
+      security: []
+      responses:
+        '200':
+          description: Catalogue public des thèmes du design system
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesignSystemCatalogResponse'
+              example:
+                defaultThemeKey: papier-encre
+                themes:
+                  - key: amethyste
+                    label: Améthyste
+                    builtIn: true
+                    isDefault: false
+                    config: {}
+                  - key: foret
+                    label: Forêt
+                    builtIn: true
+                    isDefault: false
+                    config: {}
+                  - key: ocean
+                    label: Océan
+                    builtIn: true
+                    isDefault: false
+                    config:
+                      schemaVersion: 1
+                      shape:
+                        radius: 0.5
+                  - key: papier-encre
+                    label: Papier & Encre
+                    builtIn: true
+                    isDefault: true
+                    config: {}
+  /api/v1/design-system/themes:
+    get:
+      tags:
+        - Design system
+      operationId: listDesignSystemThemes
+      summary: Consulter la liste d'administration des thèmes du design system
+      description: |
+        Retourne tous les thèmes du catalogue (livrés puis importés, triés par libellé). Exige
+        la permission `identity/design-system/READ`.
+      responses:
+        '200':
+          description: Liste d'administration des thèmes du design system
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DesignSystemThemeResponse'
+              example:
+                - key: amethyste
+                  label: Améthyste
+                  builtIn: true
+                  isDefault: false
+                  config: {}
+                - key: papier-encre
+                  label: Papier & Encre
+                  builtIn: true
+                  isDefault: true
+                  config: {}
+        '401':
+          description: Jeton d'accès absent ou invalide (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/design-system/READ` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+    post:
+      tags:
+        - Design system
+      operationId: importDesignSystemTheme
+      summary: Importer un thème du design system
+      description: |
+        Importe un nouveau thème (`label`, `config` JSON objet de surcharge du schéma v1) et
+        trace l'import dans le journal d'audit. Exige la permission
+        `identity/design-system/UPDATE`, vérifiée avant tout contrôle de format. Le libellé est
+        unique sans tenir compte de la casse ; la configuration est stockée en JSONB. Réponse
+        `201` avec le thème créé (`builtIn=false`, `isDefault=false`). Le backend ne contrôle que
+        l'enveloppe (objet JSON non nul, `schemaVersion` entier égal à 1 s'il est présent,
+        sérialisation limitée à 65 536 caractères, libellé) ; la validation complète du document
+        relève du client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DesignSystemThemeImportRequest'
+            example:
+              label: Océan
+              config:
+                schemaVersion: 1
+                shape:
+                  radius: 0.5
+      responses:
+        '201':
+          description: Thème importé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesignSystemThemeResponse'
+              example:
+                key: 00000000-0000-7000-8000-000000000010
+                label: Océan
+                builtIn: false
+                isDefault: false
+                config:
+                  schemaVersion: 1
+                  shape:
+                    radius: 0.5
+        '400':
+          description: |
+            Enveloppe invalide (`VALIDATION_ERROR` : `REQUIRED`, `TOO_LONG`,
+            `INVALID_THEME_CONFIG`, `UNSUPPORTED_SCHEMA_VERSION`) ou requête mal formée
+            (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: config
+                    code: UNSUPPORTED_SCHEMA_VERSION
+        '401':
+          description: Jeton d'accès absent ou invalide (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/design-system/UPDATE` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '409':
+          description: Libellé déjà utilisé (`THEME_LABEL_ALREADY_EXISTS`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: THEME_LABEL_ALREADY_EXISTS
+                message: Un thème du catalogue utilise déjà ce libellé.
+                details: []
+  /api/v1/design-system/themes/{key}/default:
+    put:
+      tags:
+        - Design system
+      operationId: setDefaultDesignSystemTheme
+      summary: Désigner le thème par défaut du design system
+      description: |
+        Désigne un thème existant comme unique thème par défaut du catalogue et trace un
+        changement effectif dans le journal d'audit (`DESIGN_SYSTEM_DEFAULT_THEME_CHANGED` avec
+        `fromThemeKey` et `toThemeKey`). Si le thème est déjà par défaut, l'opération est
+        idempotente : réponse `204` sans écriture ni audit. Exige la permission
+        `identity/design-system/UPDATE`.
+      parameters:
+        - name: key
+          in: path
+          required: true
+          description: Clé stable du thème.
+          schema:
+            type: string
+          example: ocean
+      responses:
+        '204':
+          description: Thème désigné par défaut
+        '401':
+          description: Jeton d'accès absent ou invalide (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/design-system/UPDATE` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Thème inconnu (`DESIGN_SYSTEM_THEME_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: DESIGN_SYSTEM_THEME_NOT_FOUND
+                message: Thème du design system introuvable.
+                details: []
+  /api/v1/design-system/themes/{key}:
+    delete:
+      tags:
+        - Design system
+      operationId: deleteDesignSystemTheme
+      summary: Supprimer un thème importé du design system
+      description: |
+        Supprime un thème importé non défaut et trace la suppression dans le journal d'audit
+        (`DESIGN_SYSTEM_THEME_DELETED` avec `themeKey` et `label`). Un thème livré est refusé
+        (`THEME_BUILT_IN`) et le thème par défaut est refusé (`THEME_DEFAULT`). Exige la
+        permission `identity/design-system/UPDATE`.
+      parameters:
+        - name: key
+          in: path
+          required: true
+          description: Clé stable du thème.
+          schema:
+            type: string
+          example: 00000000-0000-7000-8000-000000000010
+      responses:
+        '204':
+          description: Thème supprimé
+        '401':
+          description: Jeton d'accès absent ou invalide (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/design-system/UPDATE` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Thème inconnu (`DESIGN_SYSTEM_THEME_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: DESIGN_SYSTEM_THEME_NOT_FOUND
+                message: Thème du design system introuvable.
+                details: []
+        '409':
+          description: |
+            Thème livré (`THEME_BUILT_IN`) ou thème par défaut (`THEME_DEFAULT`) non
+            supprimable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: THEME_DEFAULT
+                message: Le thème par défaut ne peut pas être supprimé.
+                details: []
 components:
   securitySchemes:
     bearerAuth:
@@ -2462,7 +2746,7 @@ components:
           $ref: '#/components/schemas/Profile'
     UserAccountResponse:
       type: object
-      description: Compte utilisateur d'une Personne : état, invitation et Profils cumulés.
+      description: "Compte utilisateur d'une Personne : état, invitation et Profils cumulés."
       required:
         - id
         - personId
@@ -2770,6 +3054,9 @@ components:
         - MFA_DISABLED
         - RECOVERY_CODE_USED
         - PASSWORD_RESET
+        - DESIGN_SYSTEM_THEME_IMPORTED
+        - DESIGN_SYSTEM_THEME_DELETED
+        - DESIGN_SYSTEM_DEFAULT_THEME_CHANGED
     AuditEntryResponse:
       type: object
       description: Écriture du journal d'audit append-only.
@@ -2879,6 +3166,81 @@ components:
         totalPages:
           type: integer
           minimum: 0
+    DesignSystemThemeImportRequest:
+      type: object
+      description: Demande d'import d'un thème du catalogue du design system.
+      required:
+        - label
+        - config
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: |
+            Libellé unique du thème (espaces retirés, 1 à 100 caractères, unicité insensible à la
+            casse).
+          examples:
+            - Océan
+        config:
+          type: object
+          additionalProperties: true
+          description: |
+            Document JSON de surcharge du schéma v1 (objet JSON, 65 536 caractères maximum après
+            sérialisation).
+          example:
+            schemaVersion: 1
+            shape:
+              radius: 0.5
+    DesignSystemThemeResponse:
+      type: object
+      description: Thème du catalogue du design system.
+      required:
+        - key
+        - label
+        - builtIn
+        - isDefault
+        - config
+      properties:
+        key:
+          type: string
+          description: Clé stable du thème (UUID pour un thème importé).
+          examples:
+            - papier-encre
+        label:
+          type: string
+          description: Libellé affiché du thème.
+          examples:
+            - Papier & Encre
+        builtIn:
+          type: boolean
+          description: Indique un thème livré avec l'application (non supprimable).
+        isDefault:
+          type: boolean
+          description: Indique le thème désigné par défaut du catalogue.
+        config:
+          type: object
+          additionalProperties: true
+          description: Document JSON de surcharge du schéma v1 (objet JSON).
+    DesignSystemCatalogResponse:
+      type: object
+      description: Catalogue public des thèmes du design system.
+      required:
+        - defaultThemeKey
+        - themes
+      properties:
+        defaultThemeKey:
+          type:
+            - string
+            - 'null'
+          description: Clé du thème par défaut du catalogue (`null` si aucun défaut).
+          examples:
+            - papier-encre
+        themes:
+          type: array
+          description: Thèmes livrés puis importés, triés par libellé.
+          items:
+            $ref: '#/components/schemas/DesignSystemThemeResponse'
     ApiError:
       type: object
       description: |
@@ -2914,6 +3276,10 @@ components:
             - ACCOUNT_ALREADY_ACTIVE
             - PERSON_ANONYMIZED
             - INVALID_EMAIL_CHANGE_TOKEN
+            - THEME_LABEL_ALREADY_EXISTS
+            - DESIGN_SYSTEM_THEME_NOT_FOUND
+            - THEME_BUILT_IN
+            - THEME_DEFAULT
         message:
           type: string
           description: Message descriptif non localisé (journalisation, débogage).
@@ -2947,3 +3313,5 @@ components:
             - INVALID_PERIOD
             - UNKNOWN_PERMISSION
             - INVALID_PROFILE
+            - INVALID_THEME_CONFIG
+            - UNSUPPORTED_SCHEMA_VERSION
