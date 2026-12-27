@@ -13,6 +13,7 @@ import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.DeactivateAccountUseCase;
 import fr.unify.identity.application.DeleteUserAccountUseCase;
+import fr.unify.identity.application.DesignSystemThemeImportParser;
 import fr.unify.identity.application.DesignSystemThemeRepository;
 import fr.unify.identity.application.EmailChangeRequestRepository;
 import fr.unify.identity.application.GetMyProfileUseCase;
@@ -20,6 +21,7 @@ import fr.unify.identity.application.GetPermissionMatrixUseCase;
 import fr.unify.identity.application.GetUserAccountUseCase;
 import fr.unify.identity.application.IdentityAuthorizationService;
 import fr.unify.identity.application.IdentityProviderPort;
+import fr.unify.identity.application.ImportDesignSystemThemeUseCase;
 import fr.unify.identity.application.InviteUserAccountUseCase;
 import fr.unify.identity.application.ListAuditEntriesUseCase;
 import fr.unify.identity.application.ListDesignSystemThemesUseCase;
@@ -435,5 +437,17 @@ public class IdentityConfiguration {
   ListDesignSystemThemesUseCase listDesignSystemThemesUseCase(
       DesignSystemThemeRepository themes, AuthorizationPort authorization) {
     return new ListDesignSystemThemesUseCase(themes, authorization);
+  }
+
+  @Bean
+  ImportDesignSystemThemeUseCase importDesignSystemThemeUseCase(
+      DesignSystemThemeRepository themes,
+      DesignSystemThemeImportParser parser,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      UserAccountRepository accounts,
+      AuditLogRecorder auditLog) {
+    return new ImportDesignSystemThemeUseCase(
+        themes, parser, authorization, currentSubject, accounts, auditLog);
   }
 }

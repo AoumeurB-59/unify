@@ -9,6 +9,7 @@ export type AppRoute =
   | { name: 'person-detail'; personId: string }
   | { name: 'permissions' }
   | { name: 'audit' }
+  | { name: 'design-system' }
   | { name: 'showcase' }
   | { name: 'email-change-confirm' };
 
@@ -30,6 +31,7 @@ const FIXED_ROUTES: Record<string, AppRoute> = {
   '/personnes/nouvelle': { name: 'person-create' },
   '/permissions': { name: 'permissions' },
   '/audit': { name: 'audit' },
+  '/administration/design-system': { name: 'design-system' },
   '/confirmer-email': { name: 'email-change-confirm' },
 };
 
@@ -64,6 +66,10 @@ export function isAuditRoute(route: AppRoute): boolean {
   return route.name === 'audit';
 }
 
+export function isDesignSystemRoute(route: AppRoute): boolean {
+  return route.name === 'design-system';
+}
+
 export function isEmailChangeConfirmationRoute(route: AppRoute): boolean {
   return route.name === 'email-change-confirm';
 }
@@ -73,27 +79,23 @@ export function isPublicRoute(route: AppRoute): boolean {
   return isEmailChangeConfirmationRoute(route);
 }
 
+const FIXED_PATHS: Record<Exclude<AppRoute['name'], 'person-detail'>, string> = {
+  dashboard: '/',
+  profile: '/profil',
+  persons: '/personnes',
+  'person-create': '/personnes/nouvelle',
+  permissions: '/permissions',
+  audit: '/audit',
+  'design-system': '/administration/design-system',
+  showcase: '/design-system',
+  'email-change-confirm': '/confirmer-email',
+};
+
 export function pathForRoute(route: AppRoute): string {
-  switch (route.name) {
-    case 'dashboard':
-      return '/';
-    case 'profile':
-      return '/profil';
-    case 'persons':
-      return '/personnes';
-    case 'person-create':
-      return '/personnes/nouvelle';
-    case 'person-detail':
-      return `/personnes/${encodeURIComponent(route.personId)}`;
-    case 'permissions':
-      return '/permissions';
-    case 'audit':
-      return '/audit';
-    case 'showcase':
-      return '/design-system';
-    case 'email-change-confirm':
-      return '/confirmer-email';
+  if (route.name === 'person-detail') {
+    return `/personnes/${encodeURIComponent(route.personId)}`;
   }
+  return FIXED_PATHS[route.name];
 }
 
 export function useRoute(): { route: AppRoute; navigate: (route: AppRoute) => void } {

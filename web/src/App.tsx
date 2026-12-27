@@ -8,6 +8,7 @@ import { LogInIcon, ShieldCheckIcon } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
 import { httpUserAccountApi, type UserAccountApi } from './api/accounts';
 import { httpAuditApi, type AuditApi } from './api/audit';
+import { httpDesignSystemApi, type DesignSystemApi } from './api/designSystem';
 import { httpLoginHistoryApi, type LoginHistoryApi } from './api/loginHistory';
 import { httpPermissionMatrixApi, type PermissionMatrixApi } from './api/permissions';
 import { httpPersonApi, type PersonApi } from './api/persons';
@@ -32,6 +33,7 @@ export interface AppProps {
   permissionApi?: PermissionMatrixApi;
   auditApi?: AuditApi;
   loginHistoryApi?: LoginHistoryApi;
+  designSystemApi?: DesignSystemApi;
 }
 
 interface ProfileSnapshot {
@@ -171,6 +173,7 @@ function AppContent({
   permissionApi,
   auditApi,
   loginHistoryApi,
+  designSystemApi,
   route,
   navigate,
 }: AppContentProps) {
@@ -248,6 +251,7 @@ function AppContent({
         canManagePersons={isAdmin}
         canManagePermissions={isAdmin}
         canViewAudit={isAdmin}
+        canManageDesignSystem={isAdmin}
       >
         <ActionError error={actionError} />
         <AuthenticatedSpace
@@ -258,6 +262,7 @@ function AppContent({
           permissionApi={permissionApi}
           auditApi={auditApi}
           loginHistoryApi={loginHistoryApi}
+          designSystemApi={designSystemApi}
           route={route}
           onNavigate={navigate}
           onSessionCheck={checkSession}
@@ -308,6 +313,7 @@ export function App({
   permissionApi = httpPermissionMatrixApi,
   auditApi = httpAuditApi,
   loginHistoryApi = httpLoginHistoryApi,
+  designSystemApi = httpDesignSystemApi,
 }: AppProps) {
   return (
     <PreferencesProvider>
@@ -319,6 +325,7 @@ export function App({
         permissionApi={permissionApi}
         auditApi={auditApi}
         loginHistoryApi={loginHistoryApi}
+        designSystemApi={designSystemApi}
       />
       <Toaster />
     </PreferencesProvider>

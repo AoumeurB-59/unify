@@ -27,16 +27,36 @@ class ListDesignSystemThemesUseCaseTest {
 
   private final ListDesignSystemThemesUseCase useCase =
       new ListDesignSystemThemesUseCase(
-          () -> {
+          repository(() -> {
             repositoryRead = true;
             return STORED;
-          },
+          }),
           permission -> {
             requiredPermissions.add(permission);
             if (!authorized) {
               throw new AccessDeniedException("refus");
             }
           });
+
+  private static DesignSystemThemeRepository repository(
+      java.util.function.Supplier<List<DesignSystemTheme>> findAll) {
+    return new DesignSystemThemeRepository() {
+      @Override
+      public List<DesignSystemTheme> findAll() {
+        return findAll.get();
+      }
+
+      @Override
+      public boolean existsByLabelIgnoreCase(String label) {
+        return false;
+      }
+
+      @Override
+      public void save(DesignSystemTheme theme) {
+        throw new AssertionError("la consultation ne doit pas enregistrer de thème");
+      }
+    };
+  }
 
   @Test
   void publicCatalogNeedsNoPermissionAndSortsBuiltInThenImportedByLabel() {
@@ -54,7 +74,7 @@ class ListDesignSystemThemesUseCaseTest {
   void publicCatalogReturnsNullDefaultKeyWhenNoThemeIsDefault() {
     ListDesignSystemThemesUseCase withoutDefault =
         new ListDesignSystemThemesUseCase(
-            () -> List.of(new DesignSystemTheme("ocean", "Océan", true, false, "{}")),
+            repository(() -> List.of(new DesignSystemTheme("ocean", "Océan", true, false, "{}"))),
             permission -> {
               throw new AssertionError("aucune autorisation attendue");
             });

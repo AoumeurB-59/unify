@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserAccountApi } from '../api/accounts';
 import type { AuditApi } from '../api/audit';
+import type { DesignSystemApi } from '../api/designSystem';
 import type { LoginHistoryApi } from '../api/loginHistory';
 import type { PermissionMatrixApi } from '../api/permissions';
 import type { PersonApi } from '../api/persons';
@@ -13,6 +14,7 @@ import {
   TEST_PROFILE,
   TEST_USER,
   makeAuditApi,
+  makeDesignSystemApi,
   makeLoginHistoryApi,
   makePermissionMatrixApi,
   makePersonApi,
@@ -41,22 +43,36 @@ interface RenderSpaceOptions {
   permissionApi?: PermissionMatrixApi;
   auditApi?: AuditApi;
   loginHistoryApi?: LoginHistoryApi;
+  designSystemApi?: DesignSystemApi;
   onNavigate?: (route: AppRoute) => void;
 }
+
+const DEFAULT_RENDER_SPACE_OPTIONS: Required<RenderSpaceOptions> = {
+  route: { name: 'dashboard' },
+  personApi: makePersonApi(),
+  accountApi: makeUserAccountApi(),
+  permissionApi: makePermissionMatrixApi(),
+  auditApi: makeAuditApi(),
+  loginHistoryApi: makeLoginHistoryApi(),
+  designSystemApi: makeDesignSystemApi(),
+  onNavigate: vi.fn<(route: AppRoute) => void>(),
+};
 
 function renderSpace(
   profileApi: ProfileApi,
   onSessionCheck: SessionCheck = mockSessionCheck(),
-  {
-    route = { name: 'dashboard' },
-    personApi = makePersonApi(),
-    accountApi = makeUserAccountApi(),
-    permissionApi = makePermissionMatrixApi(),
-    auditApi = makeAuditApi(),
-    loginHistoryApi = makeLoginHistoryApi(),
-    onNavigate = vi.fn<(route: AppRoute) => void>(),
-  }: RenderSpaceOptions = {},
+  options: RenderSpaceOptions = {},
 ) {
+  const {
+    route,
+    personApi,
+    accountApi,
+    permissionApi,
+    auditApi,
+    loginHistoryApi,
+    designSystemApi,
+    onNavigate,
+  } = { ...DEFAULT_RENDER_SPACE_OPTIONS, ...options };
   return render(
     <PreferencesProvider>
       <AuthenticatedSpace
@@ -67,6 +83,7 @@ function renderSpace(
         permissionApi={permissionApi}
         auditApi={auditApi}
         loginHistoryApi={loginHistoryApi}
+        designSystemApi={designSystemApi}
         route={route}
         onNavigate={onNavigate}
         onSessionCheck={onSessionCheck}
@@ -168,6 +185,7 @@ describe('AuthenticatedSpace', () => {
           permissionApi={makePermissionMatrixApi()}
           auditApi={makeAuditApi()}
           loginHistoryApi={loginHistoryApi}
+          designSystemApi={makeDesignSystemApi()}
           route={{ name: 'profile' }}
           onNavigate={vi.fn()}
           onSessionCheck={mockSessionCheck()}
@@ -204,6 +222,7 @@ describe('AuthenticatedSpace', () => {
     const personApi = makePersonApi();
     const accountApi = makeUserAccountApi();
     const permissionApi = makePermissionMatrixApi();
+    const designSystemApi = makeDesignSystemApi();
     for (const route of [
       { name: 'persons' },
       { name: 'person-create' },
@@ -220,6 +239,7 @@ describe('AuthenticatedSpace', () => {
             permissionApi={permissionApi}
             auditApi={makeAuditApi()}
             loginHistoryApi={makeLoginHistoryApi()}
+            designSystemApi={designSystemApi}
             route={route}
             onNavigate={vi.fn()}
             onSessionCheck={mockSessionCheck()}
@@ -244,8 +264,42 @@ describe('AuthenticatedSpace', () => {
       expect(personApi.createPerson).not.toHaveBeenCalled();
       expect(accountApi.getAccount).not.toHaveBeenCalled();
       expect(permissionApi.getMatrix).not.toHaveBeenCalled();
+      expect(designSystemApi.listThemes).not.toHaveBeenCalled();
       unmount();
     }
+  });
+
+  it('affiche l’administration du design system à un Administrateur', async () => {
+    const designSystemApi = makeDesignSystemApi();
+    renderSpace(makeProfileApi(), mockSessionCheck(), {
+      route: { name: 'design-system' },
+      designSystemApi,
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Design system' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: 'Thèmes du design system' }),
+    ).toBeInTheDocument();
+    expect(designSystemApi.listThemes).toHaveBeenCalledWith(TEST_USER.accessToken);
+  });
+
+  it('refuse l’administration du design system à un Profil non Administrateur sans appeler l’API', async () => {
+    const nonAdmin = makeProfile({ profiles: ['PERSONNEL_ADMINISTRATIF'] });
+    const designSystemApi = makeDesignSystemApi();
+    renderSpace(makeProfileApi(nonAdmin), mockSessionCheck(), {
+      route: { name: 'design-system' },
+      designSystemApi,
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Accès refusé. La gestion des thèmes est réservée aux administrateurs.',
+    );
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Design system' }),
+    ).not.toBeInTheDocument();
+    expect(designSystemApi.listThemes).not.toHaveBeenCalled();
   });
 
   it('affiche la matrice des permissions à un Administrateur', async () => {

@@ -158,6 +158,7 @@ describe('sélecteur de thème du design system', () => {
           canManagePersons
           canManagePermissions
           canViewAudit
+          canManageDesignSystem
         >
           <h2>Contenu de la page</h2>
         </AppShell>

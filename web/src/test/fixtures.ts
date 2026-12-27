@@ -1,6 +1,11 @@
 import { vi } from 'vitest';
 import type { UserAccount, UserAccountApi } from '../api/accounts';
 import type { AuditApi, AuditEntry, AuditEntryPage } from '../api/audit';
+import type {
+  DesignSystemApi,
+  DesignSystemCatalogResponse,
+  DesignSystemTheme,
+} from '../api/designSystem';
 import type { LoginHistoryApi, LoginHistoryEntry, LoginHistoryPage } from '../api/loginHistory';
 import type {
   Permission,
@@ -367,6 +372,73 @@ export function makeLoginHistoryApi(overrides: Partial<LoginHistoryApi> = {}): L
     listMyLoginHistory: vi
       .fn<LoginHistoryApi['listMyLoginHistory']>()
       .mockResolvedValue(makeLoginHistoryPage()),
+    ...overrides,
+  };
+}
+
+export function makeDesignSystemTheme(
+  overrides: Partial<DesignSystemTheme> = {},
+): DesignSystemTheme {
+  return {
+    key: 'papier-encre',
+    label: 'Papier & Encre',
+    builtIn: true,
+    isDefault: true,
+    config: { schemaVersion: 1 },
+    ...overrides,
+  };
+}
+
+export const TEST_DESIGN_SYSTEM_THEMES: DesignSystemTheme[] = [
+  makeDesignSystemTheme({
+    key: 'amethyste',
+    label: 'Améthyste',
+    builtIn: true,
+    isDefault: false,
+    config: { schemaVersion: 1, shape: { radius: 0.75 } },
+  }),
+  makeDesignSystemTheme({
+    key: 'ocean',
+    label: 'Océan',
+    builtIn: true,
+    isDefault: false,
+    config: {
+      schemaVersion: 1,
+      shape: { radius: 0.5 },
+      light: { brand: { primary: '#0B6E99' } },
+      dark: { brand: { primary: '#5CC8F0' } },
+    },
+  }),
+  makeDesignSystemTheme(),
+];
+
+export function makeDesignSystemCatalogResponse(
+  overrides: Partial<DesignSystemCatalogResponse> = {},
+): DesignSystemCatalogResponse {
+  return {
+    defaultThemeKey: 'papier-encre',
+    themes: TEST_DESIGN_SYSTEM_THEMES,
+    ...overrides,
+  };
+}
+
+export function makeDesignSystemApi(overrides: Partial<DesignSystemApi> = {}): DesignSystemApi {
+  return {
+    getCatalog: vi
+      .fn<DesignSystemApi['getCatalog']>()
+      .mockResolvedValue(makeDesignSystemCatalogResponse()),
+    listThemes: vi.fn<DesignSystemApi['listThemes']>().mockResolvedValue(TEST_DESIGN_SYSTEM_THEMES),
+    importTheme: vi.fn<DesignSystemApi['importTheme']>().mockImplementation((_accessToken, input) =>
+      Promise.resolve(
+        makeDesignSystemTheme({
+          key: '00000000-0000-7000-8000-000000000099',
+          label: input.label,
+          builtIn: false,
+          isDefault: false,
+          config: input.config,
+        }),
+      ),
+    ),
     ...overrides,
   };
 }

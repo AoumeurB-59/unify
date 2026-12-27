@@ -14,6 +14,7 @@ interface RenderShellOptions {
   canManagePersons?: boolean;
   canManagePermissions?: boolean;
   canViewAudit?: boolean;
+  canManageDesignSystem?: boolean;
   onNavigate?: (route: AppRoute) => void;
   onLogout?: () => void;
 }
@@ -25,16 +26,30 @@ function precedes(first: Element | null, second: Node): boolean {
   );
 }
 
-function renderShell({
-  userName = 'Marie Dupont',
-  profiles = ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
-  route = { name: 'dashboard' },
-  canManagePersons = true,
-  canManagePermissions = true,
-  canViewAudit = true,
-  onNavigate = vi.fn<(route: AppRoute) => void>(),
-  onLogout = vi.fn<() => void>(),
-}: RenderShellOptions = {}) {
+const DEFAULT_SHELL_OPTIONS: Required<RenderShellOptions> = {
+  userName: 'Marie Dupont',
+  profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
+  route: { name: 'dashboard' },
+  canManagePersons: true,
+  canManagePermissions: true,
+  canViewAudit: true,
+  canManageDesignSystem: true,
+  onNavigate: vi.fn<(route: AppRoute) => void>(),
+  onLogout: vi.fn<() => void>(),
+};
+
+function renderShell(options: RenderShellOptions = {}) {
+  const {
+    userName,
+    profiles,
+    route,
+    canManagePersons,
+    canManagePermissions,
+    canViewAudit,
+    canManageDesignSystem,
+    onNavigate,
+    onLogout,
+  } = { ...DEFAULT_SHELL_OPTIONS, ...options };
   return render(
     <PreferencesProvider>
       <AppShell
@@ -46,6 +61,7 @@ function renderShell({
         canManagePersons={canManagePersons}
         canManagePermissions={canManagePermissions}
         canViewAudit={canViewAudit}
+        canManageDesignSystem={canManageDesignSystem}
       >
         <h2>Contenu de la page</h2>
       </AppShell>
@@ -89,6 +105,10 @@ describe('AppShell', () => {
     expect(within(navigation).getByRole('link', { name: 'Journal d’audit' })).toHaveAttribute(
       'href',
       '/audit',
+    );
+    expect(within(navigation).getByRole('link', { name: 'Design system' })).toHaveAttribute(
+      'href',
+      '/administration/design-system',
     );
 
     expect(screen.getByText('MD')).toBeInTheDocument();
@@ -171,6 +191,7 @@ describe('AppShell', () => {
       canManagePersons: false,
       canManagePermissions: false,
       canViewAudit: false,
+      canManageDesignSystem: false,
     });
 
     const navigation = screen.getByRole('navigation', { name: 'Navigation principale' });
@@ -181,6 +202,9 @@ describe('AppShell', () => {
     ).not.toBeInTheDocument();
     expect(
       within(navigation).queryByRole('link', { name: 'Journal d’audit' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(navigation).queryByRole('link', { name: 'Design system' }),
     ).not.toBeInTheDocument();
     expect(within(navigation).getByRole('link', { name: 'Tableau de bord' })).toBeInTheDocument();
     expect(within(navigation).getByRole('link', { name: 'Profil' })).toBeInTheDocument();
@@ -294,6 +318,7 @@ describe('initiales de la carte utilisateur', () => {
           canManagePersons={false}
           canManagePermissions={false}
           canViewAudit={false}
+          canManageDesignSystem={false}
         >
           <p>Contenu</p>
         </AppShell>
@@ -312,6 +337,7 @@ describe('initiales de la carte utilisateur', () => {
           canManagePersons={false}
           canManagePermissions={false}
           canViewAudit={false}
+          canManageDesignSystem={false}
         >
           <p>Contenu</p>
         </AppShell>

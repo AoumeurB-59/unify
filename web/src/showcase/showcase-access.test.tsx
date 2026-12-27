@@ -45,7 +45,7 @@ describe('accès à la vitrine', () => {
     render(<App auth={auth} profileApi={makeProfileApi(makeProfile())} />);
 
     await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
-    expect(screen.queryByRole('link', { name: /vitrine|design system/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /vitrine/i })).not.toBeInTheDocument();
     expect(document.querySelector('a[href="/design-system"]')).toBeNull();
   });
 }, 30_000);
