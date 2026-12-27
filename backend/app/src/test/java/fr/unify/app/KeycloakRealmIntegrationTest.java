@@ -68,6 +68,8 @@ class KeycloakRealmIntegrationTest {
     assertThat(realm.path("internationalizationEnabled").asBoolean()).isTrue();
     assertThat(realm.path("loginTheme").asString()).isEqualTo("unify");
     assertThat(realm.path("emailTheme").asString()).isEqualTo("unify");
+    assertThat(realm.path("attributes").path("unifyWebBaseUrl").asString())
+        .isEqualTo("http://localhost:5173");
     assertThat(realm.path("browserFlow").asString()).isEqualTo("unify-browser");
     assertThat(realm.path("smtpServer").path("host").asString()).isEqualTo("mailpit");
     assertThat(realm.path("smtpServer").path("port").asString()).isEqualTo("1025");

@@ -3,6 +3,9 @@
   "enabled": true,
   "displayName": "Unify",
   "displayNameHtml": "Unify",
+  "attributes": {
+    "unifyWebBaseUrl": "${WEB_BASE_URL}"
+  },
   "registrationAllowed": false,
   "registrationEmailAsUsername": true,
   "loginWithEmailAllowed": true,
