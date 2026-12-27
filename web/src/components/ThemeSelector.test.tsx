@@ -1,6 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetActiveDesignSystem, setDesignSystemBootstrap } from '../design-system/active';
+import {
+  resetActiveDesignSystem,
+  setDesignSystemBootstrap,
+  setDesignSystemCatalog,
+} from '../design-system/active';
 import { DESIGN_THEME_STORAGE_KEY } from '../design-system/selection';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
@@ -174,5 +178,39 @@ describe('sélecteur de thème du design system', () => {
     expect(select).toHaveValue('amethyste');
     expect(window.localStorage.getItem(DESIGN_THEME_STORAGE_KEY)).toBe('amethyste');
     expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#6D28D9');
+  });
+
+  it('actualise le sélecteur et le thème appliqué quand le catalogue actif change', () => {
+    bootstrapThemes();
+    render(
+      <PreferencesProvider>
+        <AppHeader />
+      </PreferencesProvider>,
+    );
+    const select = screen.getByLabelText('Thème');
+    fireEvent.change(select, { target: { value: 'amethyste' } });
+    expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#6D28D9');
+
+    act(() => {
+      setDesignSystemCatalog(
+        makeCatalog(
+          [
+            { ...FORET_THEME, isDefault: true },
+            { ...OCEAN_THEME, isDefault: false },
+          ],
+          'foret',
+        ),
+      );
+    });
+
+    const updatedSelect = screen.getByLabelText('Thème');
+    expect(updatedSelect).toHaveValue('');
+    expect(optionEntries(updatedSelect)).toEqual([
+      ['', 'Thème par défaut (Forêt)'],
+      ['foret', 'Forêt'],
+      ['ocean', 'Océan'],
+    ]);
+    expect(window.localStorage.getItem(DESIGN_THEME_STORAGE_KEY)).toBeNull();
+    expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#166534');
   });
 });

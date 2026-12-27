@@ -29,4 +29,23 @@ describe('traductions', () => {
     expect(isRtl('ar')).toBe(true);
     expect(isRtl('fr')).toBe(false);
   });
+
+  it('traduit les actions d’administration des thèmes en français et en arabe', () => {
+    expect(translate('fr', 'designSystem.setDefaultAction')).toBe('Définir par défaut');
+    expect(translate('ar', 'designSystem.setDefaultAction')).toBe('تعيين كافتراضي');
+    expect(translate('fr', 'designSystem.deleteAction')).toBe('Supprimer');
+    expect(translate('ar', 'designSystem.deleteAction')).toBe('حذف');
+    expect(translate('fr', 'designSystem.deleteSuccess', { label: 'Océan' })).toBe(
+      'Le thème « Océan » a été supprimé.',
+    );
+    expect(translate('ar', 'designSystem.deleteSuccess', { label: 'Océan' })).toBe(
+      'تم حذف المظهر «Océan».',
+    );
+    expect(translate('fr', 'designSystem.setDefaultSuccess', { label: 'Forêt' })).toBe(
+      'Le thème « Forêt » est désormais le thème par défaut.',
+    );
+    expect(translate('ar', 'designSystem.error.themeDefault')).toBe(
+      'لا يمكن حذف المظهر الافتراضي.',
+    );
+  });
 });

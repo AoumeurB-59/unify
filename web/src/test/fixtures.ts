@@ -439,6 +439,8 @@ export function makeDesignSystemApi(overrides: Partial<DesignSystemApi> = {}): D
         }),
       ),
     ),
+    deleteTheme: vi.fn<DesignSystemApi['deleteTheme']>().mockResolvedValue(undefined),
+    setDefaultTheme: vi.fn<DesignSystemApi['setDefaultTheme']>().mockResolvedValue(undefined),
     ...overrides,
   };
 }

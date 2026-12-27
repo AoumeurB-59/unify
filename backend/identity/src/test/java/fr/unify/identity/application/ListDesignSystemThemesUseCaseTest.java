@@ -9,6 +9,7 @@ import fr.unify.shared.application.AccessDeniedException;
 import fr.unify.shared.domain.Permission;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class ListDesignSystemThemesUseCaseTest {
@@ -47,6 +48,16 @@ class ListDesignSystemThemesUseCaseTest {
       }
 
       @Override
+      public Optional<DesignSystemTheme> findByKey(String key) {
+        return findAll.get().stream().filter(theme -> theme.key().equals(key)).findFirst();
+      }
+
+      @Override
+      public Optional<DesignSystemTheme> findDefault() {
+        return findAll.get().stream().filter(DesignSystemTheme::isDefault).findFirst();
+      }
+
+      @Override
       public boolean existsByLabelIgnoreCase(String label) {
         return false;
       }
@@ -54,6 +65,16 @@ class ListDesignSystemThemesUseCaseTest {
       @Override
       public void save(DesignSystemTheme theme) {
         throw new AssertionError("la consultation ne doit pas enregistrer de thème");
+      }
+
+      @Override
+      public void setDefault(String key) {
+        throw new AssertionError("la consultation ne doit pas désigner de thème par défaut");
+      }
+
+      @Override
+      public boolean deleteByKey(String key) {
+        throw new AssertionError("la consultation ne doit pas supprimer de thème");
       }
     };
   }

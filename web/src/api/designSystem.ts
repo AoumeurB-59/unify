@@ -34,6 +34,8 @@ export interface DesignSystemApi {
     accessToken: string,
     input: ImportDesignSystemThemeInput,
   ) => Promise<DesignSystemTheme>;
+  deleteTheme: (accessToken: string, key: string) => Promise<void>;
+  setDefaultTheme: (accessToken: string, key: string) => Promise<void>;
 }
 
 export class DesignSystemApiError extends Error {
@@ -50,6 +52,10 @@ export class DesignSystemApiError extends Error {
 
 function invalidResponse(): DesignSystemApiError {
   return new DesignSystemApiError(null, null, [], 'Réponse de l’API Design system invalide');
+}
+
+function themePath(key: string): string {
+  return `${DESIGN_SYSTEM_THEMES_PATH}/${encodeURIComponent(key)}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -191,6 +197,32 @@ export class HttpDesignSystemApi implements DesignSystemApi {
     }
     const body: unknown = await response.json();
     return parseDesignSystemTheme(body);
+  }
+
+  async deleteTheme(accessToken: string, key: string): Promise<void> {
+    const response = await this.fetchImpl(`${this.baseUrl}${themePath(key)}`, {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+  }
+
+  async setDefaultTheme(accessToken: string, key: string): Promise<void> {
+    const response = await this.fetchImpl(`${this.baseUrl}${themePath(key)}/default`, {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
   }
 }
 

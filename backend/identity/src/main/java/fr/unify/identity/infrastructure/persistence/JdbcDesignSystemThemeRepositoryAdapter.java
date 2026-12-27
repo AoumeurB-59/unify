@@ -1,10 +1,12 @@
 package fr.unify.identity.infrastructure.persistence;
 
+import fr.unify.identity.application.DesignSystemThemeNotFoundException;
 import fr.unify.identity.application.DesignSystemThemeRepository;
 import fr.unify.identity.application.ThemeLabelAlreadyExistsException;
 import fr.unify.identity.domain.DesignSystemTheme;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -17,6 +19,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class JdbcDesignSystemThemeRepositoryAdapter implements DesignSystemThemeRepository {
 
+  private static final String SELECT_COLUMNS =
+      "select key, label, built_in, is_default, config::text as config from design_system_themes";
   private static final RowMapper<DesignSystemTheme> ROW_MAPPER =
       (resultSet, rowNumber) ->
           new DesignSystemTheme(
@@ -35,12 +39,20 @@ public class JdbcDesignSystemThemeRepositoryAdapter implements DesignSystemTheme
   @Override
   public List<DesignSystemTheme> findAll() {
     return jdbcTemplate.query(
-        """
-        select key, label, built_in, is_default, config::text as config
-        from design_system_themes
-        order by built_in desc, lower(label), key
-        """,
-        ROW_MAPPER);
+        SELECT_COLUMNS + " order by built_in desc, lower(label), key", ROW_MAPPER);
+  }
+
+  @Override
+  public Optional<DesignSystemTheme> findByKey(String key) {
+    Objects.requireNonNull(key, "key");
+    return jdbcTemplate.query(SELECT_COLUMNS + " where key = ?", ROW_MAPPER, key).stream()
+        .findFirst();
+  }
+
+  @Override
+  public Optional<DesignSystemTheme> findDefault() {
+    return jdbcTemplate.query(SELECT_COLUMNS + " where is_default", ROW_MAPPER).stream()
+        .findFirst();
   }
 
   @Override
@@ -71,5 +83,33 @@ public class JdbcDesignSystemThemeRepositoryAdapter implements DesignSystemTheme
     } catch (DuplicateKeyException exception) {
       throw new ThemeLabelAlreadyExistsException(theme.label());
     }
+  }
+
+  @Override
+  public void setDefault(String key) {
+    Objects.requireNonNull(key, "key");
+    Boolean exists =
+        jdbcTemplate.queryForObject(
+            "select exists(select 1 from design_system_themes where key = ?)", Boolean.class, key);
+    if (!Boolean.TRUE.equals(exists)) {
+      throw new DesignSystemThemeNotFoundException(key);
+    }
+    jdbcTemplate.update(
+        "update design_system_themes set is_default = false where is_default and key <> ?", key);
+    int updated =
+        jdbcTemplate.update("update design_system_themes set is_default = true where key = ?", key);
+    if (updated == 0) {
+      throw new DesignSystemThemeNotFoundException(key);
+    }
+  }
+
+  @Override
+  public boolean deleteByKey(String key) {
+    Objects.requireNonNull(key, "key");
+    return jdbcTemplate.update(
+            "delete from design_system_themes"
+                + " where key = ? and built_in = false and is_default = false",
+            key)
+        > 0;
   }
 }
