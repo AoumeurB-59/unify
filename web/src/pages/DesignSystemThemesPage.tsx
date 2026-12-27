@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,14 +26,19 @@ import {
   type DesignSystemTheme,
   type ImportDesignSystemThemeInput,
 } from '../api/designSystem';
+import { setDesignSystemCatalog } from '../design-system/active';
+import { parseDesignSystemCatalog } from '../design-system/catalog';
 import { parseDesignSystemOverrideJson } from '../design-system/loader';
 import { resolveDesignSystemOverride } from '../design-system/resolve';
 import type { DesignSystemIssue, ResolvedDesignSystem, ThemeTokens } from '../design-system/types';
 import {
+  classifyDesignSystemActionError,
   classifyDesignSystemImportError,
   classifyDesignSystemLoadError,
+  designSystemActionErrorKey,
   designSystemImportErrorKey,
   designSystemLoadErrorKey,
+  type DesignSystemActionKind,
   type DesignSystemLoadErrorReason,
 } from '../design-system/errors';
 import { useI18n } from '../i18n/I18nProvider';
@@ -50,6 +56,24 @@ interface ParsedJsonInput {
   config: Record<string, unknown> | null;
   issues: DesignSystemIssue[];
 }
+
+interface PendingAction {
+  kind: DesignSystemActionKind;
+  key: string;
+}
+
+interface SuccessFeedback {
+  kind: 'success';
+  messageKey: TranslationKey;
+  params: Record<string, string>;
+}
+
+interface ErrorFeedback {
+  kind: 'error';
+  messageKey: TranslationKey;
+}
+
+type ThemeMutationFeedback = SuccessFeedback | ErrorFeedback;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -177,7 +201,71 @@ function ThemePreview({ theme }: { theme: DesignSystemTheme }) {
   );
 }
 
-function ThemeTable({ themes }: { themes: readonly DesignSystemTheme[] }) {
+interface ThemeRowActionsProps {
+  theme: DesignSystemTheme;
+  pendingAction: PendingAction | null;
+  onSetDefault: (theme: DesignSystemTheme) => void;
+  onRequestDelete: (theme: DesignSystemTheme) => void;
+}
+
+function ThemeRowActions({
+  theme,
+  pendingAction,
+  onSetDefault,
+  onRequestDelete,
+}: ThemeRowActionsProps) {
+  const { t } = useI18n();
+  const pendingKind = pendingAction?.key === theme.key ? pendingAction.kind : null;
+  const disabled = pendingAction !== null;
+  const canSetDefault = !theme.isDefault;
+  const canDelete = !theme.builtIn && !theme.isDefault;
+  if (!canSetDefault && !canDelete) {
+    return null;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {canSetDefault && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={disabled}
+          aria-label={t('designSystem.setDefaultActionLabel', { label: theme.label })}
+          onClick={() => {
+            onSetDefault(theme);
+          }}
+        >
+          {pendingKind === 'setDefault'
+            ? t('designSystem.setDefaultInProgress')
+            : t('designSystem.setDefaultAction')}
+        </Button>
+      )}
+      {canDelete && (
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          disabled={disabled}
+          aria-label={t('designSystem.deleteActionLabel', { label: theme.label })}
+          onClick={() => {
+            onRequestDelete(theme);
+          }}
+        >
+          {t('designSystem.deleteAction')}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+interface ThemeTableProps {
+  themes: readonly DesignSystemTheme[];
+  pendingAction: PendingAction | null;
+  onSetDefault: (theme: DesignSystemTheme) => void;
+  onRequestDelete: (theme: DesignSystemTheme) => void;
+}
+
+function ThemeTable({ themes, pendingAction, onSetDefault, onRequestDelete }: ThemeTableProps) {
   const { t } = useI18n();
   if (themes.length === 0) {
     return <EmptyState icon={<PaletteIcon />} title={t('designSystem.empty')} />;
@@ -190,6 +278,7 @@ function ThemeTable({ themes }: { themes: readonly DesignSystemTheme[] }) {
           <TableHead scope="col">{t('designSystem.columnTheme')}</TableHead>
           <TableHead scope="col">{t('designSystem.columnKey')}</TableHead>
           <TableHead scope="col">{t('designSystem.columnPreview')}</TableHead>
+          <TableHead scope="col">{t('designSystem.columnActions')}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -211,6 +300,14 @@ function ThemeTable({ themes }: { themes: readonly DesignSystemTheme[] }) {
             </TableCell>
             <TableCell>
               <ThemePreview theme={theme} />
+            </TableCell>
+            <TableCell>
+              <ThemeRowActions
+                theme={theme}
+                pendingAction={pendingAction}
+                onSetDefault={onSetDefault}
+                onRequestDelete={onRequestDelete}
+              />
             </TableCell>
           </TableRow>
         ))}
@@ -276,6 +373,25 @@ function FormFieldError({ id, message }: FormFieldErrorProps) {
     <p id={id} role="alert" className="m-0 text-sm text-danger">
       {t(message)}
     </p>
+  );
+}
+
+function MutationFeedbackAlert({ feedback }: { feedback: ThemeMutationFeedback | null }) {
+  const { t } = useI18n();
+  if (feedback === null) {
+    return null;
+  }
+  if (feedback.kind === 'success') {
+    return (
+      <Alert variant="success" role="status">
+        <AlertDescription>{t(feedback.messageKey, feedback.params)}</AlertDescription>
+      </Alert>
+    );
+  }
+  return (
+    <Alert variant="danger">
+      <AlertDescription>{t(feedback.messageKey)}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -508,6 +624,10 @@ export function DesignSystemThemesPage({
   const { t } = useI18n();
   const [state, setState] = useState<ListState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [feedback, setFeedback] = useState<ThemeMutationFeedback | null>(null);
+  const [themeToDelete, setThemeToDelete] = useState<DesignSystemTheme | null>(null);
+  const listTitleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -531,21 +651,49 @@ export function DesignSystemThemesPage({
     };
   }, [accessToken, attempt, designSystemApi]);
 
+  useEffect(() => {
+    if (feedback?.kind === 'success') {
+      listTitleRef.current?.focus();
+    }
+  }, [feedback]);
+
   function handleRetry() {
+    setFeedback(null);
+    setPendingAction(null);
+    setThemeToDelete(null);
     setState({ status: 'loading' });
     setAttempt((value) => value + 1);
   }
 
-  function handleImported(theme: DesignSystemTheme) {
-    setState((current) =>
-      current.status === 'ready'
-        ? { status: 'ready', themes: themesWithTheme(current.themes, theme) }
-        : current,
-    );
-    void refreshThemes(theme);
+  async function reloadThemes(): Promise<void> {
+    try {
+      const themes = parseDesignSystemThemeList(await designSystemApi.listThemes(accessToken));
+      setState({ status: 'ready', themes: sortThemes(themes) });
+    } catch {
+      // L'état optimiste local reste affiché si le rechargement échoue.
+    }
   }
 
-  async function refreshThemes(created: DesignSystemTheme) {
+  async function refreshActiveCatalog(): Promise<void> {
+    try {
+      const parsed = parseDesignSystemCatalog(await designSystemApi.getCatalog());
+      if (parsed.status === 'applied') {
+        setDesignSystemCatalog(parsed.catalog);
+      }
+    } catch {
+      // Le catalogue actif conserve son état précédent si le rafraîchissement échoue.
+    }
+  }
+
+  async function handleActionError(error: unknown, action: DesignSystemActionKind): Promise<void> {
+    const reason = classifyDesignSystemActionError(error);
+    setFeedback({ kind: 'error', messageKey: designSystemActionErrorKey(reason, action) });
+    if (reason === 'themeNotFound' || reason === 'themeBuiltIn' || reason === 'themeDefault') {
+      await Promise.all([reloadThemes(), refreshActiveCatalog()]);
+    }
+  }
+
+  async function refreshAfterImport(created: DesignSystemTheme): Promise<void> {
     try {
       const themes = parseDesignSystemThemeList(await designSystemApi.listThemes(accessToken));
       setState((current) =>
@@ -555,6 +703,90 @@ export function DesignSystemThemesPage({
       );
     } catch {
       // Le thème importé reste affiché localement si le rechargement échoue.
+    }
+    await refreshActiveCatalog();
+  }
+
+  function handleImported(theme: DesignSystemTheme) {
+    setFeedback(null);
+    setState((current) =>
+      current.status === 'ready'
+        ? { status: 'ready', themes: themesWithTheme(current.themes, theme) }
+        : current,
+    );
+    void refreshAfterImport(theme);
+  }
+
+  async function handleSetDefault(theme: DesignSystemTheme) {
+    setFeedback(null);
+    setPendingAction({ kind: 'setDefault', key: theme.key });
+    try {
+      await designSystemApi.setDefaultTheme(accessToken, theme.key);
+      setState((current) =>
+        current.status === 'ready'
+          ? {
+              status: 'ready',
+              themes: current.themes.map((item) => ({
+                ...item,
+                isDefault: item.key === theme.key,
+              })),
+            }
+          : current,
+      );
+      setFeedback({
+        kind: 'success',
+        messageKey: 'designSystem.setDefaultSuccess',
+        params: { label: theme.label },
+      });
+      await Promise.all([reloadThemes(), refreshActiveCatalog()]);
+    } catch (error) {
+      await handleActionError(error, 'setDefault');
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  function handleRequestDelete(theme: DesignSystemTheme) {
+    setFeedback(null);
+    setThemeToDelete(theme);
+  }
+
+  function handleCancelDelete() {
+    if (pendingAction?.kind === 'delete') {
+      return;
+    }
+    setThemeToDelete(null);
+  }
+
+  async function handleConfirmDelete() {
+    if (themeToDelete === null) {
+      return;
+    }
+    const theme = themeToDelete;
+    setFeedback(null);
+    setPendingAction({ kind: 'delete', key: theme.key });
+    try {
+      await designSystemApi.deleteTheme(accessToken, theme.key);
+      setState((current) =>
+        current.status === 'ready'
+          ? {
+              status: 'ready',
+              themes: current.themes.filter((item) => item.key !== theme.key),
+            }
+          : current,
+      );
+      setThemeToDelete(null);
+      setFeedback({
+        kind: 'success',
+        messageKey: 'designSystem.deleteSuccess',
+        params: { label: theme.label },
+      });
+      await Promise.all([reloadThemes(), refreshActiveCatalog()]);
+    } catch (error) {
+      setThemeToDelete(null);
+      await handleActionError(error, 'delete');
+    } finally {
+      setPendingAction(null);
     }
   }
 
@@ -572,17 +804,44 @@ export function DesignSystemThemesPage({
   } else {
     content = (
       <>
+        <MutationFeedbackAlert feedback={feedback} />
         <section className="space-y-3" aria-labelledby="design-system-list-title">
-          <h3 id="design-system-list-title" className="m-0 text-lg font-semibold">
+          <h3
+            id="design-system-list-title"
+            ref={listTitleRef}
+            tabIndex={-1}
+            className="m-0 text-lg font-semibold outline-none"
+          >
             {t('designSystem.listTitle')}
           </h3>
-          <ThemeTable themes={state.themes} />
+          <ThemeTable
+            themes={state.themes}
+            pendingAction={pendingAction}
+            onSetDefault={(theme) => {
+              void handleSetDefault(theme);
+            }}
+            onRequestDelete={handleRequestDelete}
+          />
         </section>
         <ImportThemeForm
           designSystemApi={designSystemApi}
           accessToken={accessToken}
           onImported={handleImported}
         />
+        {themeToDelete !== null && (
+          <ConfirmDialog
+            title={t('designSystem.deleteConfirmTitle')}
+            message={t('designSystem.deleteConfirmMessage', { label: themeToDelete.label })}
+            confirmLabel={t('designSystem.deleteAction')}
+            cancelLabel={t('designSystem.deleteCancelLabel')}
+            submittingLabel={t('designSystem.deleteSubmitting')}
+            submitting={pendingAction?.kind === 'delete'}
+            onConfirm={() => {
+              void handleConfirmDelete();
+            }}
+            onCancel={handleCancelDelete}
+          />
+        )}
       </>
     );
   }

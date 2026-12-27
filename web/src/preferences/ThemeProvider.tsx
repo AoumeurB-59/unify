@@ -6,9 +6,14 @@ import {
   useLayoutEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import type { ReactNode } from 'react';
-import { getDesignSystemBootstrap, setActiveDesignSystem } from '../design-system/active';
+import {
+  getDesignSystemBootstrap,
+  setActiveDesignSystem,
+  subscribeDesignSystemBootstrap,
+} from '../design-system/active';
 import {
   clearStoredThemeKey,
   readStoredThemeKey,
@@ -41,7 +46,11 @@ export interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [bootstrap] = useState(() => getDesignSystemBootstrap());
+  const bootstrap = useSyncExternalStore(
+    subscribeDesignSystemBootstrap,
+    getDesignSystemBootstrap,
+    getDesignSystemBootstrap,
+  );
   const [preference, setPreferenceState] = useState<ThemePreference>(() => readStoredTheme());
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => getSystemTheme());
   const [storedThemeKey, setStoredThemeKeyState] = useState<string | null>(() =>
@@ -57,6 +66,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setActiveDesignSystem(selection.config);
     applyTheme(resolvedTheme);
   }, [selection.config, resolvedTheme]);
+
+  useEffect(() => {
+    if (
+      storedThemeKey !== null &&
+      selection.themes.length > 0 &&
+      !selection.themes.some((theme) => theme.key === storedThemeKey)
+    ) {
+      clearStoredThemeKey();
+    }
+  }, [selection.themes, storedThemeKey]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');

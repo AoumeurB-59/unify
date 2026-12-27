@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DesignSystemApiError } from '../api/designSystem';
 import {
+  classifyDesignSystemActionError,
   classifyDesignSystemImportError,
   classifyDesignSystemLoadError,
+  designSystemActionErrorKey,
   designSystemImportErrorKey,
   designSystemLoadErrorKey,
 } from './errors';
@@ -44,5 +46,45 @@ describe('erreurs du design system', () => {
     expect(designSystemImportErrorKey('accessDenied')).toBe('designSystem.error.accessDenied');
     expect(designSystemImportErrorKey('sessionExpired')).toBe('auth.sessionExpired');
     expect(designSystemImportErrorKey('retryable')).toBe('designSystem.error.import');
+  });
+
+  it('classe les erreurs de suppression et de changement de thème par défaut', () => {
+    expect(classifyDesignSystemActionError(new DesignSystemApiError(401, null))).toBe(
+      'sessionExpired',
+    );
+    expect(classifyDesignSystemActionError(new DesignSystemApiError(403, 'ACCESS_DENIED'))).toBe(
+      'accessDenied',
+    );
+    expect(
+      classifyDesignSystemActionError(
+        new DesignSystemApiError(404, 'DESIGN_SYSTEM_THEME_NOT_FOUND'),
+      ),
+    ).toBe('themeNotFound');
+    expect(classifyDesignSystemActionError(new DesignSystemApiError(409, 'THEME_BUILT_IN'))).toBe(
+      'themeBuiltIn',
+    );
+    expect(classifyDesignSystemActionError(new DesignSystemApiError(409, 'THEME_DEFAULT'))).toBe(
+      'themeDefault',
+    );
+    expect(classifyDesignSystemActionError(new DesignSystemApiError(500, null))).toBe('retryable');
+    expect(classifyDesignSystemActionError(new Error('réseau'))).toBe('retryable');
+
+    expect(designSystemActionErrorKey('accessDenied', 'delete')).toBe(
+      'designSystem.error.accessDenied',
+    );
+    expect(designSystemActionErrorKey('sessionExpired', 'setDefault')).toBe('auth.sessionExpired');
+    expect(designSystemActionErrorKey('themeNotFound', 'delete')).toBe(
+      'designSystem.error.themeNotFound',
+    );
+    expect(designSystemActionErrorKey('themeBuiltIn', 'delete')).toBe(
+      'designSystem.error.themeBuiltIn',
+    );
+    expect(designSystemActionErrorKey('themeDefault', 'delete')).toBe(
+      'designSystem.error.themeDefault',
+    );
+    expect(designSystemActionErrorKey('retryable', 'delete')).toBe('designSystem.error.delete');
+    expect(designSystemActionErrorKey('retryable', 'setDefault')).toBe(
+      'designSystem.error.setDefault',
+    );
   });
 });

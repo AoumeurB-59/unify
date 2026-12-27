@@ -3,7 +3,6 @@ package fr.unify.identity.application;
 import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.DesignSystemTheme;
 import fr.unify.identity.domain.IdentityPermissions;
-import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.application.AuthorizationPort;
 import java.util.ArrayList;
 import java.util.List;
@@ -79,21 +78,14 @@ public class ImportDesignSystemThemeUseCase {
     if (themes.existsByLabelIgnoreCase(label)) {
       throw new ThemeLabelAlreadyExistsException(label);
     }
-    String subject = AccountAudit.requireAuthenticatedActor(currentSubject);
-    UserAccount account =
-        accounts
-            .findBySubject(subject)
-            .orElseThrow(() ->
-                new IllegalStateException(
-                    "Compte utilisateur introuvable pour le sujet " + subject));
     String key = UUID.randomUUID().toString();
     DesignSystemTheme theme = new DesignSystemTheme(key, label, false, false, config);
     themes.save(theme);
     auditLog.record(
-        new AuditEvent(
-            subject,
+        DesignSystemThemeAudit.event(
+            currentSubject,
+            accounts,
             AuditEventType.DESIGN_SYSTEM_THEME_IMPORTED,
-            account.personId(),
             Map.of("themeKey", key, "label", label)));
     return theme;
   }

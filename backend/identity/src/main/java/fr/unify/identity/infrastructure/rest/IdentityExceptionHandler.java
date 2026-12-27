@@ -5,6 +5,7 @@ import fr.unify.identity.application.AccountAlreadyDisabledException;
 import fr.unify.identity.application.AccountNotFoundException;
 import fr.unify.identity.application.AccountSubjectConflictException;
 import fr.unify.identity.application.AccountValidationException;
+import fr.unify.identity.application.DesignSystemThemeNotFoundException;
 import fr.unify.identity.application.DesignSystemThemeValidationException;
 import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.InvalidEmailChangeTokenException;
@@ -17,6 +18,8 @@ import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.ProfileAlreadyAssignedException;
 import fr.unify.identity.application.ProfileNotAssignedException;
 import fr.unify.identity.application.SelfServiceProfileRequiredException;
+import fr.unify.identity.application.ThemeBuiltInException;
+import fr.unify.identity.application.ThemeDefaultException;
 import fr.unify.identity.application.ThemeLabelAlreadyExistsException;
 import fr.unify.identity.application.UserAccountAlreadyExistsForPersonException;
 import fr.unify.identity.domain.EmailChangeRequestValidationException;
@@ -48,6 +51,9 @@ public class IdentityExceptionHandler {
   public static final String PERSON_EMAIL_ALREADY_EXISTS = "PERSON_EMAIL_ALREADY_EXISTS";
   public static final String INVALID_EMAIL_CHANGE_TOKEN = "INVALID_EMAIL_CHANGE_TOKEN";
   public static final String THEME_LABEL_ALREADY_EXISTS = "THEME_LABEL_ALREADY_EXISTS";
+  public static final String DESIGN_SYSTEM_THEME_NOT_FOUND = "DESIGN_SYSTEM_THEME_NOT_FOUND";
+  public static final String THEME_BUILT_IN = "THEME_BUILT_IN";
+  public static final String THEME_DEFAULT = "THEME_DEFAULT";
 
   @ExceptionHandler(AccountNotFoundException.class)
   ResponseEntity<ApiError> handleNotFound(AccountNotFoundException exception) {
@@ -206,6 +212,27 @@ public class IdentityExceptionHandler {
         .body(
             ApiError.of(
                 THEME_LABEL_ALREADY_EXISTS, "Un thème du catalogue utilise déjà ce libellé."));
+  }
+
+  @ExceptionHandler(DesignSystemThemeNotFoundException.class)
+  ResponseEntity<ApiError> handleDesignSystemThemeNotFound(
+      DesignSystemThemeNotFoundException exception) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(ApiError.of(DESIGN_SYSTEM_THEME_NOT_FOUND, "Thème du design system introuvable."));
+  }
+
+  @ExceptionHandler(ThemeBuiltInException.class)
+  ResponseEntity<ApiError> handleThemeBuiltIn(ThemeBuiltInException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                THEME_BUILT_IN, "Un thème livré avec l'application ne peut pas être supprimé."));
+  }
+
+  @ExceptionHandler(ThemeDefaultException.class)
+  ResponseEntity<ApiError> handleThemeDefault(ThemeDefaultException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiError.of(THEME_DEFAULT, "Le thème par défaut ne peut pas être supprimé."));
   }
 
   @ExceptionHandler(InvalidEmailChangeTokenException.class)
