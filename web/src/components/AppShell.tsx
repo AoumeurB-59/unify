@@ -35,6 +35,7 @@ import {
 import { BrandGlyph } from './BrandGlyph';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ProfileBadges } from './ProfileBadges';
+import { ThemeSelector } from './ThemeSelector';
 import { ThemeToggle } from './ThemeToggle';
 
 const DASHBOARD_ROUTE: AppRoute = { name: 'dashboard' };
@@ -408,6 +409,7 @@ export function AppShell({
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <LanguageSwitcher />
+              <ThemeSelector />
               <ThemeToggle />
               <Button type="button" variant="secondary" onClick={onLogout}>
                 <LogOutIcon aria-hidden="true" className="rtl:-scale-x-100" />

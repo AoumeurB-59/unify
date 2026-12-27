@@ -22,6 +22,26 @@ public final class IdentityPermissions {
       new Permission("identity", "permission-matrix", PermissionAction.READ);
   public static final Permission PERMISSION_MATRIX_UPDATE =
       new Permission("identity", "permission-matrix", PermissionAction.UPDATE);
+  public static final Permission DESIGN_SYSTEM_READ =
+      new Permission("identity", "design-system", PermissionAction.READ);
+  public static final Permission DESIGN_SYSTEM_UPDATE =
+      new Permission("identity", "design-system", PermissionAction.UPDATE);
+
+  /**
+   * Permissions socle nécessaires au fonctionnement du module {@code identity}, qui ne peuvent pas
+   * être retirées de la matrice des permissions. Les permissions d'administration du design system
+   * sont volontairement hors de cet ensemble : elles sont retirables et attribuables à un autre
+   * Profil.
+   */
+  private static final Set<Permission> PROTECTED =
+      Set.of(
+          ACCOUNT_READ,
+          ACCOUNT_CREATE,
+          ACCOUNT_UPDATE,
+          ACCOUNT_DELETE,
+          AUDIT_READ,
+          PERMISSION_MATRIX_READ,
+          PERMISSION_MATRIX_UPDATE);
 
   private IdentityPermissions() {}
 
@@ -34,7 +54,9 @@ public final class IdentityPermissions {
         ACCOUNT_DELETE,
         AUDIT_READ,
         PERMISSION_MATRIX_READ,
-        PERMISSION_MATRIX_UPDATE);
+        PERMISSION_MATRIX_UPDATE,
+        DESIGN_SYSTEM_READ,
+        DESIGN_SYSTEM_UPDATE);
   }
 
   /**
@@ -43,6 +65,6 @@ public final class IdentityPermissions {
    */
   public static boolean isProtected(Permission permission) {
     Objects.requireNonNull(permission, "permission");
-    return all().contains(permission);
+    return PROTECTED.contains(permission);
   }
 }

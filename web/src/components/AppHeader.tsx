@@ -1,5 +1,6 @@
 import { BrandGlyph } from './BrandGlyph';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { ThemeSelector } from './ThemeSelector';
 import { ThemeToggle } from './ThemeToggle';
 
 export function AppHeader() {
@@ -12,6 +13,7 @@ export function AppHeader() {
         </div>
         <div className="ms-auto flex flex-wrap items-center gap-2">
           <LanguageSwitcher />
+          <ThemeSelector />
           <ThemeToggle />
         </div>
       </div>

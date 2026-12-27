@@ -10,6 +10,7 @@ const FEATURE_LABEL_KEYS: Record<string, TranslationKey> = {
   'identity/account': 'permissions.feature.identity.account',
   'identity/audit': 'permissions.feature.identity.audit',
   'identity/permission-matrix': 'permissions.feature.identity.permission-matrix',
+  'identity/design-system': 'permissions.feature.identity.design-system',
   'person/person': 'permissions.feature.person.person',
 };
 
