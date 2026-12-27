@@ -3,6 +3,7 @@ package fr.unify.identity.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import fr.unify.identity.application.DesignSystemThemeNotFoundException;
 import fr.unify.identity.application.ThemeLabelAlreadyExistsException;
 import fr.unify.identity.domain.DesignSystemTheme;
 import java.nio.file.Files;
@@ -54,6 +55,10 @@ class JdbcDesignSystemThemeRepositoryAdapterTest {
   @AfterEach
   void removeImportedThemes() {
     jdbcTemplate.update("delete from design_system_themes where built_in = false");
+    jdbcTemplate.update(
+        "update design_system_themes set is_default = false where key <> 'papier-encre' and is_default");
+    jdbcTemplate.update(
+        "update design_system_themes set is_default = true where key = 'papier-encre' and not is_default");
   }
 
   @Test
@@ -94,6 +99,94 @@ class JdbcDesignSystemThemeRepositoryAdapterTest {
     assertThat(imported.builtIn()).isFalse();
     assertThat(imported.isDefault()).isFalse();
     assertThat(imported.config()).contains("\"radius\": 1");
+  }
+
+  @Test
+  void findsThemesByKeyAndDefaultTheme() {
+    DesignSystemTheme ocean = adapter.findByKey("ocean").orElseThrow();
+    assertThat(ocean.label()).isEqualTo("Océan");
+    assertThat(ocean.builtIn()).isTrue();
+    assertThat(ocean.isDefault()).isFalse();
+    assertThat(adapter.findByKey("inconnu")).isEmpty();
+
+    DesignSystemTheme defaultTheme = adapter.findDefault().orElseThrow();
+    assertThat(defaultTheme.key()).isEqualTo("papier-encre");
+    assertThat(defaultTheme.isDefault()).isTrue();
+  }
+
+  @Test
+  void switchesTheSingleDefaultThemeInTwoUpdates() {
+    jdbcTemplate.update(
+        """
+        insert into design_system_themes (key, label, built_in, is_default, config)
+        values (?, ?, false, false, '{}'::jsonb)
+        """,
+        "00000000-0000-7000-8000-000000000004",
+        "Thème importé");
+
+    adapter.setDefault("00000000-0000-7000-8000-000000000004");
+
+    assertThat(adapter.findDefault().orElseThrow().key())
+        .isEqualTo("00000000-0000-7000-8000-000000000004");
+    assertThat(adapter.findByKey("papier-encre").orElseThrow().isDefault()).isFalse();
+    Integer defaults =
+        jdbcTemplate.queryForObject(
+            "select count(*) from design_system_themes where is_default", Integer.class);
+    assertThat(defaults).isEqualTo(1);
+
+    adapter.setDefault("ocean");
+
+    assertThat(adapter.findDefault().orElseThrow().key()).isEqualTo("ocean");
+    assertThat(adapter.findByKey("00000000-0000-7000-8000-000000000004").orElseThrow().isDefault())
+        .isFalse();
+    assertThat(adapter.findByKey("papier-encre").orElseThrow().isDefault()).isFalse();
+  }
+
+  @Test
+  void rejectsSettingAnUnknownThemeDefaultWithoutClearingTheCurrentDefault() {
+    assertThatThrownBy(() -> adapter.setDefault("inconnu"))
+        .isInstanceOf(DesignSystemThemeNotFoundException.class);
+    assertThat(adapter.findDefault().orElseThrow().key()).isEqualTo("papier-encre");
+  }
+
+  @Test
+  void deletesAThemeByKeyAndReportsWhetherARowWasRemoved() {
+    jdbcTemplate.update(
+        """
+        insert into design_system_themes (key, label, built_in, is_default, config)
+        values (?, ?, false, false, '{}'::jsonb)
+        """,
+        "00000000-0000-7000-8000-000000000005",
+        "Thème à supprimer");
+
+    assertThat(adapter.deleteByKey("00000000-0000-7000-8000-000000000005")).isTrue();
+    assertThat(adapter.findByKey("00000000-0000-7000-8000-000000000005")).isEmpty();
+    assertThat(adapter.deleteByKey("00000000-0000-7000-8000-000000000005")).isFalse();
+    assertThat(adapter.deleteByKey("inconnu")).isFalse();
+    assertThat(adapter.deleteByKey("ocean")).isFalse();
+    assertThat(adapter.deleteByKey("papier-encre")).isFalse();
+    assertThat(adapter.findByKey("ocean")).isPresent();
+    assertThat(adapter.findByKey("papier-encre")).isPresent();
+  }
+
+  @Test
+  void refusesToDeleteAnImportedThemeThatIsDefault() {
+    jdbcTemplate.update(
+        "update design_system_themes set is_default = false where key = 'papier-encre'");
+    jdbcTemplate.update(
+        """
+        insert into design_system_themes (key, label, built_in, is_default, config)
+        values (?, ?, false, true, '{}'::jsonb)
+        """,
+        "00000000-0000-7000-8000-000000000006",
+        "Importé par défaut");
+    try {
+      assertThat(adapter.deleteByKey("00000000-0000-7000-8000-000000000006")).isFalse();
+      assertThat(adapter.findByKey("00000000-0000-7000-8000-000000000006")).isPresent();
+    } finally {
+      jdbcTemplate.update(
+          "delete from design_system_themes where key = '00000000-0000-7000-8000-000000000006'");
+    }
   }
 
   @Test

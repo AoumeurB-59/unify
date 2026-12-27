@@ -5,12 +5,14 @@ import {
   resetActiveDesignSystem,
   setActiveDesignSystem,
   setDesignSystemBootstrap,
+  setDesignSystemCatalog,
 } from '../design-system/active';
 import { DESIGN_THEME_STORAGE_KEY } from '../design-system/selection';
 import {
   AMETHYSTE_THEME,
   FORET_THEME,
   OCEAN_THEME,
+  catalogTheme,
   makeCatalog,
   resolvedTheme,
 } from '../test/designSystemCatalog';
@@ -185,5 +187,83 @@ describe('ThemeProvider et catalogue de thèmes', () => {
 
     expect(result.current.themes).toEqual([]);
     expect(document.documentElement.style.getPropertyValue('--radius')).toBe('0.75rem');
+  });
+
+  it('applique immédiatement un nouveau défaut aux utilisateurs qui suivent le défaut', () => {
+    bootstrapThemes();
+    const { result } = renderHook(() => useTheme(), { wrapper });
+    expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#0B6E99');
+
+    act(() => {
+      setDesignSystemCatalog(
+        makeCatalog(
+          [
+            { ...OCEAN_THEME, isDefault: false },
+            { ...FORET_THEME, isDefault: true },
+            AMETHYSTE_THEME,
+          ],
+          'foret',
+        ),
+      );
+    });
+
+    expect(result.current.defaultThemeKey).toBe('foret');
+    expect(result.current.defaultThemeLabel).toBe('Forêt');
+    expect(result.current.selectedThemeKey).toBeNull();
+    expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#166534');
+    expect(document.documentElement.style.getPropertyValue('--radius')).toBe('1rem');
+  });
+
+  it('conserve le choix personnel quand le thème par défaut change', () => {
+    window.localStorage.setItem(DESIGN_THEME_STORAGE_KEY, 'foret');
+    bootstrapThemes();
+    const { result } = renderHook(() => useTheme(), { wrapper });
+
+    act(() => {
+      setDesignSystemCatalog(
+        makeCatalog(
+          [
+            { ...OCEAN_THEME, isDefault: false },
+            FORET_THEME,
+            { ...AMETHYSTE_THEME, isDefault: true },
+          ],
+          'amethyste',
+        ),
+      );
+    });
+
+    expect(result.current.defaultThemeKey).toBe('amethyste');
+    expect(result.current.selectedThemeKey).toBe('foret');
+    expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#166534');
+  });
+
+  it('retombe sur le thème par défaut quand le thème choisi est supprimé du catalogue actif', () => {
+    const imported = catalogTheme({
+      key: 'importe',
+      label: 'Importé',
+      builtIn: false,
+      config: resolvedTheme({
+        shape: { radius: 2 },
+        light: { brand: { primary: '#123456' } },
+      }),
+    });
+    window.localStorage.setItem(DESIGN_THEME_STORAGE_KEY, 'importe');
+    setDesignSystemBootstrap({
+      fallbackConfig: resolvedTheme({ shape: { radius: 1.5 } }),
+      catalog: makeCatalog([OCEAN_THEME, FORET_THEME, imported], 'ocean'),
+    });
+    const { result } = renderHook(() => useTheme(), { wrapper });
+    expect(result.current.selectedThemeKey).toBe('importe');
+    expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#123456');
+
+    act(() => {
+      setDesignSystemCatalog(makeCatalog([OCEAN_THEME, FORET_THEME], 'ocean'));
+    });
+
+    expect(result.current.selectedThemeKey).toBeNull();
+    expect(result.current.defaultThemeKey).toBe('ocean');
+    expect(window.localStorage.getItem(DESIGN_THEME_STORAGE_KEY)).toBeNull();
+    expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#0B6E99');
+    expect(document.documentElement.style.getPropertyValue('--radius')).toBe('0.5rem');
   });
 });

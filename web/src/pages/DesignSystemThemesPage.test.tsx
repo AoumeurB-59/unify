@@ -4,13 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DesignSystemApiError,
   type DesignSystemApi,
+  type DesignSystemCatalogResponse,
   type DesignSystemTheme,
 } from '../api/designSystem';
+import {
+  getDesignSystemBootstrap,
+  resetActiveDesignSystem,
+  setDesignSystemCatalog,
+} from '../design-system/active';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
+import { catalogTheme, makeCatalog, resolvedTheme } from '../test/designSystemCatalog';
 import {
   TEST_DESIGN_SYSTEM_THEMES,
   makeDesignSystemApi,
+  makeDesignSystemCatalogResponse,
   makeDesignSystemTheme,
 } from '../test/fixtures';
 import { DesignSystemThemesPage } from './DesignSystemThemesPage';
@@ -22,6 +30,33 @@ const VALID_OVERRIDE = {
   shape: { radius: 1 },
 };
 const VALID_JSON = JSON.stringify(VALID_OVERRIDE);
+
+const IMPORTED_THEME = makeDesignSystemTheme({
+  key: '00000000-0000-7000-8000-000000000077',
+  label: 'Thème importé',
+  builtIn: false,
+  isDefault: false,
+  config: VALID_OVERRIDE,
+});
+const THEMES_WITH_IMPORTED = [...TEST_DESIGN_SYSTEM_THEMES, IMPORTED_THEME];
+
+function themesWithDefault(defaultKey: string, themes: DesignSystemTheme[]): DesignSystemTheme[] {
+  return themes.map((theme) => ({ ...theme, isDefault: theme.key === defaultKey }));
+}
+
+function catalogResponse(
+  defaultKey: string,
+  themes: DesignSystemTheme[],
+): DesignSystemCatalogResponse {
+  return makeDesignSystemCatalogResponse({
+    defaultThemeKey: defaultKey,
+    themes: themesWithDefault(defaultKey, themes),
+  });
+}
+
+function importedThemeRow(table: HTMLElement): HTMLElement {
+  return themeRow(table, 'Thème importé');
+}
 
 interface RenderOptions {
   api?: DesignSystemApi;
@@ -79,6 +114,7 @@ beforeEach(() => {
   window.localStorage.clear();
   document.documentElement.lang = 'fr';
   document.documentElement.dir = 'ltr';
+  resetActiveDesignSystem();
 });
 
 afterEach(() => {
@@ -212,6 +248,11 @@ describe('import d’un thème par collage', () => {
     await waitFor(() => {
       expect(api.listThemes).toHaveBeenCalledTimes(2);
     });
+    await waitFor(() => {
+      expect(api.getCatalog).toHaveBeenCalledTimes(1);
+    });
+    expect(getDesignSystemBootstrap().catalog.defaultThemeKey).toBe('papier-encre');
+    expect(getDesignSystemBootstrap().catalog.themes).toHaveLength(3);
   });
 
   it('conserve le thème importé si le rechargement de la liste échoue', async () => {
@@ -483,5 +524,351 @@ describe('internationalisation et accessibilité de la page', () => {
     expect(fileInput).toHaveAttribute('type', 'file');
     expect(fileInput).toHaveAttribute('accept', '.json,application/json');
     expect(fileInput).toHaveAccessibleDescription('Format .json uniquement.');
+  });
+});
+
+describe('actions d’administration des thèmes', () => {
+  it('propose « Définir par défaut » sur chaque thème non défaut et « Supprimer » sur chaque thème importé non défaut', async () => {
+    const api = makeDesignSystemApi({
+      listThemes: vi.fn<DesignSystemApi['listThemes']>().mockResolvedValue(THEMES_WITH_IMPORTED),
+    });
+    renderPage({ api });
+
+    const table = await waitForThemes(api);
+    expect(within(table).getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+
+    const defaultRow = themeRow(table, 'Papier & Encre');
+    expect(within(defaultRow).queryByRole('button')).not.toBeInTheDocument();
+    const oceanRow = themeRow(table, 'Océan');
+    expect(
+      within(oceanRow).getByRole('button', { name: 'Définir par défaut le thème Océan' }),
+    ).toBeInTheDocument();
+    expect(within(oceanRow).queryByRole('button', { name: /Supprimer/ })).not.toBeInTheDocument();
+    const importedRow = importedThemeRow(table);
+    expect(
+      within(importedRow).getByRole('button', {
+        name: 'Définir par défaut le thème Thème importé',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(importedRow).getByRole('button', { name: 'Supprimer le thème Thème importé' }),
+    ).toBeInTheDocument();
+  });
+
+  it('désigne un thème par défaut, affiche un statut, recharge la liste et le catalogue actif', async () => {
+    const updatedThemes = themesWithDefault('ocean', THEMES_WITH_IMPORTED);
+    const listThemes = vi
+      .fn<DesignSystemApi['listThemes']>()
+      .mockResolvedValueOnce(THEMES_WITH_IMPORTED)
+      .mockResolvedValueOnce(updatedThemes);
+    const getCatalog = vi
+      .fn<DesignSystemApi['getCatalog']>()
+      .mockResolvedValue(catalogResponse('ocean', THEMES_WITH_IMPORTED));
+    const api = makeDesignSystemApi({ listThemes, getCatalog });
+    renderPage({ api });
+    const table = await waitForThemes(api);
+
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Définir par défaut le thème Océan' }),
+    );
+
+    await waitFor(() => {
+      expect(api.setDefaultTheme).toHaveBeenCalledWith(ACCESS_TOKEN, 'ocean');
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Le thème « Océan » est désormais le thème par défaut.',
+    );
+    await waitFor(() => {
+      expect(api.listThemes).toHaveBeenCalledTimes(2);
+      expect(api.getCatalog).toHaveBeenCalledTimes(1);
+    });
+    const updatedTable = screen.getByRole('table', { name: 'Thèmes du design system' });
+    expect(
+      within(themeRow(updatedTable, 'Océan')).getByText('Thème par défaut'),
+    ).toBeInTheDocument();
+    expect(
+      within(themeRow(updatedTable, 'Papier & Encre')).queryByText('Thème par défaut'),
+    ).not.toBeInTheDocument();
+    expect(getDesignSystemBootstrap().catalog.defaultThemeKey).toBe('ocean');
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Thèmes du catalogue' })).toHaveFocus();
+    });
+  });
+
+  it('affiche l’état d’action en cours et désactive les actions pendant le changement de défaut', async () => {
+    let resolveSetDefault: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      resolveSetDefault = resolve;
+    });
+    const setDefaultTheme = vi.fn<DesignSystemApi['setDefaultTheme']>().mockReturnValue(pending);
+    const api = makeDesignSystemApi({
+      listThemes: vi.fn<DesignSystemApi['listThemes']>().mockResolvedValue(THEMES_WITH_IMPORTED),
+      setDefaultTheme,
+    });
+    renderPage({ api });
+    const table = await waitForThemes(api);
+
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Définir par défaut le thème Océan' }),
+    );
+
+    const pendingButton = await screen.findByRole('button', {
+      name: 'Définir par défaut le thème Océan',
+    });
+    expect(pendingButton).toHaveTextContent('Définition en cours…');
+    expect(pendingButton).toBeDisabled();
+    expect(
+      within(table).getByRole('button', { name: 'Supprimer le thème Thème importé' }),
+    ).toBeDisabled();
+
+    await act(async () => {
+      resolveSetDefault();
+      await pending;
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Le thème « Océan » est désormais le thème par défaut.',
+    );
+  });
+
+  it('présente clairement les erreurs 404, 403, 401 et génériques lors du changement de défaut', async () => {
+    const setDefaultTheme = vi
+      .fn<DesignSystemApi['setDefaultTheme']>()
+      .mockRejectedValueOnce(new DesignSystemApiError(404, 'DESIGN_SYSTEM_THEME_NOT_FOUND'))
+      .mockRejectedValueOnce(new DesignSystemApiError(403, 'ACCESS_DENIED'))
+      .mockRejectedValueOnce(new DesignSystemApiError(401, null))
+      .mockRejectedValueOnce(new DesignSystemApiError(500, null));
+    const api = makeDesignSystemApi({
+      listThemes: vi.fn<DesignSystemApi['listThemes']>().mockResolvedValue(THEMES_WITH_IMPORTED),
+      setDefaultTheme,
+    });
+    renderPage({ api });
+    const table = await waitForThemes(api);
+
+    const expectedMessages = [
+      'Ce thème n’existe plus dans le catalogue.',
+      'Accès refusé. La gestion des thèmes est réservée aux administrateurs.',
+      'Votre session a expiré. Veuillez vous reconnecter.',
+      'Impossible de modifier le thème par défaut. Réessayez plus tard.',
+    ];
+    for (const message of expectedMessages) {
+      const button = within(table).getByRole('button', {
+        name: 'Définir par défaut le thème Océan',
+      });
+      await waitFor(() => {
+        expect(button).toBeEnabled();
+      });
+      fireEvent.click(button);
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    }
+
+    expect(setDefaultTheme).toHaveBeenCalledTimes(4);
+    await waitFor(() => {
+      expect(api.listThemes).toHaveBeenCalledTimes(2);
+      expect(api.getCatalog).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('demande confirmation, annule sans appel puis supprime et recharge liste et catalogue actif', async () => {
+    const listThemes = vi
+      .fn<DesignSystemApi['listThemes']>()
+      .mockResolvedValueOnce(THEMES_WITH_IMPORTED)
+      .mockResolvedValueOnce(TEST_DESIGN_SYSTEM_THEMES);
+    const getCatalog = vi
+      .fn<DesignSystemApi['getCatalog']>()
+      .mockResolvedValue(catalogResponse('papier-encre', TEST_DESIGN_SYSTEM_THEMES));
+    const api = makeDesignSystemApi({ listThemes, getCatalog });
+    renderPage({ api });
+    const table = await waitForThemes(api);
+    const deleteTrigger = within(table).getByRole('button', {
+      name: 'Supprimer le thème Thème importé',
+    });
+
+    deleteTrigger.focus();
+    fireEvent.click(deleteTrigger);
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Supprimer le thème ?')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'Le thème « Thème importé » sera définitivement supprimé. Les utilisateurs qui l’avaient choisi reviendront au thème par défaut.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Annuler' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(api.deleteTheme).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(deleteTrigger).toHaveFocus();
+    });
+
+    fireEvent.click(deleteTrigger);
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
+
+    await waitFor(() => {
+      expect(api.deleteTheme).toHaveBeenCalledWith(ACCESS_TOKEN, IMPORTED_THEME.key);
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Le thème « Thème importé » a été supprimé.',
+    );
+    await waitFor(() => {
+      expect(api.listThemes).toHaveBeenCalledTimes(2);
+      expect(api.getCatalog).toHaveBeenCalledTimes(1);
+    });
+    const updatedTable = screen.getByRole('table', { name: 'Thèmes du design system' });
+    expect(within(updatedTable).queryByText('Thème importé')).not.toBeInTheDocument();
+    expect(getDesignSystemBootstrap().catalog.themes).toHaveLength(3);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Thèmes du catalogue' })).toHaveFocus();
+    });
+  });
+
+  it('affiche l’état de suppression en cours et désactive la confirmation', async () => {
+    let resolveDelete: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      resolveDelete = resolve;
+    });
+    const deleteTheme = vi.fn<DesignSystemApi['deleteTheme']>().mockReturnValue(pending);
+    const api = makeDesignSystemApi({
+      listThemes: vi.fn<DesignSystemApi['listThemes']>().mockResolvedValue(THEMES_WITH_IMPORTED),
+      deleteTheme,
+    });
+    renderPage({ api });
+    const table = await waitForThemes(api);
+
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Supprimer le thème Thème importé' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
+
+    const submitting = await within(dialog).findByRole('button', {
+      name: 'Suppression en cours…',
+    });
+    expect(submitting).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Annuler' })).toBeDisabled();
+
+    await act(async () => {
+      resolveDelete();
+      await pending;
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Le thème « Thème importé » a été supprimé.',
+    );
+  });
+
+  it('présente clairement les erreurs de suppression par code', async () => {
+    const deleteTheme = vi
+      .fn<DesignSystemApi['deleteTheme']>()
+      .mockRejectedValueOnce(new DesignSystemApiError(409, 'THEME_BUILT_IN'))
+      .mockRejectedValueOnce(new DesignSystemApiError(409, 'THEME_DEFAULT'))
+      .mockRejectedValueOnce(new DesignSystemApiError(404, 'DESIGN_SYSTEM_THEME_NOT_FOUND'))
+      .mockRejectedValueOnce(new DesignSystemApiError(403, 'ACCESS_DENIED'))
+      .mockRejectedValueOnce(new DesignSystemApiError(401, null))
+      .mockRejectedValueOnce(new DesignSystemApiError(500, null));
+    const api = makeDesignSystemApi({
+      listThemes: vi.fn<DesignSystemApi['listThemes']>().mockResolvedValue(THEMES_WITH_IMPORTED),
+      deleteTheme,
+    });
+    renderPage({ api });
+    const table = await waitForThemes(api);
+
+    const expectedMessages = [
+      'Un thème livré ne peut pas être supprimé.',
+      'Le thème par défaut ne peut pas être supprimé.',
+      'Ce thème n’existe plus dans le catalogue.',
+      'Accès refusé. La gestion des thèmes est réservée aux administrateurs.',
+      'Votre session a expiré. Veuillez vous reconnecter.',
+      'Impossible de supprimer le thème. Réessayez plus tard.',
+    ];
+    for (const message of expectedMessages) {
+      const button = within(table).getByRole('button', {
+        name: 'Supprimer le thème Thème importé',
+      });
+      await waitFor(() => {
+        expect(button).toBeEnabled();
+      });
+      fireEvent.click(button);
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    }
+
+    expect(deleteTheme).toHaveBeenCalledTimes(6);
+    await waitFor(() => {
+      expect(api.listThemes).toHaveBeenCalledTimes(4);
+      expect(api.getCatalog).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it('conserve la suppression optimiste si le rechargement de la liste et du catalogue échoue', async () => {
+    const previousCatalog = makeCatalog(
+      [
+        catalogTheme({
+          key: 'papier-encre',
+          label: 'Papier & Encre',
+          isDefault: true,
+          config: resolvedTheme(),
+        }),
+      ],
+      'papier-encre',
+    );
+    setDesignSystemCatalog(previousCatalog);
+    const listThemes = vi
+      .fn<DesignSystemApi['listThemes']>()
+      .mockResolvedValueOnce(THEMES_WITH_IMPORTED)
+      .mockRejectedValueOnce(new Error('réseau'));
+    const getCatalog = vi
+      .fn<DesignSystemApi['getCatalog']>()
+      .mockRejectedValue(new Error('réseau'));
+    const api = makeDesignSystemApi({ listThemes, getCatalog });
+    renderPage({ api });
+    const table = await waitForThemes(api);
+
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Supprimer le thème Thème importé' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Le thème « Thème importé » a été supprimé.',
+    );
+    await waitFor(() => {
+      expect(api.listThemes).toHaveBeenCalledTimes(2);
+      expect(api.getCatalog).toHaveBeenCalledTimes(1);
+    });
+    const updatedTable = screen.getByRole('table', { name: 'Thèmes du design system' });
+    expect(within(updatedTable).queryByText('Thème importé')).not.toBeInTheDocument();
+    expect(getDesignSystemBootstrap().catalog).toEqual(previousCatalog);
+  });
+});
+
+describe('traductions arabes des actions d’administration', () => {
+  it('affiche les actions et le dialogue de suppression en arabe RTL', async () => {
+    const api = makeDesignSystemApi({
+      listThemes: vi.fn<DesignSystemApi['listThemes']>().mockResolvedValue(THEMES_WITH_IMPORTED),
+    });
+    renderPage({ api, language: 'ar' });
+    const table = await screen.findByRole('table', { name: 'مظاهر نظام التصميم' });
+
+    expect(within(table).getByRole('columnheader', { name: 'الإجراءات' })).toBeInTheDocument();
+    expect(
+      within(table).getByRole('button', { name: 'تعيين كافتراضي: المظهر Océan' }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(table).getByRole('button', { name: 'حذف المظهر Thème importé' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('حذف المظهر؟')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'سيُحذف المظهر «Thème importé» نهائيًا. سيعود المستخدمون الذين اختاروه إلى المظهر الافتراضي.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'حذف' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'إلغاء' })).toBeInTheDocument();
+    expect(document.documentElement.dir).toBe('rtl');
   });
 });

@@ -182,4 +182,73 @@ describe('HttpDesignSystemApi', () => {
       code: null,
     });
   });
+
+  it('supprime un thème en DELETE sans corps et encode la clé', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(new Response(null, { status: 204 }));
+    const api = new HttpDesignSystemApi('http://api.test/', fetchImpl);
+
+    await expect(api.deleteTheme('jeton-admin', 'theme perso/1')).resolves.toBeUndefined();
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      `http://api.test${DESIGN_SYSTEM_THEMES_PATH}/theme%20perso%2F1`,
+      {
+        method: 'DELETE',
+        headers: { Accept: 'application/json', Authorization: 'Bearer jeton-admin' },
+      },
+    );
+  });
+
+  it('désigne le thème par défaut en PUT sur /default', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(new Response(null, { status: 204 }));
+    const api = new HttpDesignSystemApi('http://api.test', fetchImpl);
+
+    await expect(api.setDefaultTheme('jeton-admin', 'ocean')).resolves.toBeUndefined();
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      `http://api.test${DESIGN_SYSTEM_THEMES_PATH}/ocean/default`,
+      {
+        method: 'PUT',
+        headers: { Accept: 'application/json', Authorization: 'Bearer jeton-admin' },
+      },
+    );
+  });
+
+  it('expose les erreurs typées de suppression et de changement de défaut', async () => {
+    const cases = [
+      { status: 409, code: 'THEME_BUILT_IN' },
+      { status: 409, code: 'THEME_DEFAULT' },
+      { status: 404, code: 'DESIGN_SYSTEM_THEME_NOT_FOUND' },
+      { status: 403, code: 'ACCESS_DENIED' },
+      { status: 401, code: 'UNAUTHENTICATED' },
+    ] as const;
+
+    for (const { status, code } of cases) {
+      const api = new HttpDesignSystemApi(
+        'http://api.test',
+        vi
+          .fn<FetchLike>()
+          .mockImplementation(() => Promise.resolve(jsonResponse({ code }, status))),
+      );
+      await expect(api.deleteTheme('jeton', 'ocean')).rejects.toMatchObject({ status, code });
+      await expect(api.setDefaultTheme('jeton', 'ocean')).rejects.toMatchObject({ status, code });
+    }
+  });
+
+  it('signale une erreur sans code JSON lors d’une suppression refusée', async () => {
+    const api = new HttpDesignSystemApi(
+      'http://api.test',
+      vi.fn<FetchLike>().mockResolvedValue(new Response('refus', { status: 500 })),
+    );
+
+    await expect(api.deleteTheme('jeton', 'ocean')).rejects.toMatchObject({
+      status: 500,
+      code: null,
+      details: [],
+    });
+    await expect(api.setDefaultTheme('jeton', 'ocean')).rejects.toMatchObject({
+      status: 500,
+      code: null,
+      details: [],
+    });
+  });
 });

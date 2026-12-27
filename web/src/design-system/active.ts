@@ -7,6 +7,8 @@ export interface DesignSystemBootstrapState {
   catalog: DesignSystemCatalog;
 }
 
+export type DesignSystemBootstrapListener = () => void;
+
 const DEFAULT_BOOTSTRAP_STATE: DesignSystemBootstrapState = {
   fallbackConfig: DEFAULT_DESIGN_SYSTEM,
   catalog: EMPTY_DESIGN_SYSTEM_CATALOG,
@@ -14,6 +16,13 @@ const DEFAULT_BOOTSTRAP_STATE: DesignSystemBootstrapState = {
 
 let activeDesignSystem: ResolvedDesignSystem = DEFAULT_DESIGN_SYSTEM;
 let bootstrapState: DesignSystemBootstrapState = DEFAULT_BOOTSTRAP_STATE;
+const bootstrapListeners = new Set<DesignSystemBootstrapListener>();
+
+function notifyBootstrapListeners(): void {
+  for (const listener of bootstrapListeners) {
+    listener();
+  }
+}
 
 export function getActiveDesignSystem(): ResolvedDesignSystem {
   return activeDesignSystem;
@@ -29,6 +38,22 @@ export function getDesignSystemBootstrap(): DesignSystemBootstrapState {
 
 export function setDesignSystemBootstrap(state: DesignSystemBootstrapState): void {
   bootstrapState = state;
+  notifyBootstrapListeners();
+}
+
+/** Remplace le catalogue actif en mémoire et notifie les abonnés (ThemeProvider). */
+export function setDesignSystemCatalog(catalog: DesignSystemCatalog): void {
+  bootstrapState = { ...bootstrapState, catalog };
+  notifyBootstrapListeners();
+}
+
+export function subscribeDesignSystemBootstrap(
+  listener: DesignSystemBootstrapListener,
+): () => void {
+  bootstrapListeners.add(listener);
+  return () => {
+    bootstrapListeners.delete(listener);
+  };
 }
 
 export function resetActiveDesignSystem(): void {

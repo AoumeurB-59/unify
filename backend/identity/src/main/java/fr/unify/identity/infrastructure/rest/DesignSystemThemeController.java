@@ -1,9 +1,12 @@
 package fr.unify.identity.infrastructure.rest;
 
+import fr.unify.identity.application.DeleteDesignSystemThemeUseCase;
 import fr.unify.identity.application.ImportDesignSystemThemeUseCase;
 import fr.unify.identity.application.ListDesignSystemThemesUseCase;
+import fr.unify.identity.application.SetDefaultDesignSystemThemeUseCase;
 import fr.unify.shared.infrastructure.rest.ApiError;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -13,8 +16,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -29,13 +35,19 @@ public class DesignSystemThemeController {
 
   private final ListDesignSystemThemesUseCase listDesignSystemThemes;
   private final ImportDesignSystemThemeUseCase importTheme;
+  private final SetDefaultDesignSystemThemeUseCase setDefaultThemeUseCase;
+  private final DeleteDesignSystemThemeUseCase deleteThemeUseCase;
 
   public DesignSystemThemeController(
       ListDesignSystemThemesUseCase listDesignSystemThemes,
-      ImportDesignSystemThemeUseCase importTheme) {
+      ImportDesignSystemThemeUseCase importTheme,
+      SetDefaultDesignSystemThemeUseCase setDefaultTheme,
+      DeleteDesignSystemThemeUseCase deleteTheme) {
     this.listDesignSystemThemes =
         Objects.requireNonNull(listDesignSystemThemes, "listDesignSystemThemes");
     this.importTheme = Objects.requireNonNull(importTheme, "importTheme");
+    this.setDefaultThemeUseCase = Objects.requireNonNull(setDefaultTheme, "setDefaultTheme");
+    this.deleteThemeUseCase = Objects.requireNonNull(deleteTheme, "deleteTheme");
   }
 
   @Operation(
@@ -139,5 +151,75 @@ public class DesignSystemThemeController {
           @RequestBody(required = false)
           String rawBody) {
     return DesignSystemThemeResponse.from(importTheme.importTheme(rawBody));
+  }
+
+  @Operation(
+      operationId = "setDefaultDesignSystemTheme",
+      summary = "Désigner le thème par défaut du design system",
+      description =
+          "Désigne un thème existant comme unique thème par défaut du catalogue et trace un"
+              + " changement effectif dans le journal d'audit"
+              + " (`DESIGN_SYSTEM_DEFAULT_THEME_CHANGED` avec `fromThemeKey` et `toThemeKey`)."
+              + " Si le thème est déjà par défaut, l'opération est idempotente : réponse 204 sans"
+              + " écriture ni audit. Exige la permission `identity/design-system/UPDATE`.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "204", description = "Thème désigné par défaut"),
+    @ApiResponse(
+        responseCode = "401",
+        description = "Jeton d'accès absent ou invalide (`UNAUTHENTICATED`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description =
+            "Permission `identity/design-system/UPDATE` absente, Compte utilisateur absent ou"
+                + " désactivé (`ACCESS_DENIED`).",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Thème inconnu (`DESIGN_SYSTEM_THEME_NOT_FOUND`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class)))
+  })
+  @PutMapping("/themes/{key}/default")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void setDefaultTheme(
+      @Parameter(description = "Clé stable du thème.") @PathVariable String key) {
+    setDefaultThemeUseCase.setDefaultTheme(key);
+  }
+
+  @Operation(
+      operationId = "deleteDesignSystemTheme",
+      summary = "Supprimer un thème importé du design system",
+      description =
+          "Supprime un thème importé non défaut et trace la suppression dans le journal d'audit"
+              + " (`DESIGN_SYSTEM_THEME_DELETED` avec `themeKey` et `label`). Un thème livré est"
+              + " refusé (`THEME_BUILT_IN`) et le thème par défaut est refusé (`THEME_DEFAULT`)."
+              + " Exige la permission `identity/design-system/UPDATE`.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "204", description = "Thème supprimé"),
+    @ApiResponse(
+        responseCode = "401",
+        description = "Jeton d'accès absent ou invalide (`UNAUTHENTICATED`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description =
+            "Permission `identity/design-system/UPDATE` absente, Compte utilisateur absent ou"
+                + " désactivé (`ACCESS_DENIED`).",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Thème inconnu (`DESIGN_SYSTEM_THEME_NOT_FOUND`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "409",
+        description =
+            "Thème livré (`THEME_BUILT_IN`) ou thème par défaut (`THEME_DEFAULT`) non supprimable",
+        content = @Content(schema = @Schema(implementation = ApiError.class)))
+  })
+  @DeleteMapping("/themes/{key}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void deleteTheme(
+      @Parameter(description = "Clé stable du thème.") @PathVariable String key) {
+    deleteThemeUseCase.deleteTheme(key);
   }
 }

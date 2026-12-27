@@ -12,6 +12,7 @@ import fr.unify.identity.application.CorrelationIdPort;
 import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.DeactivateAccountUseCase;
+import fr.unify.identity.application.DeleteDesignSystemThemeUseCase;
 import fr.unify.identity.application.DeleteUserAccountUseCase;
 import fr.unify.identity.application.DesignSystemThemeImportParser;
 import fr.unify.identity.application.DesignSystemThemeRepository;
@@ -49,6 +50,7 @@ import fr.unify.identity.application.RequestAdministrativeEmailChangeUseCase;
 import fr.unify.identity.application.RequestEmailChangeUseCase;
 import fr.unify.identity.application.ResendInvitationUseCase;
 import fr.unify.identity.application.RevokeAccountSessionsUseCase;
+import fr.unify.identity.application.SetDefaultDesignSystemThemeUseCase;
 import fr.unify.identity.application.UpdateMyPersonUseCase;
 import fr.unify.identity.application.UpdatePermissionMatrixUseCase;
 import fr.unify.identity.application.UserAccountRepository;
@@ -449,5 +451,27 @@ public class IdentityConfiguration {
       AuditLogRecorder auditLog) {
     return new ImportDesignSystemThemeUseCase(
         themes, parser, authorization, currentSubject, accounts, auditLog);
+  }
+
+  @Bean
+  SetDefaultDesignSystemThemeUseCase setDefaultDesignSystemThemeUseCase(
+      DesignSystemThemeRepository themes,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      UserAccountRepository accounts,
+      AuditLogRecorder auditLog) {
+    return new SetDefaultDesignSystemThemeUseCase(
+        themes, authorization, currentSubject, accounts, auditLog);
+  }
+
+  @Bean
+  DeleteDesignSystemThemeUseCase deleteDesignSystemThemeUseCase(
+      DesignSystemThemeRepository themes,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      UserAccountRepository accounts,
+      AuditLogRecorder auditLog) {
+    return new DeleteDesignSystemThemeUseCase(
+        themes, authorization, currentSubject, accounts, auditLog);
   }
 }

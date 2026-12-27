@@ -685,6 +685,17 @@ class DesignSystemThemeIntegrationTest extends SharedIntegrationTest {
         .isEqualTo("listDesignSystemThemes");
     assertThat(themesPath.path("post").path("operationId").asString())
         .isEqualTo("importDesignSystemTheme");
+    JsonNode themePath = document.path("paths").path("/api/v1/design-system/themes/{key}");
+    assertThat(themePath.path("delete").path("operationId").asString())
+        .isEqualTo("deleteDesignSystemTheme");
+    assertThat(themePath.path("delete").path("responses").has("204")).isTrue();
+    assertThat(themePath.path("delete").path("responses").has("409")).isTrue();
+    JsonNode defaultPath =
+        document.path("paths").path("/api/v1/design-system/themes/{key}/default");
+    assertThat(defaultPath.path("put").path("operationId").asString())
+        .isEqualTo("setDefaultDesignSystemTheme");
+    assertThat(defaultPath.path("put").path("responses").has("204")).isTrue();
+    assertThat(defaultPath.path("put").path("responses").has("404")).isTrue();
     assertThat(document.path("components").path("schemas").has("DesignSystemThemeImportRequest"))
         .isTrue();
     assertThat(
@@ -695,6 +706,326 @@ class DesignSystemThemeIntegrationTest extends SharedIntegrationTest {
                 .path("operationId")
                 .asString())
         .isEqualTo("getDesignSystemCatalog");
+  }
+
+  @Test
+  void setsTheDefaultThemeExclusivelyAndIdempotentlyWithAudit() {
+    UUID adminPersonId =
+        createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.theme@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    long before = maxAuditSequence();
+
+    client
+        .put()
+        .uri("/api/v1/design-system/themes/ocean/default")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+
+    assertThat(
+            jdbcTemplate.queryForList(
+                "select key from design_system_themes where is_default", String.class))
+        .containsExactly("ocean");
+    JsonNode catalog =
+        body(
+            client
+                .get()
+                .uri("/api/v1/design-system/catalog")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+    assertThat(catalog.path("defaultThemeKey").asString()).isEqualTo("ocean");
+    JsonNode catalogThemes = catalog.path("themes");
+    for (JsonNode theme : catalogThemes) {
+      assertThat(theme.path("isDefault").asBoolean())
+          .isEqualTo(theme.path("key").asString().equals("ocean"));
+    }
+
+    AuditEntry audit = singleEntryAfter(before);
+    assertThat(audit.eventType()).isEqualTo(AuditEventType.DESIGN_SYSTEM_DEFAULT_THEME_CHANGED);
+    assertThat(audit.actor()).isEqualTo(ADMIN_SUBJECT);
+    assertThat(audit.personPseudonym()).isEqualTo(expectedPseudonym(adminPersonId));
+    assertThat(audit.details())
+        .containsEntry("fromThemeKey", "papier-encre")
+        .containsEntry("toThemeKey", "ocean");
+    assertThat(audit.hash()).isEqualTo(audit.recalculateHash());
+
+    long beforeIdempotent = maxAuditSequence();
+    client
+        .put()
+        .uri("/api/v1/design-system/themes/ocean/default")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+
+    assertThat(entriesAfter(beforeIdempotent)).isEmpty();
+    assertThat(
+            jdbcTemplate.queryForList(
+                "select key from design_system_themes where is_default", String.class))
+        .containsExactly("ocean");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from audit_logs"
+                    + " where event_type = 'DESIGN_SYSTEM_DEFAULT_THEME_CHANGED'",
+                Integer.class))
+        .isEqualTo(1);
+
+    EntityExchangeResult<String> unknown =
+        client
+            .put()
+            .uri("/api/v1/design-system/themes/inconnu/default")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(unknown).path("code").asString()).isEqualTo("DESIGN_SYSTEM_THEME_NOT_FOUND");
+    assertThat(entriesAfter(beforeIdempotent)).isEmpty();
+  }
+
+  @Test
+  void deletesAnImportedThemeAuditsAndRemovesItFromCatalog() {
+    UUID adminPersonId =
+        createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.theme@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    String key = insertImportedTheme("00000000-0000-7000-8000-000000000021", "Thème à supprimer");
+    long before = maxAuditSequence();
+
+    client
+        .delete()
+        .uri("/api/v1/design-system/themes/" + key)
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from design_system_themes where key = ?", Integer.class, key))
+        .isZero();
+    JsonNode catalog =
+        body(
+            client
+                .get()
+                .uri("/api/v1/design-system/catalog")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult());
+    assertThat(fieldValues(catalog.path("themes"), "key")).doesNotContain(key);
+
+    AuditEntry audit = singleEntryAfter(before);
+    assertThat(audit.eventType()).isEqualTo(AuditEventType.DESIGN_SYSTEM_THEME_DELETED);
+    assertThat(audit.actor()).isEqualTo(ADMIN_SUBJECT);
+    assertThat(audit.personPseudonym()).isEqualTo(expectedPseudonym(adminPersonId));
+    assertThat(audit.details())
+        .containsEntry("themeKey", key)
+        .containsEntry("label", "Thème à supprimer");
+    assertThat(audit.hash()).isEqualTo(audit.recalculateHash());
+  }
+
+  @Test
+  void refusesToDeleteBuiltInOrDefaultThemesWithStableCodes() {
+    createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.theme@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    String importedKey = insertImportedTheme("00000000-0000-7000-8000-000000000022", "Importé");
+    long before = maxAuditSequence();
+
+    EntityExchangeResult<String> unknown =
+        client
+            .delete()
+            .uri("/api/v1/design-system/themes/inconnu")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(unknown).path("code").asString()).isEqualTo("DESIGN_SYSTEM_THEME_NOT_FOUND");
+
+    assertDeleteConflict(token, "ocean", "THEME_BUILT_IN");
+    assertDeleteConflict(token, "papier-encre", "THEME_BUILT_IN");
+
+    client
+        .put()
+        .uri("/api/v1/design-system/themes/" + importedKey + "/default")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+    long beforeDefaultDeletion = maxAuditSequence();
+
+    assertDeleteConflict(token, importedKey, "THEME_DEFAULT");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from design_system_themes where key = ?",
+                Integer.class,
+                importedKey))
+        .isEqualTo(1);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select is_default from design_system_themes where key = ?",
+                Boolean.class,
+                importedKey))
+        .isTrue();
+    assertThat(entriesAfter(beforeDefaultDeletion)).isEmpty();
+    assertThat(entriesAfter(before))
+        .hasSize(1)
+        .allSatisfy(entry ->
+            assertThat(entry.eventType())
+                .isEqualTo(AuditEventType.DESIGN_SYSTEM_DEFAULT_THEME_CHANGED));
+  }
+
+  @Test
+  void deniesThemeMutationsWithoutTokenOrPermission() {
+    UUID nonAdminPersonId =
+        createAccount(Profile.ELEVE_ADHERENT, NON_ADMIN_SUBJECT, "eleve.theme@example.test");
+    String token = IDENTITY.tokenFor(NON_ADMIN_SUBJECT);
+    long before = maxAuditSequence();
+
+    client
+        .put()
+        .uri("/api/v1/design-system/themes/ocean/default")
+        .exchange()
+        .expectStatus()
+        .isUnauthorized();
+    client
+        .delete()
+        .uri("/api/v1/design-system/themes/importe")
+        .exchange()
+        .expectStatus()
+        .isUnauthorized();
+
+    EntityExchangeResult<String> putDenied =
+        client
+            .put()
+            .uri("/api/v1/design-system/themes/inconnu/default")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(putDenied).path("code").asString()).isEqualTo("ACCESS_DENIED");
+    EntityExchangeResult<String> deleteDenied =
+        client
+            .delete()
+            .uri("/api/v1/design-system/themes/inconnu")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(deleteDenied).path("code").asString()).isEqualTo("ACCESS_DENIED");
+
+    List<AuditEntry> deniedEntries = entriesAfter(before);
+    assertThat(deniedEntries).hasSize(2);
+    assertThat(deniedEntries)
+        .allSatisfy(entry -> {
+          assertThat(entry.eventType()).isEqualTo(AuditEventType.ACCESS_DENIED);
+          assertThat(entry.actor()).isEqualTo(NON_ADMIN_SUBJECT);
+          assertThat(entry.personPseudonym()).isEqualTo(expectedPseudonym(nonAdminPersonId));
+          assertThat(entry.details())
+              .containsEntry("reason", "MISSING_PERMISSION")
+              .containsEntry("permission", "identity/design-system/UPDATE");
+        });
+    assertThat(
+            jdbcTemplate.queryForList(
+                "select key from design_system_themes where is_default", String.class))
+        .containsExactly("papier-encre");
+  }
+
+  @Test
+  void rollsBackThemeMutationsWhenAuditWriteFailsInTheSameTransaction() {
+    createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.theme@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    String key = insertImportedTheme("00000000-0000-7000-8000-000000000023", "Audit bloqué");
+    SharedTestInfrastructure.executeAsOwner(
+        """
+        CREATE OR REPLACE FUNCTION fail_design_system_theme_mutation_audit() RETURNS trigger AS $$
+        BEGIN
+          IF NEW.event_type IN ('DESIGN_SYSTEM_THEME_DELETED',
+              'DESIGN_SYSTEM_DEFAULT_THEME_CHANGED') THEN
+            RAISE EXCEPTION 'audit indisponible';
+          END IF;
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql
+        """);
+    SharedTestInfrastructure.executeAsOwner(
+        """
+        CREATE TRIGGER trg_fail_design_system_theme_mutation_audit
+        BEFORE INSERT ON audit_logs
+        FOR EACH ROW EXECUTE FUNCTION fail_design_system_theme_mutation_audit()
+        """);
+    try {
+      client
+          .put()
+          .uri("/api/v1/design-system/themes/ocean/default")
+          .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+          .exchange()
+          .expectStatus()
+          .is5xxServerError();
+      client
+          .delete()
+          .uri("/api/v1/design-system/themes/" + key)
+          .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+          .exchange()
+          .expectStatus()
+          .is5xxServerError();
+    } finally {
+      SharedTestInfrastructure.executeAsOwner(
+          "DROP TRIGGER IF EXISTS trg_fail_design_system_theme_mutation_audit ON audit_logs");
+      SharedTestInfrastructure.executeAsOwner(
+          "DROP FUNCTION IF EXISTS fail_design_system_theme_mutation_audit()");
+    }
+
+    assertThat(
+            jdbcTemplate.queryForList(
+                "select key from design_system_themes where is_default", String.class))
+        .containsExactly("papier-encre");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from design_system_themes where key = ?", Integer.class, key))
+        .isEqualTo(1);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from audit_logs where event_type in"
+                    + " ('DESIGN_SYSTEM_THEME_DELETED', 'DESIGN_SYSTEM_DEFAULT_THEME_CHANGED')",
+                Integer.class))
+        .isZero();
+  }
+
+  private String insertImportedTheme(String key, String label) {
+    jdbcTemplate.update(
+        """
+        insert into design_system_themes (key, label, built_in, is_default, config)
+        values (?, ?, false, false, '{"schemaVersion": 1}'::jsonb)
+        """,
+        key,
+        label);
+    return key;
+  }
+
+  private void assertDeleteConflict(String token, String key, String expectedCode) {
+    EntityExchangeResult<String> response =
+        client
+            .delete()
+            .uri("/api/v1/design-system/themes/" + key)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(response).path("code").asString()).isEqualTo(expectedCode);
   }
 
   private void assertValidationError(String token, String requestBody, String field, String code) {

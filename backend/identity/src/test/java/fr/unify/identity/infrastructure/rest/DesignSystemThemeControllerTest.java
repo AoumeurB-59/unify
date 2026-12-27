@@ -4,13 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
+import fr.unify.identity.application.DeleteDesignSystemThemeUseCase;
 import fr.unify.identity.application.DesignSystemThemeFieldError;
 import fr.unify.identity.application.DesignSystemThemeImportPayload;
 import fr.unify.identity.application.DesignSystemThemeRepository;
 import fr.unify.identity.application.ImportDesignSystemThemeUseCase;
 import fr.unify.identity.application.ListDesignSystemThemesUseCase;
+import fr.unify.identity.application.SetDefaultDesignSystemThemeUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AuditEntry;
+import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.DesignSystemTheme;
 import fr.unify.identity.domain.IdentityPermissions;
 import fr.unify.identity.domain.Profile;
@@ -77,6 +80,16 @@ class DesignSystemThemeControllerTest {
           }
 
           @Override
+          public Optional<DesignSystemTheme> findByKey(String key) {
+            return stored.stream().filter(theme -> theme.key().equals(key)).findFirst();
+          }
+
+          @Override
+          public Optional<DesignSystemTheme> findDefault() {
+            return stored.stream().filter(DesignSystemTheme::isDefault).findFirst();
+          }
+
+          @Override
           public boolean existsByLabelIgnoreCase(String label) {
             return labelExists;
           }
@@ -84,6 +97,19 @@ class DesignSystemThemeControllerTest {
           @Override
           public void save(DesignSystemTheme theme) {
             stored.add(theme);
+          }
+
+          @Override
+          public void setDefault(String key) {
+            for (int index = 0; index < stored.size(); index++) {
+              DesignSystemTheme theme = stored.get(index);
+              stored.set(index, withDefault(theme, theme.key().equals(key)));
+            }
+          }
+
+          @Override
+          public boolean deleteByKey(String key) {
+            return stored.removeIf(theme -> theme.key().equals(key));
           }
         };
     var authorization =
@@ -154,8 +180,16 @@ class DesignSystemThemeControllerTest {
             () -> Optional.of(SUBJECT),
             accounts,
             recorder);
+    SetDefaultDesignSystemThemeUseCase setDefaultUseCase =
+        new SetDefaultDesignSystemThemeUseCase(
+            repository, authorization, () -> Optional.of(SUBJECT), accounts, recorder);
+    DeleteDesignSystemThemeUseCase deleteUseCase =
+        new DeleteDesignSystemThemeUseCase(
+            repository, authorization, () -> Optional.of(SUBJECT), accounts, recorder);
     client =
-        RestTestClient.bindToController(new DesignSystemThemeController(listUseCase, importUseCase))
+        RestTestClient.bindToController(
+                new DesignSystemThemeController(
+                    listUseCase, importUseCase, setDefaultUseCase, deleteUseCase))
             .configureServer(builder ->
                 builder.setControllerAdvice(
                     new IdentityExceptionHandler(), new ApiExceptionHandler()))
@@ -308,6 +342,203 @@ class DesignSystemThemeControllerTest {
     assertThat(json.readTree(result.getResponseBody()).path("code").asString())
         .isEqualTo("ACCESS_DENIED");
     assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
+  }
+
+  @Test
+  void setsAnotherThemeDefaultWithNoContentAndAuditsTheChange() {
+    client
+        .put()
+        .uri("/api/v1/design-system/themes/ocean/default")
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
+    assertThat(stored)
+        .filteredOn(DesignSystemTheme::isDefault)
+        .extracting(DesignSystemTheme::key)
+        .containsExactly("ocean");
+    assertThat(auditEvents).hasSize(1);
+    AuditEvent event = auditEvents.getFirst();
+    assertThat(event.eventType()).isEqualTo(AuditEventType.DESIGN_SYSTEM_DEFAULT_THEME_CHANGED);
+    assertThat(event.actor()).isEqualTo(SUBJECT);
+    assertThat(event.personId()).isEqualTo(PERSON_ID);
+    assertThat(event.details())
+        .containsEntry("fromThemeKey", "papier-encre")
+        .containsEntry("toThemeKey", "ocean");
+  }
+
+  @Test
+  void keepsTheDefaultThemeIdempotentlyWithoutAudit() {
+    client
+        .put()
+        .uri("/api/v1/design-system/themes/papier-encre/default")
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
+    assertThat(stored)
+        .filteredOn(DesignSystemTheme::isDefault)
+        .extracting(DesignSystemTheme::key)
+        .containsExactly("papier-encre");
+    assertThat(auditEvents).isEmpty();
+  }
+
+  @Test
+  void returnsNotFoundWhenSettingAnUnknownThemeDefault() {
+    EntityExchangeResult<String> result =
+        client
+            .put()
+            .uri("/api/v1/design-system/themes/inconnu/default")
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(result.getResponseBody()).path("code").asString())
+        .isEqualTo("DESIGN_SYSTEM_THEME_NOT_FOUND");
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
+    assertThat(stored)
+        .filteredOn(DesignSystemTheme::isDefault)
+        .extracting(DesignSystemTheme::key)
+        .containsExactly("papier-encre");
+    assertThat(auditEvents).isEmpty();
+  }
+
+  @Test
+  void returnsAccessDeniedWhenSettingDefaultWithoutPermission() {
+    denied = true;
+
+    EntityExchangeResult<String> result =
+        client
+            .put()
+            .uri("/api/v1/design-system/themes/ocean/default")
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(result.getResponseBody()).path("code").asString())
+        .isEqualTo("ACCESS_DENIED");
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
+    assertThat(stored)
+        .filteredOn(DesignSystemTheme::isDefault)
+        .extracting(DesignSystemTheme::key)
+        .containsExactly("papier-encre");
+    assertThat(auditEvents).isEmpty();
+  }
+
+  @Test
+  void deletesAnImportedThemeWithNoContentAndAuditsTheDeletion() {
+    client.delete().uri("/api/v1/design-system/themes/zzz").exchange().expectStatus().isNoContent();
+
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
+    assertThat(stored).extracting(DesignSystemTheme::key).containsExactly("papier-encre", "ocean");
+    assertThat(auditEvents).hasSize(1);
+    AuditEvent event = auditEvents.getFirst();
+    assertThat(event.eventType()).isEqualTo(AuditEventType.DESIGN_SYSTEM_THEME_DELETED);
+    assertThat(event.actor()).isEqualTo(SUBJECT);
+    assertThat(event.personId()).isEqualTo(PERSON_ID);
+    assertThat(event.details())
+        .containsEntry("themeKey", "zzz")
+        .containsEntry("label", "Thème importé");
+  }
+
+  @Test
+  void refusesToDeleteBuiltInThemes() {
+    for (String key : List.of("ocean", "papier-encre")) {
+      EntityExchangeResult<String> result =
+          client
+              .delete()
+              .uri("/api/v1/design-system/themes/" + key)
+              .exchange()
+              .expectStatus()
+              .isEqualTo(409)
+              .expectBody(String.class)
+              .returnResult();
+
+      assertThat(json.readTree(result.getResponseBody()).path("code").asString())
+          .isEqualTo("THEME_BUILT_IN");
+    }
+
+    assertThat(stored)
+        .extracting(DesignSystemTheme::key)
+        .containsExactly("papier-encre", "ocean", "zzz");
+    assertThat(auditEvents).isEmpty();
+  }
+
+  @Test
+  void refusesToDeleteTheDefaultTheme() {
+    client
+        .put()
+        .uri("/api/v1/design-system/themes/zzz/default")
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+    auditEvents.clear();
+
+    EntityExchangeResult<String> result =
+        client
+            .delete()
+            .uri("/api/v1/design-system/themes/zzz")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(result.getResponseBody()).path("code").asString())
+        .isEqualTo("THEME_DEFAULT");
+    assertThat(stored)
+        .extracting(DesignSystemTheme::key)
+        .containsExactly("papier-encre", "ocean", "zzz");
+    assertThat(auditEvents).isEmpty();
+  }
+
+  @Test
+  void returnsNotFoundWhenDeletingAnUnknownTheme() {
+    EntityExchangeResult<String> result =
+        client
+            .delete()
+            .uri("/api/v1/design-system/themes/inconnu")
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(result.getResponseBody()).path("code").asString())
+        .isEqualTo("DESIGN_SYSTEM_THEME_NOT_FOUND");
+    assertThat(auditEvents).isEmpty();
+  }
+
+  @Test
+  void returnsAccessDeniedWhenDeletingWithoutPermission() {
+    denied = true;
+
+    EntityExchangeResult<String> result =
+        client
+            .delete()
+            .uri("/api/v1/design-system/themes/zzz")
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(result.getResponseBody()).path("code").asString())
+        .isEqualTo("ACCESS_DENIED");
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
+    assertThat(stored).anyMatch(theme -> theme.key().equals("zzz"));
+    assertThat(auditEvents).isEmpty();
+  }
+
+  private static DesignSystemTheme withDefault(DesignSystemTheme theme, boolean isDefault) {
+    return new DesignSystemTheme(
+        theme.key(), theme.label(), theme.builtIn(), isDefault, theme.config());
   }
 
   private ResponseEntityCapture exchangeGet(String uri, String token, int expectedStatus) {

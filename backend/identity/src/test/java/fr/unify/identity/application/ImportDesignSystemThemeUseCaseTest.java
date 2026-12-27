@@ -42,6 +42,16 @@ class ImportDesignSystemThemeUseCaseTest {
         }
 
         @Override
+        public Optional<DesignSystemTheme> findByKey(String key) {
+          return saved.stream().filter(theme -> theme.key().equals(key)).findFirst();
+        }
+
+        @Override
+        public Optional<DesignSystemTheme> findDefault() {
+          return saved.stream().filter(DesignSystemTheme::isDefault).findFirst();
+        }
+
+        @Override
         public boolean existsByLabelIgnoreCase(String label) {
           return labelExists;
         }
@@ -49,6 +59,16 @@ class ImportDesignSystemThemeUseCaseTest {
         @Override
         public void save(DesignSystemTheme theme) {
           saved.add(theme);
+        }
+
+        @Override
+        public void setDefault(String key) {
+          throw new AssertionError("l'import ne doit pas désigner de thème par défaut");
+        }
+
+        @Override
+        public boolean deleteByKey(String key) {
+          throw new AssertionError("l'import ne doit pas supprimer de thème");
         }
       };
 
