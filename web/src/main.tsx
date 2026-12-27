@@ -13,15 +13,18 @@ import '@fontsource/noto-sans-arabic/arabic-700.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { setActiveDesignSystem } from './design-system/active';
-import { loadDesignSystemConfig } from './design-system/loader';
+import { bootstrapDesignSystem } from './design-system/bootstrap';
 import './styles.css';
 
 async function bootstrap(): Promise<void> {
-  const result = await loadDesignSystemConfig();
-  setActiveDesignSystem(result.config);
-  if (result.status === 'invalid' && import.meta.env.DEV) {
-    console.error('Surcharge du design system refusée, défauts appliqués :', result.issues);
+  const { override, catalog } = await bootstrapDesignSystem();
+  if (import.meta.env.DEV) {
+    if (override.status === 'invalid') {
+      console.error('Surcharge du design system refusée, défauts appliqués :', override.issues);
+    }
+    if (catalog.issues.length > 0) {
+      console.error('Catalogue du design system ignoré ou partiel :', catalog.issues);
+    }
   }
 
   const container = document.getElementById('root');

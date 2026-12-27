@@ -13,6 +13,7 @@ import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.DeactivateAccountUseCase;
 import fr.unify.identity.application.DeleteUserAccountUseCase;
+import fr.unify.identity.application.DesignSystemThemeRepository;
 import fr.unify.identity.application.EmailChangeRequestRepository;
 import fr.unify.identity.application.GetMyProfileUseCase;
 import fr.unify.identity.application.GetPermissionMatrixUseCase;
@@ -21,6 +22,7 @@ import fr.unify.identity.application.IdentityAuthorizationService;
 import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.InviteUserAccountUseCase;
 import fr.unify.identity.application.ListAuditEntriesUseCase;
+import fr.unify.identity.application.ListDesignSystemThemesUseCase;
 import fr.unify.identity.application.ListMyLoginHistoryUseCase;
 import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
 import fr.unify.identity.application.LoadDemoDataUseCase;
@@ -427,5 +429,11 @@ public class IdentityConfiguration {
       PersonDirectoryPort personDirectory) {
     return new ListPermissionMatrixChangesUseCase(
         repository, authorization, accounts, personDirectory);
+  }
+
+  @Bean
+  ListDesignSystemThemesUseCase listDesignSystemThemesUseCase(
+      DesignSystemThemeRepository themes, AuthorizationPort authorization) {
+    return new ListDesignSystemThemesUseCase(themes, authorization);
   }
 }

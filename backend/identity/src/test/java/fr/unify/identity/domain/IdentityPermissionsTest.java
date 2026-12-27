@@ -17,7 +17,7 @@ class IdentityPermissionsTest {
   }
 
   @Test
-  void exposesAccountManagementAuditAndPermissionMatrixActions() {
+  void exposesAccountAuditPermissionMatrixAndDesignSystemActions() {
     assertThat(IdentityPermissions.all())
         .extracting(permission ->
             permission.module() + "/" + permission.feature() + "/" + permission.action())
@@ -28,13 +28,24 @@ class IdentityPermissionsTest {
             "identity/account/DELETE",
             "identity/audit/READ",
             "identity/permission-matrix/READ",
-            "identity/permission-matrix/UPDATE");
+            "identity/permission-matrix/UPDATE",
+            "identity/design-system/READ",
+            "identity/design-system/UPDATE");
   }
 
   @Test
-  void protectsOnlyPermissionsDeclaredByTheIdentityModule() {
-    assertThat(IdentityPermissions.all())
-        .allSatisfy(permission -> assertThat(IdentityPermissions.isProtected(permission)).isTrue());
+  void protectsOnlyCoreIdentityPermissions() {
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.ACCOUNT_READ)).isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.ACCOUNT_CREATE)).isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.ACCOUNT_UPDATE)).isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.ACCOUNT_DELETE)).isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.AUDIT_READ)).isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.PERMISSION_MATRIX_READ))
+        .isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.PERMISSION_MATRIX_UPDATE))
+        .isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.DESIGN_SYSTEM_READ)).isFalse();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.DESIGN_SYSTEM_UPDATE)).isFalse();
     assertThat(
             IdentityPermissions.isProtected(
                 new Permission("person", "person", PermissionAction.READ)))

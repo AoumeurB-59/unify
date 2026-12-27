@@ -13,6 +13,12 @@ export interface LoadDesignSystemOptions {
   timeoutMs?: number;
 }
 
+export type TimedTextFetchResult =
+  | { status: 'ok'; text: string }
+  | { status: 'missing' }
+  | { status: 'unavailable' }
+  | { status: 'timeout' };
+
 function defaultOverrideUrl(): string {
   const prefix = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   return `${prefix}${DESIGN_SYSTEM_OVERRIDE_FILE}`;
@@ -49,33 +55,18 @@ export function parseDesignSystemOverrideJson(text: string): DesignSystemLoadRes
   return { config: resolution.config, status: 'applied', issues: [] };
 }
 
-async function loadOverride(
+/**
+ * Lit un texte JSON borné par un délai, en annulant la requête à l'échéance. Le délai couvre la
+ * requête comme la lecture complète du corps de la réponse.
+ */
+export async function fetchTextWithTimeout(
   fetchImpl: FetchLike,
   url: string,
-  signal: AbortSignal,
-): Promise<DesignSystemLoadResult> {
-  const response = await fetchImpl(url, {
-    signal,
-    headers: { Accept: 'application/json' },
-  });
-  if (response.status === 404) {
-    return defaultsResult('missing');
-  }
-  if (!response.ok) {
-    return defaultsResult('unavailable');
-  }
-  const text = await response.text();
-  return parseDesignSystemOverrideJson(text);
-}
-
-export async function loadDesignSystemConfig(
-  options: LoadDesignSystemOptions = {},
-): Promise<DesignSystemLoadResult> {
-  const url = options.url ?? defaultOverrideUrl();
-  const timeoutMs = options.timeoutMs ?? DESIGN_SYSTEM_OVERRIDE_TIMEOUT_MS;
-  const fetchImpl: FetchLike = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  timeoutMs: number,
+  timeoutMessage: string,
+): Promise<TimedTextFetchResult> {
   const controller = new AbortController();
-  const timeoutError = new Error('Design system override timeout');
+  const timeoutError = new Error(timeoutMessage);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
@@ -85,13 +76,45 @@ export async function loadDesignSystemConfig(
     }, timeoutMs);
   });
 
+  async function request(): Promise<TimedTextFetchResult> {
+    const response = await fetchImpl(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (response.status === 404) {
+      return { status: 'missing' };
+    }
+    if (!response.ok) {
+      return { status: 'unavailable' };
+    }
+    return { status: 'ok', text: await response.text() };
+  }
+
   try {
-    return await Promise.race([loadOverride(fetchImpl, url, controller.signal), timeoutPromise]);
+    return await Promise.race([request(), timeoutPromise]);
   } catch (error: unknown) {
-    return defaultsResult(error === timeoutError ? 'timeout' : 'unavailable');
+    return { status: error === timeoutError ? 'timeout' : 'unavailable' };
   } finally {
     if (timer !== undefined) {
       clearTimeout(timer);
     }
   }
+}
+
+export async function loadDesignSystemConfig(
+  options: LoadDesignSystemOptions = {},
+): Promise<DesignSystemLoadResult> {
+  const url = options.url ?? defaultOverrideUrl();
+  const timeoutMs = options.timeoutMs ?? DESIGN_SYSTEM_OVERRIDE_TIMEOUT_MS;
+  const fetchImpl: FetchLike = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  const outcome = await fetchTextWithTimeout(
+    fetchImpl,
+    url,
+    timeoutMs,
+    'Design system override timeout',
+  );
+  if (outcome.status === 'ok') {
+    return parseDesignSystemOverrideJson(outcome.text);
+  }
+  return defaultsResult(outcome.status);
 }
