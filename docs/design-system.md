@@ -1,8 +1,10 @@
 # Design system Web — référence
 
 Référence technique du design system configurable de la SPA (`web/`). La décision d'architecture
-est consignée dans l'[ADR 0039](adr/0039-design-system-web-configurable.md) ; la procédure de
-validation manuelle et ses résultats sont dans
+est consignée dans l'[ADR 0039](adr/0039-design-system-web-configurable.md), complétée et amendée
+par l'[ADR 0041](adr/0041-themes-design-system-administres.md) pour le catalogue administré de
+thèmes et la sélection par l'utilisateur ; la procédure de validation manuelle et ses résultats
+sont dans
 [`docs/operations/web-design-system-validation-manuelle.md`](operations/web-design-system-validation-manuelle.md).
 Le vocabulaire métier reste dans [`GLOSSARY.md`](../GLOSSARY.md) ; ce document ne le modifie pas.
 
@@ -13,30 +15,45 @@ typographie et de la forme de l'interface Web :
 
 | Fichier                    | Rôle                                                                    |
 | -------------------------- | ----------------------------------------------------------------------- |
-| `types.ts`                 | Modèle typé des tokens, surcharges, diagnostics et résultat de chargement |
+| `types.ts`                 | Modèle typé des tokens, surcharges, catalogue, diagnostics et résultats de chargement |
 | `defaults.ts`              | Défauts versionnés « Papier & Encre » et version de schéma (`1`)        |
 | `fonts.ts`                 | Catalogue fermé des polices auto-hébergées et graisses acceptées        |
 | `color.ts`                 | Format hexadécimal, luminance relative, contraste et dérivation `on*`   |
 | `validation.ts`            | Validation structurelle et des contrastes WCAG AA                       |
 | `resolve.ts`               | Fusion partielle de la surcharge avec les défauts et dérivation         |
 | `loader.ts`                | Chargement de `design-system.json` avant le premier rendu               |
+| `catalog.ts`               | Chargement et validation du catalogue public des thèmes (délai borné)   |
+| `bootstrap.ts`             | Chargement parallèle catalogue + surcharge et résolution avant React    |
+| `selection.ts`             | Priorité de sélection et persistance locale `unify.designTheme`         |
+| `errors.ts`                | Classification des erreurs API (accès refusé, doublon, thème invalide)  |
 | `variables.ts`             | Génération et application des variables CSS sur la racine               |
-| `active.ts`                | Configuration active pour la session courante                          |
+| `active.ts`                | Catalogue et configuration active en mémoire pour la session            |
 
-La configuration se compose en **trois couches**, de la plus faible à la plus forte priorité :
+La configuration effective se compose en **quatre niveaux**, du plus fort au plus faible priorité
+(ADR 0041) :
 
-1. les **défauts versionnés dans le code** (`web/src/design-system/defaults.ts`) ;
-2. une **surcharge JSON facultative par déploiement**, servie à côté du build Web
-   (`design-system.json`) ;
-3. les **préférences utilisateur** : thème système/clair/sombre (`localStorage` `unify.theme`) et
-   langue français/arabe avec RTL (`localStorage` `unify.lang`), qui choisissent respectivement la
-   palette et la police de base à appliquer.
+1. le **choix personnel de thème** : `localStorage` `unify.designTheme` contient la clé d'un thème
+   du catalogue ; son absence signifie « suivre le thème par défaut » ;
+2. le **thème par défaut du catalogue administré** en base, exposé par
+   `GET /api/v1/design-system/catalog` (§4) ;
+3. une **surcharge JSON facultative par déploiement**, servie à côté du build Web
+   (`design-system.json`), utilisée en **repli** lorsque le catalogue est indisponible ou ne
+   fournit aucun thème valide (§5) ;
+4. les **défauts versionnés dans le code** (`web/src/design-system/defaults.ts`).
 
-Le chargement de la surcharge précède le montage React (`web/src/main.tsx`). Le module de thème
-existant (`web/src/preferences/theme.ts`) et le fournisseur i18n (`web/src/i18n/I18nProvider.tsx`)
-délèguent l'application des variables au design system. `web/src/styles.css` expose ces variables
-à Tailwind CSS v4 (`@theme inline`) et alimente les tokens shadcn/ui ; les composants
-(`web/src/components/ui/`, `web/src/components/patterns/`) ne codent ni couleur ni police en dur.
+S'y ajoutent les **préférences orthogonales** : thème système/clair/sombre (`localStorage`
+`unify.theme`) et langue français/arabe avec RTL (`localStorage` `unify.language`), qui choisissent
+respectivement la palette claire ou sombre et la police de base à appliquer au thème actif.
+
+Le chargement du catalogue et de la surcharge précède le montage React (`web/src/main.tsx`,
+`bootstrapDesignSystem`). Le catalogue est administré côté backend dans le module `identity`
+(§4) ; l'écran `/administration/design-system` permet à l'Administrateur de l'entretenir. Le
+module de thème existant (`web/src/preferences/theme.ts`), le fournisseur de thème
+(`web/src/preferences/ThemeProvider.tsx`) et le fournisseur i18n
+(`web/src/i18n/I18nProvider.tsx`) délèguent l'application des variables au design system.
+`web/src/styles.css` expose ces variables à Tailwind CSS v4 (`@theme inline`) et alimente les
+tokens shadcn/ui ; les composants (`web/src/components/ui/`,
+`web/src/components/patterns/`) ne codent ni couleur ni police en dur.
 
 ## 2. Rôles des tokens
 
@@ -60,7 +77,7 @@ délèguent l'application des variables au design system. `web/src/styles.css` e
 | `semantic`  | `success`, `successSurface`                       | Confirmation et surface teintée associée                                                                                           |
 | `semantic`  | `warning`, `warningSurface`                       | Avertissement et surface teintée associée                                                                                          |
 | `semantic`  | `info`, `infoSurface`                             | Information et surface teintée associée                                                                                            |
-| `typography`| `latin`, `arabic`, `mono`                         | Clés de polices du catalogue fermé (§6)                                                                                            |
+| `typography`| `latin`, `arabic`, `mono`                         | Clés de polices du catalogue fermé (§7)                                                                                            |
 | `typography`| `baseSize`                                        | Taille de base en pixels (12 à 24 ; défaut 16), appliquée à `html`                                                                 |
 | `typography`| `headingWeight`                                   | Graisse des titres (400, 500, 600 ou 700 ; défaut 600)                                                                             |
 | `shape`     | `radius`                                          | Rayon de base en rem (0 à 2 ; défaut 0,75)                                                                                         |
@@ -168,19 +185,198 @@ Définies dans `web/src/design-system/defaults.ts` et figées par les tests
 
 > Le thème Keycloak reprend ces valeurs par défaut, mais applique la règle noir/blanc par
 > luminance aux `on*` : en sombre, ces textes sont donc `#000000` au lieu des défauts teintés
-> `#1E1B4B`/`#042F2E`/`#3B1F05` du thème de connexion statique (voir §10).
+> `#1E1B4B`/`#042F2E`/`#3B1F05` du thème de connexion statique (voir §11).
 
-## 4. Surcharge JSON de déploiement
+## 4. Catalogue administré de thèmes
 
-### 4.1 Fichier et chargement
+### 4.1 Stockage, seed et identité des thèmes
+
+Le catalogue est porté par le module `identity` (ADR 0041) : table PostgreSQL
+`design_system_themes` (migration `V18__create_design_system_themes.sql`) avec les colonnes
+suivantes :
+
+| Colonne      | Type           | Contraintes et rôle                                                     |
+| ------------ | -------------- | ----------------------------------------------------------------------- |
+| `key`        | `varchar(100)` | Clé primaire, format `^[a-z0-9][a-z0-9-]*$`                             |
+| `label`      | `varchar(100)` | Libellé affiché non vide ; index unique sur `lower(label)`              |
+| `built_in`   | `boolean`      | Thème livré avec l'application (non supprimable)                        |
+| `is_default` | `boolean`      | Thème par défaut ; index unique partiel garantissant un seul défaut     |
+| `config`     | `jsonb`        | Document objet de surcharge du schéma v1 (`{}` par défaut)              |
+| `created_at` | `timestamptz`  | Date de création                                                        |
+
+Quatre thèmes livrés sont seedés par la migration. Les thèmes livrés ont une clé stable ; un
+thème importé reçoit une clé UUID générée par le serveur. Le libellé est retiré des espaces,
+contient 1 à 100 caractères et est unique sans tenir compte de la casse :
+
+| Clé            | Libellé        | Par défaut | Configuration                                                              |
+| -------------- | -------------- | ---------- | -------------------------------------------------------------------------- |
+| `papier-encre` | Papier & Encre | oui        | `{}` — défauts du code (§3)                                                |
+| `ocean`        | Océan          | non        | surcharge v1 : Inter/Cairo, rayon 0,5 rem                                  |
+| `foret`        | Forêt          | non        | surcharge v1 : Geist/Noto Sans Arabic, rayon 1 rem                         |
+| `amethyste`    | Améthyste      | non        | surcharge v1 : Inter/IBM Plex Sans Arabic, base 17 px, titres 500, rayon 0,75 rem |
+
+Aucun renommage ni modification en place n'est proposé : un thème importé se supprime puis se
+réimporte. La liste est toujours ordonnée thèmes livrés puis importés, chacun trié par libellé
+(insensible à la casse) puis par clé.
+
+### 4.2 API REST et formats
+
+Endpoints sous `/api/v1/design-system` (contrat versionné : [`docs/api/openapi.yaml`](api/openapi.yaml),
+cohérent avec `/v3/api-docs`, balise « Design system ») :
+
+| Méthode et chemin              | Permission                     | Réponses principales                                                       |
+| ------------------------------ | ------------------------------ | -------------------------------------------------------------------------- |
+| `GET /catalog`                 | aucune (public)                | `200` `{ defaultThemeKey, themes }`                                        |
+| `GET /themes`                  | `identity/design-system/READ`  | `200` liste des thèmes ; `401` ; `403`                                     |
+| `POST /themes`                 | `identity/design-system/UPDATE`| `201` thème créé ; `400` ; `401` ; `403` ; `409`                           |
+| `PUT /themes/{key}/default`    | `identity/design-system/UPDATE`| `204` ; `401` ; `403` ; `404` ; idempotent si déjà défaut (sans écriture ni audit) |
+| `DELETE /themes/{key}`         | `identity/design-system/UPDATE`| `204` ; `401` ; `403` ; `404` ; `409`                                      |
+
+Formats :
+
+- **Thème** : `{ "key": "…", "label": "…", "builtIn": true|false, "isDefault": true|false,
+  "config": { … } }`. Le catalogue public expose tous les thèmes avec leur configuration brute
+  (`config`, document de surcharge v1) ; `defaultThemeKey` vaut `null` si aucun thème n'est par
+  défaut.
+- **Import** (`POST /themes`) : corps `{ "label": "…", "config": { … } }` ; la réponse `201` porte
+  le thème créé avec une clé UUID, `builtIn=false`, `isDefault=false` ; `config` est stockée en
+  JSONB normalisée par Jackson.
+- **Codes d'erreur stables** (`ApiError` `{ code, message, details }`) :
+
+| Code                          | Statut | Signification                                                                                              |
+| ----------------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`            | `400`  | Enveloppe invalide ; `details[].code` vaut `REQUIRED` ou `TOO_LONG` (`field` : `label`/`config`), `INVALID_THEME_CONFIG` ou `UNSUPPORTED_SCHEMA_VERSION` (`field` : `config`) |
+| `UNAUTHENTICATED`             | `401`  | Jeton absent, invalide ou expiré                                                                           |
+| `ACCESS_DENIED`               | `403`  | Permission absente, Compte utilisateur absent ou désactivé                                                 |
+| `DESIGN_SYSTEM_THEME_NOT_FOUND` | `404` | Clé de thème inconnue                                                                                     |
+| `THEME_LABEL_ALREADY_EXISTS`  | `409`  | Libellé déjà utilisé (comparaison insensible à la casse)                                                   |
+| `THEME_BUILT_IN`              | `409`  | Suppression d'un thème livré refusée                                                                       |
+| `THEME_DEFAULT`               | `409`  | Suppression du thème par défaut refusée                                                                    |
+
+Les thèmes livrés et le thème par défaut ne peuvent pas être supprimés. L'import et la
+désignation par défaut vérifient d'abord la permission `identity/design-system/UPDATE`, avant
+tout contrôle de format ou d'existence.
+
+### 4.3 Permissions et audit
+
+Deux permissions sont déclarées dans le catalogue du module `identity` et attribuées par défaut
+au seul Profil **Administrateur** (seed V18) :
+
+| Permission                     | Attribution par défaut | Protection                                                                          |
+| ------------------------------ | ---------------------- | ----------------------------------------------------------------------------------- |
+| `identity/design-system/READ`  | Administrateur         | non protégée : retirable et attribuable à un autre Profil via la matrice (ADR 0021) |
+| `identity/design-system/UPDATE`| Administrateur         | non protégée : retirable et attribuable à un autre Profil via la matrice (ADR 0021) |
+
+Le catalogue public `/catalog` reste sans permission. Une tentative d'administration sans
+permission, sans Compte ou avec un Compte désactivé renvoie `403` `ACCESS_DENIED` et est tracée
+dans le journal d'audit (`ACCESS_DENIED` avec `reason=MISSING_PERMISSION` / `NO_ACCOUNT` /
+`ACCOUNT_DISABLED` et `permission=…`). Un jeton absent est refusé en `401` par la sécurité
+resource server.
+
+Les mutations sont tracées dans le journal d'audit append-only (ADR 0030), dans la même
+transaction que la mutation, avec le sujet et la Personne de l'administrateur (pseudonymisée par
+le journal) :
+
+| Événement                             | Déclencheur                                   | Détails (`details`)             |
+| ------------------------------------- | --------------------------------------------- | ------------------------------- |
+| `DESIGN_SYSTEM_THEME_IMPORTED`        | Import réussi                                 | `themeKey`, `label`             |
+| `DESIGN_SYSTEM_THEME_DELETED`         | Suppression d'un thème importé                | `themeKey`, `label`             |
+| `DESIGN_SYSTEM_DEFAULT_THEME_CHANGED` | Changement effectif de thème par défaut       | `fromThemeKey`, `toThemeKey`    |
+
+Un `PUT .../default` sur le thème déjà par défaut est idempotent et n'écrit aucun audit. Une
+opération refusée (`400`, `403`, `404`, `409`) n'écrit aucun événement de mutation. La sélection
+personnelle d'un thème n'est pas auditée.
+
+### 4.4 Validation partagée Web / backend
+
+- **Validation complète dans le Web** : le formulaire d'import et le chargement du catalogue
+  réutilisent le validateur unique du §6 (structure, clés autorisées, polices du catalogue fermé,
+  bornes, contrastes WCAG AA sur la configuration fusionnée claire et sombre). En cas de problème,
+  le formulaire affiche les diagnostics (clé, code, ratio et seuil éventuels) et n'envoie rien ;
+  au chargement, `catalog.ts` ignore individuellement tout thème invalide et conserve les thèmes
+  valides.
+- **Enveloppe seule dans le backend** : après l'autorisation, le backend vérifie que la racine est
+  un objet JSON non nul, que `label` est une chaîne (espaces retirés, 1 à 100 caractères, unique
+  sans tenir compte de la casse), que `config` est un objet JSON non nul, que `schemaVersion`,
+  s'il est présent, est un entier strictement égal à `1`, et que la sérialisation normalisée de
+  `config` ne dépasse pas **65 536 caractères** (`TOO_LONG`). Il ne contrôle ni les clés inconnues,
+  ni les couleurs, ni les polices, ni les contrastes : un thème qui ne respecte que l'enveloppe
+  est stocké mais ignoré par le Web. Ce choix évite deux validateurs divergents ; les fichiers
+  déjà validés (Océan, Forêt, Améthyste) restent au schéma v1.
+
+### 4.5 Chargement, priorité et sélection locale
+
+- **Bootstrap** (`web/src/main.tsx`, `bootstrapDesignSystem`) : le catalogue public
+  (`GET /api/v1/design-system/catalog`) et la surcharge de déploiement (`design-system.json`) sont
+  chargés **en parallèle** avant le montage React, chacun avec un délai borné de **1 500 ms**
+  (`AbortController`). Les thèmes valides du catalogue sont enregistrés en mémoire ; les échecs
+  réseau, timeouts, JSON invalides et thèmes invalides sont ignorés silencieusement (diagnostic en
+  développement uniquement).
+- **Priorité de résolution** (`selection.ts`), de la plus forte à la plus faible :
+  1. choix personnel valide (`localStorage` `unify.designTheme`, clé présente dans le catalogue
+     validé) ;
+  2. thème par défaut valide du catalogue (`defaultThemeKey`, sinon premier thème marqué
+     `isDefault`) ;
+  3. surcharge `design-system.json` valide ;
+  4. défauts du code (§3).
+- **Persistance locale** : `unify.designTheme` contient la clé du thème choisi ; l'absence de clé
+  (ou une valeur vide) signifie « suivre le thème par défaut ». Le choix n'est pas enregistré
+  côté serveur et n'est pas synchronisé entre appareils. Une clé inconnue ou supprimée est ignorée
+  et effacée du stockage ; la configuration retombe sur le thème par défaut.
+- **Application immédiate** : `ThemeProvider` étend son contexte avec `themes`,
+  `selectedThemeKey`, `defaultThemeKey`, `defaultThemeLabel` et `setThemeKey` ; changer de thème
+  réapplique les variables CSS sans rechargement. La bascule clair/sombre (`unify.theme`) et la
+  langue (`unify.language`) restent inchangées et s'appliquent au thème actif, avant connexion
+  comme dans l'espace authentifié ou la page publique de confirmation d'e-mail.
+
+### 4.6 Sélecteur d'en-tête et écran d'administration
+
+- **Sélecteur** (`web/src/components/ThemeSelector.tsx`) : sélecteur natif accessible libellé
+  « Thème » / « المظهر », présent dans l'en-tête anonyme (`AppHeader`) et la barre supérieure de
+  la coquille (`AppShell`). Il n'est pas rendu si le catalogue contient au plus un thème ; sa
+  première option « Thème par défaut (nom) » correspond à l'absence de `unify.designTheme`, puis
+  viennent les thèmes valides du catalogue.
+- **Écran d'administration** (`web/src/pages/DesignSystemThemesPage.tsx`, route
+  `/administration/design-system`) : réservé à l'Administrateur par l'entrée de navigation
+  Administration (`AppShell`) et la garde de route (`AuthenticatedSpace`) ; un Compte non
+  Administrateur voit le message d'accès refusé sans appel à l'API, et les appels API restent
+  contrôlés par les permissions READ/UPDATE. L'écran présente :
+  - la liste des thèmes avec libellé, clé, badges « Thème livré » / « Thème par défaut » et aperçu
+    clair/sombre (trois pastilles fond, texte, primaire dérivées du thème résolu ; un thème
+    invalide affiche « Thème invalide : aperçu indisponible ») ;
+  - bouton « Définir par défaut » sur les thèmes non par défaut et bouton « Supprimer » avec
+    dialogue de confirmation (`ConfirmDialog`) uniquement sur les thèmes importés non défaut ;
+  - formulaire d'import : champ libellé (pré-rempli avec le nom du fichier sans extension quand il
+    est vide), champ fichier `.json` ou zone de collage JSON, diagnostics en direct du validateur,
+    bouton « Importer le thème » ;
+  - messages de succès et messages d'erreur localisés selon le code HTTP/stable (`400`, `401`,
+    `403`, `404`, `409`), puis rechargement de la liste et du catalogue actif ; les autres
+    utilisateurs voient les changements au prochain chargement de l'application. Tous les
+    libellés existent en français et en arabe (`designSystem.*`, `settings.designTheme*`).
+
+### 4.7 Limite : thème Keycloak inchangé
+
+Le catalogue administré, le thème par défaut et le choix local de l'utilisateur ne s'appliquent
+**jamais** au thème de connexion Keycloak, qui reste statique et aligné sur les défauts
+« Papier & Encre » (§11). Aucune synchronisation n'est introduite.
+
+## 5. Surcharge JSON de déploiement (repli)
+
+Depuis l'ADR 0041, la surcharge `design-system.json` reste supportée comme **repli** : elle n'est
+retenue que lorsqu'aucun choix personnel valide ni thème par défaut valide du catalogue n'est
+disponible (catalogue absent, en échec, vide ou sans thème valide). Elle conserve le format et les
+règles ci-dessous.
+
+### 5.1 Fichier et chargement
 
 - **Nom et emplacement** : `design-system.json`, servi à la base du build Web
   (`${import.meta.env.BASE_URL}design-system.json`, soit `/design-system.json` par défaut). En
   déploiement, le fichier se dépose à côté d'`index.html` (dans la racine servie par nginx,
   `/usr/share/nginx/html/design-system.json` dans l'image Web) ; aucun rebuild n'est nécessaire.
-- **Moment du chargement** : avant le montage React (`web/src/main.tsx`), afin d'éviter un flash
-  des couleurs ou polices par défaut. La lecture complète du corps de la réponse est bornée par
-  un délai de **1 500 ms** (`DESIGN_SYSTEM_OVERRIDE_TIMEOUT_MS`, annulation par `AbortController`).
+- **Moment du chargement** : avant le montage React (`web/src/main.tsx`), en parallèle du
+  catalogue public, afin d'éviter un flash des couleurs ou polices par défaut. La lecture
+  complète du corps de la réponse est bornée par un délai de **1 500 ms**
+  (`DESIGN_SYSTEM_OVERRIDE_TIMEOUT_MS`, annulation par `AbortController`).
 - **En-tête** : requête `GET` avec `Accept: application/json`.
 - **Comportement en cas d'échec** : l'application démarre toujours avec les défauts.
 
@@ -197,7 +393,7 @@ Définies dans `web/src/design-system/defaults.ts` et figées par les tests
 > (statut `invalid`, sans impact visuel). Pour un diagnostic clair en développement, ne pas
 > laisser de fichier partiel à la racine du build.
 
-### 4.2 Format et clés
+### 5.2 Format et clés
 
 La surcharge est un **objet JSON partiel** de même structure que les défauts. La fusion est
 profonde par groupe de couleurs : une clé absente conserve la valeur par défaut, une clé fournie
@@ -306,12 +502,12 @@ Clés autorisées par groupe :
 | `neutral`             | `background`, `surface`, `surfaceMuted`, `text`, `textMuted`, `border`, `borderStrong`            |
 | `semantic`            | `danger`, `dangerSurface`, `success`, `successSurface`, `warning`, `warningSurface`, `info`, `infoSurface` |
 
-## 5. Règles de validation
+## 6. Règles de validation
 
 Toute erreur rend la configuration **refusée en bloc** : aucune clé n'est appliquée partiellement,
 les défauts sont utilisés et le diagnostic est retourné (`DesignSystemIssue[]`).
 
-### 5.1 Validation structurelle et de format
+### 6.1 Validation structurelle et de format
 
 | Règle                | Contrainte                                                                                           |
 | -------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -320,7 +516,7 @@ les défauts sont utilisés et le diagnostic est retourné (`DesignSystemIssue[]
 | Clés                 | Toute clé hors des listes autorisées est refusée (`unknown-key`) à tous les niveaux                  |
 | `schemaVersion`      | Facultatif ; s'il est présent, nombre strictement égal à `1` (`unsupported-schema-version` sinon)     |
 | Couleurs             | Chaîne respectant strictement `#RRGGBB` (six chiffres hexadécimaux, `#FFF` et les noms refusés) (`invalid-color`) |
-| Polices              | Clé du catalogue fermé (§6) et appartenant à la catégorie du champ (`latin`, `arabic`, `mono`) (`unknown-font`, `font-category-mismatch`) |
+| Polices              | Clé du catalogue fermé (§7) et appartenant à la catégorie du champ (`latin`, `arabic`, `mono`) (`unknown-font`, `font-category-mismatch`) |
 | `typography.baseSize`| Nombre fini compris entre `12` et `24` inclus (pixels) (`out-of-range`)                                |
 | `typography.headingWeight` | Nombre fini parmi `400`, `500`, `600`, `700` (`unsupported-weight`)                            |
 | `shape.radius`       | Nombre fini compris entre `0` et `2` inclus (rem) (`out-of-range`)                                    |
@@ -329,7 +525,7 @@ les défauts sont utilisés et le diagnostic est retourné (`DesignSystemIssue[]
 Un objet vide `{}` est valide et produit exactement les défauts. Les nombres sous forme de chaîne
 (`"16"`), `NaN` ou l'infini sont refusés.
 
-### 5.2 Validation des contrastes
+### 6.2 Validation des contrastes
 
 Après fusion avec les défauts, la configuration complète est contrôlée sur **les deux thèmes**
 (`light` et `dark`) avec la formule de luminance relative WCAG :
@@ -348,7 +544,7 @@ La bordure décorative `border` n'est pas soumise au seuil de 3:1 (elle ne porte
 délimitation des contrôles) ; les états dérivés (survol/appui) ne sont pas contrôlés
 individuellement. Les défauts sont figés comme valides par les tests de `defaults.test.ts`.
 
-### 5.3 Diagnostic
+### 6.3 Diagnostic
 
 Chaque problème est un objet `DesignSystemIssue` :
 
@@ -368,7 +564,7 @@ Codes possibles : `malformed-json`, `invalid-root`, `unknown-key`, `unsupported-
 `unsupported-weight`, `insufficient-contrast`. Les champs `comparedWith`, `ratio` et `minimum`
 sont fournis pour les problèmes de contraste ; `key` indique le chemin de la clé fautive.
 
-## 6. Catalogue de polices
+## 7. Catalogue de polices
 
 Catalogue **fermé et auto-hébergé** : chaque police est installée avec l'application via un paquet
 `@fontsource*` importé dans `web/src/main.tsx` ; aucune requête CDN ni externe n'est effectuée.
@@ -394,9 +590,9 @@ Seules les clés suivantes sont acceptées :
   (objectif d'affichage < 2 s, ADR 0026), seule la modification du code et du catalogue permet
   d'ajouter une police ; une clé inconnue dans la surcharge JSON est refusée.
 
-## 7. Règles RTL, accessibilité et mouvement
+## 8. Règles RTL, accessibilité et mouvement
 
-### 7.1 RTL et arabe
+### 8.1 RTL et arabe
 
 - La bascule français/arabe met à jour `lang` et `dir` sur `<html>` (`fr`/`ltr`, `ar`/`rtl`) et
   fournit la direction au `DirectionProvider` Radix ; `--font-family-base` passe à la pile arabe
@@ -408,7 +604,7 @@ Seules les clés suivantes sont acceptées :
   pour conserver leur sens de lecture ; les identifiants et colonnes numériques utilisent la
   police monospace et `tabular-nums` avec alignement de fin (`text-end`).
 
-### 7.2 Accessibilité
+### 8.2 Accessibilité
 
 - Lien d'évitement « Aller au contenu principal » vers `#contenu`, repères `header`, `navigation`
   (« Navigation principale »), `main` et `aria-current="page"` sur l'entrée courante.
@@ -421,9 +617,9 @@ Seules les clés suivantes sont acceptées :
 - Dialogues, feuilles et confirmations : focus piégé, fermeture par `Échap`, retour du focus au
   déclencheur ; infobulles et menus accessibles ; libellés associés aux champs, `aria-invalid` et
   `role="alert"` sur les erreurs, `role="status"` sur les chargements.
-- Contrastes WCAG AA appliqués par les tokens et la validation (§5.2).
+- Contrastes WCAG AA appliqués par les tokens et la validation (§6.2).
 
-### 7.3 Mouvement
+### 8.3 Mouvement
 
 - Animations et transitions sobres : 150 à 200 ms (`duration-150`/`duration-200`), sans mouvement
   superflu.
@@ -431,38 +627,42 @@ Seules les clés suivantes sont acceptées :
   durées d'animation et de transition à `0.01ms`, complétée par `motion-reduce:transition-none` et
   `motion-reduce:animate-none` sur les composants.
 
-## 8. Procédure de changement des défauts
+## 9. Procédure de changement des défauts
 
-Un changement de thème par défaut est une modification **versionnée et testée** du code, jamais
-une simple surcharge de déploiement :
+Un changement des **défauts versionnés** (thème livré « Papier & Encre », configuration `{}` du
+catalogue et repli du code) reste une modification **versionnée et testée** du code, jamais une
+simple surcharge de déploiement ni une mutation du catalogue. Le **thème par défaut** du catalogue
+se choisit, lui, dans l'écran d'administration (§4.6) :
 
 1. Modifier uniquement `web/src/design-system/defaults.ts` (palettes, typographie, forme) ;
    ne jamais coder de couleur ou de police dans un composant.
 2. Si la typographie par défaut change vers une police hors catalogue ou une nouvelle graisse,
    ajouter d'abord le paquet `@fontsource*` et son import dans `web/src/main.tsx`, puis le
-   catalogue dans `web/src/design-system/fonts.ts` (§6).
+   catalogue dans `web/src/design-system/fonts.ts` (§7).
 3. Mettre à jour ou compléter les tests de référence : `defaults.test.ts` (valeurs exactes et
    contrastes), `validation.test.ts` (bornes, formats, contrastes), `resolve.test.ts`,
    `variables.test.ts` (variables CSS clair/sombre FR/AR) et `preferences/keycloakTheme.test.ts`.
 4. Reporter les valeurs par défaut dans le thème de connexion statique
    `infra/keycloak/themes/unify/login/resources/css/unify.css` (palette claire/sombre, rayons,
    polices), en appliquant aux `on*` la règle noir/blanc par luminance du thème Keycloak
-   (`#FFFFFF`/`#000000`, soit `#000000` en sombre, cf. §3.2 et §10) ; ajouter les fichiers de
+   (`#FFFFFF`/`#000000`, soit `#000000` en sombre, cf. §3.2 et §11) ; ajouter les fichiers de
    police auto-hébergés dans `infra/keycloak/themes/unify/login/resources/fonts/` si nécessaire.
-   Le thème Keycloak n'est jamais synchronisé automatiquement (§10).
+   Le thème Keycloak n'est jamais synchronisé automatiquement (§11).
 5. Mettre à jour cette référence (`docs/design-system.md`) et, si nécessaire, la note de
-   validation manuelle et l'ADR 0039. Un changement de structure de surcharge incrémente
-   `DESIGN_SYSTEM_SCHEMA_VERSION` dans `defaults.ts` et la validation, puis documente la nouvelle
-   version et le rejet de l'ancienne.
+   validation manuelle, l'ADR 0039 et l'ADR 0041. Un changement de structure de surcharge
+   incrémente `DESIGN_SYSTEM_SCHEMA_VERSION` dans `defaults.ts`, la validation, les migrations de
+   seed du catalogue et le backend (`schemaVersion` attendu), puis documente la nouvelle version
+   et le rejet de l'ancienne.
 6. Exécuter depuis `web/` : `npm ci`, `npm test`, `npm run test:coverage` (couverture ≥ 80 %),
    `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build` ; puis rejouer la
    note de validation manuelle. Aucun test Playwright ne doit être ajouté ou modifié
    (ADR 0039, décision 6).
 
 Pour une adaptation ponctuelle par déploiement (sans changer les défauts ni recompiler), utiliser
-la surcharge `design-system.json` (§4).
+la surcharge `design-system.json` (§5) ou, pour un thème réutilisable et administrable, l'importer
+dans le catalogue (§4).
 
-## 9. Vitrine interne
+## 10. Vitrine interne
 
 La vitrine du design system permet de juger visuellement les tokens, la typographie, les
 composants et les motifs en **français/arabe RTL** et en **clair/sombre** :
@@ -480,16 +680,16 @@ composants et les motifs en **français/arabe RTL** et en **clair/sombre** :
   formulaire, cartes, dialogue, feuille, menu déroulant, infobulle, onglets, notifications toast,
   avatars, squelettes) ; motifs transverses (en-tête de page, tuiles statistiques, état vide,
   tableau de données, barre de filtres, panneau d'erreur rechargeable, squelettes de chargement).
-- **Préférences** : les sélecteurs de langue et de thème de l'en-tête de la vitrine modifient
-  réellement `lang`/`dir` et la palette ; la vitrine affiche la configuration active (défauts +
-  surcharge éventuelle).
+- **Préférences** : les sélecteurs de langue et clair/sombre de l'en-tête de la vitrine
+  modifient réellement `lang`/`dir` et la palette ; la vitrine affiche la configuration active
+  résolue (thème du catalogue ou surcharge de repli).
 - **Tests** : uniquement des tests Vitest (`DesignSystemShowcase.test.tsx`, `showcase-*.test.ts*`,
   `enabled.test.ts`) ; aucun test Playwright ni capture visuelle.
 
 Pour la lancer en local : `cd web && npm run dev` puis ouvrir `http://localhost:5173/design-system`,
 ou `npm run build:showcase && npm run preview`.
 
-## 10. Limite : le thème de connexion Keycloak n'est pas surchargeable
+## 11. Limite : le thème de connexion Keycloak n'est pas surchargeable
 
 Le thème Keycloak (`infra/keycloak/themes/unify/login/`) est **statique** et hérite de
 `keycloak.v2` (`styles=css/styles.css css/unify.css`, `locales=fr,ar,en`). Il reprend les valeurs
@@ -499,26 +699,43 @@ les ressources du thème, français/arabe RTL et mode sombre par préférence sy
 (`:root.pf-v5-theme-dark`). Les textes `on*` y suivent la règle noir/blanc par luminance
 (`#FFFFFF` ou `#000000`), d'où `#000000` en sombre.
 
-**Limite assumée** : la surcharge JSON `design-system.json` de la SPA ne s'applique **jamais** au
-thème Keycloak, et aucune synchronisation réseau ou à distance n'existe. Un changement d'identité
-par surcharge de déploiement ne modifie donc que l'espace applicatif ; pour aligner l'écran de
-connexion, modifier le thème Keycloak statiquement (procédure §8) ou accepter l'écart. Le garde-fou
+**Limite assumée** : ni la surcharge JSON `design-system.json`, ni le catalogue administré, ni le
+thème par défaut, ni le choix de thème de l'utilisateur ne s'appliquent au thème Keycloak, et
+aucune synchronisation réseau ou à distance n'existe (ADR 0039, ADR 0041). Un changement
+d'identité dans la SPA (surcharge de déploiement, import de thème ou sélection locale) ne modifie
+donc que l'espace applicatif ; pour aligner l'écran de connexion, modifier le thème Keycloak
+statiquement (procédure §9) ou accepter l'écart. Le garde-fou
 `web/src/preferences/keycloakTheme.test.ts` vérifie l'alignement sur les défauts, l'absence de
 ressource externe et les contrastes AA des palettes claire et sombre.
 
-## 11. Fichiers de référence et garde-fous
+## 12. Fichiers de référence et garde-fous
 
-- Source : `web/src/design-system/*.ts`, `web/src/styles.css`, `web/src/main.tsx`,
-  `web/src/preferences/theme.ts`, `web/src/i18n/I18nProvider.tsx`.
-- Composants et motifs : `web/src/components/ui/`, `web/src/components/patterns/`, coquille
-  `web/src/components/AppShell.tsx`.
+- Source Web : `web/src/design-system/*.ts` (`defaults.ts`, `validation.ts`, `resolve.ts`,
+  `loader.ts`, `catalog.ts`, `bootstrap.ts`, `selection.ts`, `active.ts`, `errors.ts`,
+  `variables.ts`), `web/src/styles.css`, `web/src/main.tsx`, `web/src/api/designSystem.ts`,
+  `web/src/preferences/theme.ts`, `web/src/preferences/ThemeProvider.tsx`,
+  `web/src/i18n/I18nProvider.tsx`, `web/src/routing.ts`.
+- Composants et motifs : `web/src/components/ui/`, `web/src/components/patterns/`,
+  `web/src/components/ThemeSelector.tsx`, `web/src/components/AppShell.tsx`,
+  `web/src/components/AuthenticatedSpace.tsx`, page d'administration
+  `web/src/pages/DesignSystemThemesPage.tsx`, traductions `web/src/i18n/translations.ts`.
+- Backend du catalogue : `backend/identity/src/main/java/fr/unify/identity/` (domaine
+  `DesignSystemTheme`, cas d'usage `*DesignSystemTheme*`, contrôleur REST
+  `DesignSystemThemeController`, adaptateur `JdbcDesignSystemThemeRepositoryAdapter`, permissions
+  `IdentityPermissions`, événements `AuditEventType`) et migration
+  `backend/app/src/main/resources/db/migration/V18__create_design_system_themes.sql`.
 - Vitrine : `web/src/showcase/`.
 - Thème de connexion : `infra/keycloak/themes/unify/login/` (`theme.properties`, `template.ftl`,
   `resources/css/unify.css`, `resources/fonts/`).
-- Tests automatisés : `web/src/design-system/*.test.ts`,
-  `web/src/preferences/theme.test.tsx`, `web/src/preferences/keycloakTheme.test.ts`,
-  `web/src/showcase/*.test.ts*`, `web/src/components/**/*.test.tsx`,
-  `web/src/pages/*.test.tsx`, `web/src/App.test.tsx`.
-- Décision : [ADR 0039](adr/0039-design-system-web-configurable.md).
+- Tests automatisés Web : `web/src/design-system/*.test.ts`,
+  `web/src/api/designSystem.test.ts`, `web/src/preferences/theme.test.tsx`,
+  `web/src/preferences/designTheme.test.tsx`, `web/src/preferences/keycloakTheme.test.ts`,
+  `web/src/pages/DesignSystemThemesPage.test.tsx`, `web/src/showcase/*.test.ts*`,
+  `web/src/components/**/*.test.tsx`, `web/src/pages/*.test.tsx`, `web/src/App.test.tsx`.
+- Tests automatisés backend : `backend/app/src/test/java/fr/unify/app/DesignSystemThemeIntegrationTest.java`
+  et tests unitaires de `backend/identity`.
+- Contrat API : [`docs/api/openapi.yaml`](api/openapi.yaml) (balise « Design system »).
+- Décisions : [ADR 0039](adr/0039-design-system-web-configurable.md),
+  [ADR 0041](adr/0041-themes-design-system-administres.md).
 - Validation manuelle et résultats :
   [`docs/operations/web-design-system-validation-manuelle.md`](operations/web-design-system-validation-manuelle.md).
