@@ -1,11 +1,20 @@
 import userEvent from '@testing-library/user-event';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { UserAccountApi } from '../api/accounts';
+import { AccountApiError, type UserAccountApi } from '../api/accounts';
 import { PersonApiError, type Person, type PersonApi } from '../api/persons';
+import type { PermissionMatrixApi } from '../api/permissions';
+import type { ProfileCode } from '../api/profile';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
-import { TEST_PERSON, makePerson, makePersonApi, makeUserAccountApi } from '../test/fixtures';
+import {
+  TEST_PERSON,
+  makePermissionMatrix,
+  makePermissionMatrixApi,
+  makePerson,
+  makePersonApi,
+  makeUserAccountApi,
+} from '../test/fixtures';
 import { PersonDetailPage } from './PersonDetailPage';
 
 const ACCESS_TOKEN = 'jeton-test';
@@ -16,6 +25,9 @@ interface RenderOptions {
   accountApi?: UserAccountApi;
   language?: 'fr' | 'ar';
   onBack?: () => void;
+  canUpdate?: boolean;
+  permissionApi?: PermissionMatrixApi;
+  profiles?: readonly ProfileCode[];
 }
 
 function renderDetail({
@@ -23,6 +35,9 @@ function renderDetail({
   accountApi = makeUserAccountApi(),
   language = 'fr',
   onBack = vi.fn<() => void>(),
+  canUpdate = true,
+  permissionApi,
+  profiles,
 }: RenderOptions = {}) {
   window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   render(
@@ -33,10 +48,21 @@ function renderDetail({
         accessToken={ACCESS_TOKEN}
         personId={PERSON_ID}
         onBack={onBack}
+        canUpdate={canUpdate}
+        permissionApi={permissionApi}
+        profiles={profiles}
       />
     </PreferencesProvider>,
   );
   return { api, accountApi, onBack };
+}
+
+function accountAbsentApi(): UserAccountApi {
+  return makeUserAccountApi({
+    getAccount: vi
+      .fn<UserAccountApi['getAccount']>()
+      .mockRejectedValue(new AccountApiError(404, 'ACCOUNT_NOT_FOUND')),
+  });
 }
 
 beforeEach(() => {
@@ -172,8 +198,8 @@ describe('PersonDetailPage en français', () => {
     expect(
       screen.getByRole('heading', { level: 3, name: 'Anonymisation RGPD' }),
     ).toBeInTheDocument();
-    expect(getAccount).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID);
     expect(await screen.findByText('Invitation en attente')).toBeInTheDocument();
+    expect(getAccount).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID);
   }, 15_000);
 
   it('anonymise la Personne après confirmation et actualise le détail', async () => {
@@ -468,4 +494,386 @@ describe('PersonDetailPage en arabe', () => {
     await user.click(screen.getByRole('button', { name: 'إخفاء هوية الشخص (GDPR)' }));
     expect(screen.getByRole('dialog', { name: 'تأكيد إخفاء الهوية' })).toBeInTheDocument();
   }, 15_000);
+});
+
+describe('PersonDetailPage — permission de modification', () => {
+  const PERSON_UPDATE = {
+    module: 'person',
+    feature: 'person',
+    action: 'UPDATE' as const,
+    removable: true,
+  };
+
+  function matrixApi(granted: boolean): PermissionMatrixApi {
+    const matrix = makePermissionMatrix();
+    return makePermissionMatrixApi({
+      getMatrix: vi.fn().mockResolvedValue({
+        ...matrix,
+        profiles: matrix.profiles.map((profile) => {
+          if (profile.profile !== 'ADMINISTRATEUR') {
+            return profile;
+          }
+          const withoutUpdate = profile.effectivePermissions.filter(
+            (permission) =>
+              !(
+                permission.module === 'person' &&
+                permission.feature === 'person' &&
+                permission.action === 'UPDATE'
+              ),
+          );
+          return {
+            ...profile,
+            effectivePermissions: granted ? [...withoutUpdate, PERSON_UPDATE] : withoutUpdate,
+          };
+        }),
+      }),
+    });
+  }
+
+  it('masque les actions de modification sans la Permission person/person/UPDATE', async () => {
+    renderDetail({
+      permissionApi: matrixApi(false),
+      profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
+    });
+
+    expect(await screen.findByText('Dupont')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: 'Modifier la Personne' }),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: 'Modifier l’e-mail' })).not.toBeInTheDocument();
+  });
+
+  it('affiche les actions de modification quand la Permission person/person/UPDATE est accordée', async () => {
+    renderDetail({
+      canUpdate: false,
+      permissionApi: matrixApi(true),
+      profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
+    });
+
+    expect(await screen.findByRole('button', { name: 'Modifier la Personne' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Modifier l’e-mail' })).toBeInTheDocument();
+  });
+});
+
+describe('PersonDetailPage — changement d’e-mail', () => {
+  const PENDING = makePerson({
+    pendingEmail: 'nouvelle@example.test',
+    pendingEmailExpiresAt: '2026-12-23T10:30:00Z',
+  });
+
+  it('affiche l’adresse actuelle et l’état en attente avec échéance et actions', async () => {
+    renderDetail({ api: makePersonApi({ getPerson: vi.fn().mockResolvedValue(PENDING) }) });
+
+    const section = await screen.findByRole('region', { name: 'Adresse e-mail' });
+    await within(section).findByRole('button', { name: 'Modifier l’e-mail' });
+    expect(within(section).getByText('Adresse actuelle').nextElementSibling).toHaveTextContent(
+      'marie.dupont@example.test',
+    );
+    expect(within(section).getByText('Adresse en attente').nextElementSibling).toHaveTextContent(
+      'nouvelle@example.test',
+    );
+    expect(
+      within(section).getByText('Échéance de vérification').nextElementSibling,
+    ).toHaveTextContent('23/12/2026 11:30');
+    expect(within(section).getByText('En attente de vérification')).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Renvoyer l’e-mail' })).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Annuler la demande' })).toBeInTheDocument();
+  });
+
+  it('ouvre le formulaire dédié, valide côté client et annule sans écrire', async () => {
+    const user = userEvent.setup();
+    const requestPersonEmailChange = vi.fn<PersonApi['requestPersonEmailChange']>();
+    renderDetail({ api: makePersonApi({ requestPersonEmailChange }) });
+
+    const section = await screen.findByRole('region', { name: 'Adresse e-mail' });
+    await user.click(await within(section).findByRole('button', { name: 'Modifier l’e-mail' }));
+    const form = within(section).getByRole('form', { name: 'Modifier l’e-mail' });
+    const input = within(form).getByLabelText('Nouvelle adresse e-mail');
+    expect(input).toHaveValue('');
+
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }));
+    expect(requestPersonEmailChange).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('Ce champ est obligatoire.');
+
+    fireEvent.change(input, { target: { value: 'pas-un-email' } });
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }));
+    expect(requestPersonEmailChange).not.toHaveBeenCalled();
+    expect(input).toHaveAccessibleDescription('Adresse e-mail invalide.');
+
+    fireEvent.change(input, { target: { value: 'nouvelle@example.test' } });
+    await user.click(within(form).getByRole('button', { name: 'Annuler' }));
+    expect(requestPersonEmailChange).not.toHaveBeenCalled();
+    expect(
+      within(section).queryByRole('form', { name: 'Modifier l’e-mail' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('envoie la demande différée avec la langue d’interface et affiche l’état en attente', async () => {
+    const user = userEvent.setup();
+    const requestPersonEmailChange = vi
+      .fn<PersonApi['requestPersonEmailChange']>()
+      .mockResolvedValue({
+        type: 'pending',
+        pending: {
+          pendingEmail: 'nouvelle@example.test',
+          pendingEmailExpiresAt: '2026-12-23T10:30:00Z',
+        },
+      });
+    renderDetail({ api: makePersonApi({ requestPersonEmailChange }) });
+
+    const section = await screen.findByRole('region', { name: 'Adresse e-mail' });
+    await user.click(await within(section).findByRole('button', { name: 'Modifier l’e-mail' }));
+    fireEvent.change(screen.getByLabelText('Nouvelle adresse e-mail'), {
+      target: { value: '  Nouvelle@Example.TEST  ' },
+    });
+    await user.click(within(section).getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => {
+      expect(requestPersonEmailChange).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID, {
+        email: 'Nouvelle@Example.TEST',
+        language: 'fr',
+      });
+    });
+    expect(
+      await screen.findByText(
+        'Demande enregistrée : un e-mail de vérification a été envoyé à la nouvelle adresse.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).queryByRole('form', { name: 'Modifier l’e-mail' }),
+    ).not.toBeInTheDocument();
+    expect(within(section).getByText('En attente de vérification')).toBeInTheDocument();
+    expect(within(section).getByText('Adresse en attente').nextElementSibling).toHaveTextContent(
+      'nouvelle@example.test',
+    );
+  });
+
+  it('renvoie puis annule la demande en attente avec des succès annoncés', async () => {
+    const user = userEvent.setup();
+    const requestPersonEmailChange = vi
+      .fn<PersonApi['requestPersonEmailChange']>()
+      .mockResolvedValue({
+        type: 'pending',
+        pending: {
+          pendingEmail: 'nouvelle@example.test',
+          pendingEmailExpiresAt: '2026-12-24T10:30:00Z',
+        },
+      });
+    const cancelPersonEmailChange = vi
+      .fn<PersonApi['cancelPersonEmailChange']>()
+      .mockResolvedValue(undefined);
+    renderDetail({
+      api: makePersonApi({
+        getPerson: vi.fn().mockResolvedValue(PENDING),
+        requestPersonEmailChange,
+        cancelPersonEmailChange,
+      }),
+    });
+
+    const section = await screen.findByRole('region', { name: 'Adresse e-mail' });
+    await user.click(await within(section).findByRole('button', { name: 'Renvoyer l’e-mail' }));
+    await waitFor(() => {
+      expect(requestPersonEmailChange).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID, {
+        email: 'nouvelle@example.test',
+        language: 'fr',
+      });
+    });
+    expect(
+      await screen.findByText('E-mail de vérification renvoyé à l’adresse en attente.'),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText('Échéance de vérification').nextElementSibling,
+    ).toHaveTextContent('24/12/2026 11:30');
+
+    await user.click(within(section).getByRole('button', { name: 'Annuler la demande' }));
+    await waitFor(() => {
+      expect(cancelPersonEmailChange).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID);
+    });
+    expect(await screen.findByText('Demande de changement d’e-mail annulée.')).toBeInTheDocument();
+    expect(within(section).queryByText('En attente de vérification')).not.toBeInTheDocument();
+    expect(
+      within(section).queryByRole('button', { name: 'Renvoyer l’e-mail' }),
+    ).not.toBeInTheDocument();
+    expect(within(section).getByText('Adresse actuelle').nextElementSibling).toHaveTextContent(
+      'marie.dupont@example.test',
+    );
+  });
+
+  it('modifie directement l’e-mail d’une Personne sans Compte utilisateur', async () => {
+    const user = userEvent.setup();
+    const updated = makePerson({ email: 'directe@example.test' });
+    const requestPersonEmailChange = vi
+      .fn<PersonApi['requestPersonEmailChange']>()
+      .mockResolvedValue({ type: 'updated', person: updated });
+    renderDetail({
+      api: makePersonApi({ requestPersonEmailChange }),
+      accountApi: accountAbsentApi(),
+    });
+
+    const section = await screen.findByRole('region', { name: 'Adresse e-mail' });
+    await user.click(await within(section).findByRole('button', { name: 'Modifier l’e-mail' }));
+    fireEvent.change(within(section).getByLabelText('Nouvelle adresse e-mail'), {
+      target: { value: ' directe@example.test ' },
+    });
+    await user.click(within(section).getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => {
+      expect(requestPersonEmailChange).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID, {
+        email: 'directe@example.test',
+        language: 'fr',
+      });
+    });
+    expect(await screen.findByText('E-mail mis à jour.')).toBeInTheDocument();
+    expect(within(section).getByText('Adresse actuelle').nextElementSibling).toHaveTextContent(
+      'directe@example.test',
+    );
+    expect(within(section).queryByText('En attente de vérification')).not.toBeInTheDocument();
+    expect(
+      within(section).queryByRole('button', { name: 'Renvoyer l’e-mail' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(section).queryByRole('button', { name: 'Annuler la demande' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('traite une modification directe sans changement comme un succès annoncé', async () => {
+    const user = userEvent.setup();
+    const requestPersonEmailChange = vi
+      .fn<PersonApi['requestPersonEmailChange']>()
+      .mockResolvedValue({ type: 'updated', person: TEST_PERSON });
+    renderDetail({
+      api: makePersonApi({ requestPersonEmailChange }),
+      accountApi: accountAbsentApi(),
+    });
+
+    const section = await screen.findByRole('region', { name: 'Adresse e-mail' });
+    await user.click(await within(section).findByRole('button', { name: 'Modifier l’e-mail' }));
+    fireEvent.change(within(section).getByLabelText('Nouvelle adresse e-mail'), {
+      target: { value: 'marie.dupont@example.test' },
+    });
+    await user.click(within(section).getByRole('button', { name: 'Enregistrer' }));
+
+    expect(
+      await screen.findByText('Cette adresse est déjà l’adresse actuelle : aucun changement.'),
+    ).toBeInTheDocument();
+    expect(within(section).getByText('Adresse actuelle').nextElementSibling).toHaveTextContent(
+      'marie.dupont@example.test',
+    );
+  });
+
+  it('mappe les erreurs serveur par champ et les refus sans fermer le formulaire', async () => {
+    const user = userEvent.setup();
+    const requestPersonEmailChange = vi
+      .fn<PersonApi['requestPersonEmailChange']>()
+      .mockRejectedValueOnce(
+        new PersonApiError(400, 'VALIDATION_ERROR', [{ field: 'email', code: 'INVALID_EMAIL' }]),
+      )
+      .mockRejectedValueOnce(new PersonApiError(409, 'PERSON_EMAIL_ALREADY_EXISTS'))
+      .mockRejectedValueOnce(new PersonApiError(409, 'PERSON_ANONYMIZED'))
+      .mockRejectedValueOnce(new PersonApiError(503, 'IDENTITY_PROVIDER_UNAVAILABLE'))
+      .mockRejectedValueOnce(new PersonApiError(403, 'ACCESS_DENIED'));
+    renderDetail({ api: makePersonApi({ requestPersonEmailChange }) });
+
+    const section = await screen.findByRole('region', { name: 'Adresse e-mail' });
+    await user.click(await within(section).findByRole('button', { name: 'Modifier l’e-mail' }));
+    const form = within(section).getByRole('form', { name: 'Modifier l’e-mail' });
+    const input = within(form).getByLabelText('Nouvelle adresse e-mail');
+    const submit = within(form).getByRole('button', { name: 'Enregistrer' });
+
+    fireEvent.change(input, { target: { value: 'nouvelle@example.test' } });
+    await user.click(submit);
+    expect(await within(section).findByText('Adresse e-mail invalide.')).toBeInTheDocument();
+
+    await user.click(submit);
+    expect(
+      await within(section).findByText('Une Personne avec cet e-mail existe déjà.'),
+    ).toBeInTheDocument();
+
+    await user.click(submit);
+    expect(
+      await within(section).findByText('Cette Personne anonymisée ne peut plus être modifiée.'),
+    ).toBeInTheDocument();
+
+    await user.click(submit);
+    expect(
+      await within(section).findByText(
+        'Le fournisseur d’identité est indisponible ; la demande n’a pas pu être traitée.',
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(submit);
+    expect(
+      await within(section).findByText(
+        'Accès refusé. Cette section est réservée aux administrateurs.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(section).getByRole('form', { name: 'Modifier l’e-mail' })).toBeInTheDocument();
+  });
+
+  it('masque les actions d’édition et d’e-mail sans Permission', async () => {
+    renderDetail({
+      api: makePersonApi({ getPerson: vi.fn().mockResolvedValue(PENDING) }),
+      canUpdate: false,
+    });
+
+    expect(await screen.findByText('Dupont')).toBeInTheDocument();
+    const section = await screen.findByRole('region', { name: 'Adresse e-mail' });
+    expect(within(section).getByText('Adresse actuelle').nextElementSibling).toHaveTextContent(
+      'marie.dupont@example.test',
+    );
+    expect(within(section).getByText('En attente de vérification')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Modifier la Personne' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Modifier l’e-mail' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Renvoyer l’e-mail' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Annuler la demande' })).not.toBeInTheDocument();
+  });
+
+  it('affiche les libellés arabes du changement d’e-mail en RTL et transmet la langue', async () => {
+    const user = userEvent.setup();
+    const requestPersonEmailChange = vi
+      .fn<PersonApi['requestPersonEmailChange']>()
+      .mockResolvedValue({
+        type: 'pending',
+        pending: {
+          pendingEmail: 'nouvelle@example.test',
+          pendingEmailExpiresAt: '2026-12-23T10:30:00Z',
+        },
+      });
+    renderDetail({
+      language: 'ar',
+      api: makePersonApi({ requestPersonEmailChange }),
+    });
+
+    expect(document.documentElement.dir).toBe('rtl');
+    const section = await screen.findByRole('region', { name: 'عنوان البريد الإلكتروني' });
+    expect(within(section).getByText('العنوان الحالي').nextElementSibling).toHaveTextContent(
+      'marie.dupont@example.test',
+    );
+    await user.click(
+      await within(section).findByRole('button', { name: 'تعديل البريد الإلكتروني' }),
+    );
+    fireEvent.change(within(section).getByLabelText('عنوان البريد الإلكتروني الجديد'), {
+      target: { value: 'nouvelle@example.test' },
+    });
+    await user.click(within(section).getByRole('button', { name: 'حفظ' }));
+
+    await waitFor(() => {
+      expect(requestPersonEmailChange).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID, {
+        email: 'nouvelle@example.test',
+        language: 'ar',
+      });
+    });
+    expect(
+      await screen.findByText('تم تسجيل الطلب: أُرسل بريد تحقق إلى العنوان الجديد.'),
+    ).toBeInTheDocument();
+    expect(within(section).getByText('قيد انتظار التحقق')).toBeInTheDocument();
+    expect(
+      within(section).getByRole('button', { name: 'إعادة إرسال البريد الإلكتروني' }),
+    ).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'إلغاء الطلب' })).toBeInTheDocument();
+    expect(document.documentElement.dir).toBe('rtl');
+  });
 });

@@ -19,6 +19,7 @@ public class DeleteUserAccountUseCase {
 
   private final UserAccountRepository accounts;
   private final IdentityProviderPort identityProvider;
+  private final EmailChangeRequestRepository emailChanges;
   private final AuthorizationPort authorization;
   private final CurrentSubjectPort currentSubject;
   private final AuditLogRecorder auditLog;
@@ -26,11 +27,13 @@ public class DeleteUserAccountUseCase {
   public DeleteUserAccountUseCase(
       UserAccountRepository accounts,
       IdentityProviderPort identityProvider,
+      EmailChangeRequestRepository emailChanges,
       AuthorizationPort authorization,
       CurrentSubjectPort currentSubject,
       AuditLogRecorder auditLog) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.identityProvider = Objects.requireNonNull(identityProvider, "identityProvider");
+    this.emailChanges = Objects.requireNonNull(emailChanges, "emailChanges");
     this.authorization = Objects.requireNonNull(authorization, "authorization");
     this.currentSubject = Objects.requireNonNull(currentSubject, "currentSubject");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
@@ -45,6 +48,7 @@ public class DeleteUserAccountUseCase {
     String actor = AccountAudit.requireAuthenticatedActor(currentSubject);
     identityProvider.deleteUser(account.subject());
     accounts.delete(account);
+    emailChanges.deleteByPersonId(personId);
     auditLog.record(AccountAudit.profilesEvent(actor, AuditEventType.ACCOUNT_DELETED, account));
   }
 }

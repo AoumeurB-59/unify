@@ -5,6 +5,7 @@ import fr.unify.identity.application.GetMyProfileUseCase;
 import fr.unify.identity.application.RequestEmailChangeUseCase;
 import fr.unify.identity.application.UpdateMyPersonUseCase;
 import fr.unify.shared.infrastructure.rest.ApiError;
+import fr.unify.shared.infrastructure.rest.PendingEmailChangeResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -185,7 +186,9 @@ public class MyProfileController {
         .request(request.toCommand())
         .map(pending ->
             ResponseEntity.status(HttpStatus.ACCEPTED)
-                .body(PendingEmailChangeResponse.from(pending)))
+                .body(
+                    new PendingEmailChangeResponse(
+                        pending.pendingEmail(), pending.pendingEmailExpiresAt())))
         .orElseGet(() -> ResponseEntity.noContent().build());
   }
 

@@ -1,6 +1,7 @@
 package fr.unify.person.infrastructure.rest;
 
 import fr.unify.person.application.DuplicatePersonEmailException;
+import fr.unify.person.application.PersonIdentityProviderUnavailableException;
 import fr.unify.person.application.PersonNotFoundException;
 import fr.unify.person.domain.PersonAnonymizedException;
 import fr.unify.person.domain.PersonValidationException;
@@ -19,6 +20,7 @@ public class PersonExceptionHandler {
   public static final String PERSON_NOT_FOUND = "PERSON_NOT_FOUND";
   public static final String PERSON_EMAIL_ALREADY_EXISTS = "PERSON_EMAIL_ALREADY_EXISTS";
   public static final String PERSON_ANONYMIZED = "PERSON_ANONYMIZED";
+  public static final String IDENTITY_PROVIDER_UNAVAILABLE = "IDENTITY_PROVIDER_UNAVAILABLE";
 
   @ExceptionHandler(PersonValidationException.class)
   ResponseEntity<ApiError> handleValidation(PersonValidationException exception) {
@@ -50,5 +52,15 @@ public class PersonExceptionHandler {
             ApiError.of(
                 PERSON_ANONYMIZED,
                 "Cette Personne a été anonymisée et ne peut plus être modifiée."));
+  }
+
+  @ExceptionHandler(PersonIdentityProviderUnavailableException.class)
+  ResponseEntity<ApiError> handleIdentityProviderUnavailable(
+      PersonIdentityProviderUnavailableException exception) {
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .body(
+            ApiError.of(
+                IDENTITY_PROVIDER_UNAVAILABLE,
+                "Le fournisseur d'identité est indisponible ; la demande n'a pas pu être traitée."));
   }
 }

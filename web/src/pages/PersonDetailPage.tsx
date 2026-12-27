@@ -5,9 +5,12 @@ import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
 import { PageHeader } from '@/components/patterns/page-header';
 import type { UserAccountApi } from '../api/accounts';
 import type { Person, PersonApi } from '../api/persons';
+import type { Permission, PermissionMatrixApi } from '../api/permissions';
+import type { ProfileCode } from '../api/profile';
 import { PersonAccountSection } from '../components/PersonAccountSection';
 import { PersonAnonymizeSection } from '../components/PersonAnonymizeSection';
 import { PersonEditableForm, type EditablePersonUpdate } from '../components/PersonEditableForm';
+import { PersonEmailSection } from '../components/PersonEmailSection';
 import { PersonLoadErrorPanel } from '../components/PersonLoadErrorPanel';
 import { formatIsoDate } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
@@ -28,6 +31,17 @@ interface PersonDetailPageProps {
   accessToken: string;
   personId: string;
   onBack: () => void;
+  canUpdate?: boolean;
+  permissionApi?: PermissionMatrixApi;
+  profiles?: readonly ProfileCode[];
+}
+
+function isPersonUpdatePermission(permission: Permission): boolean {
+  return (
+    permission.module === 'person' &&
+    permission.feature === 'person' &&
+    permission.action === 'UPDATE'
+  );
 }
 
 function PersonDetails({ person }: { person: Person }) {
@@ -60,6 +74,7 @@ interface PersonIdentitySectionProps {
   accessToken: string;
   personId: string;
   onUpdated: (person: Person) => void;
+  canManage: boolean;
 }
 
 function PersonIdentitySection({
@@ -68,6 +83,7 @@ function PersonIdentitySection({
   accessToken,
   personId,
   onUpdated,
+  canManage,
 }: PersonIdentitySectionProps) {
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);
@@ -96,7 +112,7 @@ function PersonIdentitySection({
           <AlertDescription>{t('persons.success.updated')}</AlertDescription>
         </Alert>
       )}
-      {editing ? (
+      {canManage && editing ? (
         <>
           <dl className="grid grid-cols-[minmax(7rem,max-content)_minmax(0,1fr)] gap-x-6 gap-y-3 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm">
             <dt className="text-sm font-medium text-muted-foreground">{t('persons.email')}</dt>
@@ -123,11 +139,13 @@ function PersonIdentitySection({
       ) : (
         <>
           <PersonDetails person={person} />
-          <div>
-            <Button type="button" variant="secondary" onClick={startEditing}>
-              {t('persons.editButton')}
-            </Button>
-          </div>
+          {canManage && (
+            <div>
+              <Button type="button" variant="secondary" onClick={startEditing}>
+                {t('persons.editButton')}
+              </Button>
+            </div>
+          )}
         </>
       )}
     </section>
@@ -140,10 +158,15 @@ export function PersonDetailPage({
   accessToken,
   personId,
   onBack,
+  canUpdate = true,
+  permissionApi,
+  profiles,
 }: PersonDetailPageProps) {
   const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<DetailState>({ status: 'loading' });
+  const [matrixAllowsUpdate, setMatrixAllowsUpdate] = useState<boolean | null>(null);
+  const profileKey = profiles?.join(',') ?? '';
 
   useEffect(() => {
     let cancelled = false;
@@ -170,6 +193,41 @@ export function PersonDetailPage({
     };
   }, [accessToken, attempt, personApi, personId]);
 
+  useEffect(() => {
+    if (permissionApi === undefined || profileKey === '') {
+      return;
+    }
+    let cancelled = false;
+    const accountProfiles = profileKey.split(',');
+    const api = permissionApi;
+
+    async function loadPermissions() {
+      try {
+        const matrix = await api.getMatrix(accessToken);
+        const allowed = matrix.profiles
+          .filter((profile) => accountProfiles.includes(profile.profile))
+          .some((profile) => profile.effectivePermissions.some(isPersonUpdatePermission));
+        if (!cancelled) {
+          setMatrixAllowsUpdate(allowed);
+        }
+      } catch {
+        if (!cancelled) {
+          setMatrixAllowsUpdate(null);
+        }
+      }
+    }
+
+    void loadPermissions();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, permissionApi, profileKey]);
+
+  const canManage =
+    permissionApi === undefined || profileKey === ''
+      ? canUpdate
+      : (matrixAllowsUpdate ?? canUpdate);
+
   function handleRetry() {
     setState({ status: 'loading' });
     setAttempt((value) => value + 1);
@@ -189,7 +247,17 @@ export function PersonDetailPage({
           personApi={personApi}
           accessToken={accessToken}
           personId={personId}
+          canManage={canManage}
           onUpdated={(updated) => {
+            setState({ status: 'ready', person: updated });
+          }}
+        />
+        <PersonEmailSection
+          person={person}
+          personApi={personApi}
+          accessToken={accessToken}
+          canManage={canManage}
+          onPersonUpdated={(updated) => {
             setState({ status: 'ready', person: updated });
           }}
         />

@@ -1,10 +1,9 @@
-package fr.unify.identity.infrastructure.rest;
+package fr.unify.shared.infrastructure.rest;
 
-import fr.unify.identity.application.PendingEmailChange;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 
-/** Représentation REST de la demande de changement d'e-mail en attente de vérification. */
+/** Représentation REST d'une demande de changement d'e-mail en attente de vérification. */
 @Schema(
     description =
         "Demande de changement d'e-mail en attente : adresse cible et échéance de vérification."
@@ -19,9 +18,4 @@ public record PendingEmailChangeResponse(
             description = "Échéance de vérification (création de la demande + 24 heures).",
             format = "date-time",
             requiredMode = Schema.RequiredMode.REQUIRED)
-        Instant pendingEmailExpiresAt) {
-
-  static PendingEmailChangeResponse from(PendingEmailChange pending) {
-    return new PendingEmailChangeResponse(pending.pendingEmail(), pending.pendingEmailExpiresAt());
-  }
-}
+        Instant pendingEmailExpiresAt) {}

@@ -295,3 +295,66 @@ export function mapCancelEmailChangeError(error: unknown): TranslationKey {
   }
   return 'profile.email.error.cancel';
 }
+
+export interface PersonEmailChangeErrorMapping {
+  fieldErrors: EmailChangeFormErrors;
+  generalError: TranslationKey | null;
+}
+
+const PERSON_EMAIL_CHANGE_CODE_ERROR_KEYS: Record<string, TranslationKey> = {
+  PERSON_ANONYMIZED: 'persons.error.anonymized',
+  ACCESS_DENIED: 'persons.error.accessDenied',
+  PERSON_NOT_FOUND: 'persons.error.notFound',
+  ACCOUNT_NOT_FOUND: 'persons.error.notFound',
+  INVALID_REQUEST: 'persons.error.invalidRequest',
+  IDENTITY_PROVIDER_UNAVAILABLE: 'persons.email.error.providerUnavailable',
+};
+
+const PERSON_EMAIL_CHANGE_STATUS_ERROR_KEYS: Record<number, TranslationKey> = {
+  401: 'auth.sessionExpired',
+  403: 'persons.error.accessDenied',
+  404: 'persons.error.notFound',
+  503: 'persons.email.error.providerUnavailable',
+};
+
+export function mapPersonEmailChangeError(error: unknown): PersonEmailChangeErrorMapping {
+  if (!(error instanceof PersonApiError)) {
+    return { fieldErrors: {}, generalError: 'persons.email.error.request' };
+  }
+  if (error.code === 'VALIDATION_ERROR') {
+    const fieldErrors = mapFieldDetails(error.details, EMAIL_CHANGE_FIELD_BY_NAME);
+    return {
+      fieldErrors,
+      generalError: Object.keys(fieldErrors).length === 0 ? 'persons.error.validation' : null,
+    };
+  }
+  if (error.code === 'PERSON_EMAIL_ALREADY_EXISTS') {
+    return { fieldErrors: { email: 'EMAIL_ALREADY_EXISTS' }, generalError: null };
+  }
+  const generalError =
+    (error.code === null ? undefined : PERSON_EMAIL_CHANGE_CODE_ERROR_KEYS[error.code]) ??
+    (error.status === null ? undefined : PERSON_EMAIL_CHANGE_STATUS_ERROR_KEYS[error.status]) ??
+    'persons.email.error.request';
+  return { fieldErrors: {}, generalError };
+}
+
+export function mapCancelPersonEmailChangeError(error: unknown): TranslationKey {
+  if (error instanceof PersonApiError) {
+    if (error.status === 401) {
+      return 'auth.sessionExpired';
+    }
+    if (error.status === 403 || error.code === 'ACCESS_DENIED') {
+      return 'persons.error.accessDenied';
+    }
+    if (error.status === 404 || error.code === 'PERSON_NOT_FOUND') {
+      return 'persons.error.notFound';
+    }
+    if (error.code === 'IDENTITY_PROVIDER_UNAVAILABLE') {
+      return 'persons.email.error.providerUnavailable';
+    }
+    if (error.code === 'INVALID_REQUEST') {
+      return 'persons.error.invalidRequest';
+    }
+  }
+  return 'persons.email.error.cancel';
+}

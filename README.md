@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée et modification par l'Administrateur via `/api/v1/persons`), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`, édition self-service du profil `PUT /api/v1/me/person` et demande de changement d'e-mail vérifiée `PUT`/`DELETE /api/v1/me/email` avec envoi SMTP par le worker), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée et modification par l'Administrateur via `/api/v1/persons`, changement d'e-mail administré `PUT`/`DELETE /api/v1/persons/{id}/email` avec cas direct sans Compte utilisateur et cas différé vérifié), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`, édition self-service du profil `PUT /api/v1/me/person` et demande de changement d'e-mail vérifiée `PUT`/`DELETE /api/v1/me/email` avec envoi SMTP par le worker), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 > Un `UNIFY_AUDIT_PSEUDONYM_KEY`, un `APP_DB_PASSWORD` et un `UNIFY_AUTH_EVENTS_SECRET` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
@@ -142,17 +142,19 @@ et cas d'usage, `infrastructure` JPA et REST) ; le schéma est créé par la mig
 | ------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `POST /api/v1/persons`                | Créer une Personne (`201` + en-tête `Location`), e-mail normalisé et unique (`409` sinon)         |
 | `GET /api/v1/persons`                 | Liste paginée (`page`, `size` de 1 à 100) et recherche `search` sur nom, prénom ou e-mail         |
-| `GET /api/v1/persons/{id}`            | Fiche détaillée d'une Personne (`404` si introuvable)                                             |
-| `PUT /api/v1/persons/{id}`            | Modifie les seuls nom, prénom, date de naissance et téléphone d'une Personne (`200`, fiche actualisée) ; e-mail, identifiant, Compte utilisateur et Profils inchangés ; `409 PERSON_ANONYMIZED` si anonymisée |
+| `GET /api/v1/persons/{id}`            | Fiche détaillée d'une Personne (`404` si introuvable), avec `pendingEmail` et `pendingEmailExpiresAt` (nullables) |
+| `PUT /api/v1/persons/{id}`            | Modifie les seuls nom, prénom, date de naissance et téléphone d'une Personne (`200`, fiche actualisée, avec `pendingEmail` et `pendingEmailExpiresAt`) ; e-mail, identifiant, Compte utilisateur et Profils inchangés ; `409 PERSON_ANONYMIZED` si anonymisée |
+| `PUT /api/v1/persons/{id}/email`      | Change l'e-mail d'une Personne (`{email, language?}`, permission `person/person/UPDATE`) : Compte utilisateur présent → demande différée `202` (`pendingEmail`, `pendingEmailExpiresAt`) ou no-op `204` si adresse identique ; sans Compte utilisateur → mise à jour directe `200` (fiche actualisée) ; `400`, `401`, `403`, `404 PERSON_NOT_FOUND`, `409 PERSON_EMAIL_ALREADY_EXISTS`/`PERSON_ANONYMIZED`, `503 IDENTITY_PROVIDER_UNAVAILABLE` |
+| `DELETE /api/v1/persons/{id}/email`   | Annule la demande de changement d'e-mail en attente d'une Personne (`204` idempotent, permission `person/person/UPDATE`) ; `PERSON_EMAIL_CHANGE_CANCELLED` seulement si une demande existait |
 | `POST /api/v1/persons/{id}/anonymize` | Anonymisation irréversible des données personnelles sur demande RGPD (`200`, Personne anonymisée) |
 
 Les endpoints exigent un jeton Keycloak valide (`401` sinon) et la permission `person/person/READ`,
 `person/person/CREATE`, `person/person/UPDATE` ou `person/person/DELETE` (`403 ACCESS_DENIED` sinon),
 détenues par défaut par le seul Profil Administrateur (la permission `UPDATE` est attribuable et retirable
 via la matrice des permissions). Les erreurs exposent des codes stables (`VALIDATION_ERROR` avec
-`details[].code` : `REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`, `INVALID_BIRTH_DATE`, `OUT_OF_RANGE` ;
+`details[].code` : `REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`, `INVALID_LANGUAGE`, `INVALID_BIRTH_DATE`, `OUT_OF_RANGE` ;
 `INVALID_REQUEST` ; `ACCESS_DENIED` ; `ACCOUNT_NOT_FOUND` ; `PERSON_NOT_FOUND` ;
-`PERSON_EMAIL_ALREADY_EXISTS` ; `PERSON_ANONYMIZED`), les messages étant localisés côté client.
+`PERSON_EMAIL_ALREADY_EXISTS` ; `PERSON_ANONYMIZED` ; `IDENTITY_PROVIDER_UNAVAILABLE`), les messages étant localisés côté client.
 Contrat complet : `docs/api/openapi.yaml`.
 
 La modification d'une Personne par l'Administrateur (`PUT /api/v1/persons/{id}`, permission
@@ -161,7 +163,29 @@ La modification d'une Personne par l'Administrateur (`PUT /api/v1/persons/{id}`,
 (`birthDate` obligatoire, ISO `yyyy-MM-dd`, au plus la date du jour, sans borne d'ancienneté). Un
 no-op renvoie `200` sans écriture ni audit ; une modification effective écrit `PERSON_UPDATED` dans la
 même transaction (acteur, Personne pseudonymisée, noms des champs modifiés seulement). L'écran « Fiche
-de la Personne » propose l'édition en français et en arabe RTL ; l'e-mail y reste en lecture seule.
+de la Personne » propose l'édition en français et en arabe RTL ainsi qu'une section e-mail dédiée
+(demande différée avec état en attente, renvoi et annulation si la Personne a un Compte utilisateur ;
+édition directe sinon).
+
+Le changement d'e-mail par l'Administrateur (`PUT`/`DELETE /api/v1/persons/{id}/email`, permission
+existante `person/person/UPDATE`, aucune nouvelle **Permission** déclarée ni ajoutée à la matrice)
+réutilise le circuit du changement d'e-mail vérifié (ADR 0040). Si la Personne possède un **Compte
+utilisateur** (actif, désactivé ou invitation en attente), la demande est enregistrée dans
+`email_change_requests` avec le canal `ADMINISTRATION` et le sujet administrateur comme demandeur,
+publie les jobs outbox de vérification et de notification et renvoie `202` avec `pendingEmail` et
+`pendingEmailExpiresAt` (24 h) ; une adresse égale à l'adresse actuelle est un no-op `204`, une
+nouvelle demande remplace la précédente, `DELETE` annule (`204` idempotent) et la confirmation
+publique met à jour `Personne.email` et synchronise Keycloak sans changer le statut du compte (un
+compte désactivé reste désactivé). Le journal d'audit trace `PERSON_EMAIL_CHANGE_REQUESTED`
+(`details.channel=ADMINISTRATION`, uniquement création ou changement d'adresse cible) et
+`PERSON_EMAIL_CHANGE_CANCELLED` (acteur administrateur, annulation effective uniquement) ; la
+confirmation écrit `PERSON_UPDATED` (`fields=email`) au nom du demandeur d'origine, sans jamais
+consigner de valeur d'adresse. Si la Personne n'a pas de **Compte utilisateur**, `PUT` met
+directement à jour `Personne.email` et renvoie `200` avec la fiche actualisée (ou `200` sans
+changement si identique), sans demande en attente, jeton ni job, avec `PERSON_UPDATED`
+(`fields=email`) dans la même transaction ; `DELETE` est un no-op `204`. La validation et l'unicité
+(autre Personne, autre demande en attente, utilisateur Keycloak, `409 PERSON_EMAIL_ALREADY_EXISTS`)
+et l'anonymisation (`409 PERSON_ANONYMIZED`) sont identiques aux autres chemins.
 
 Validation manuelle (ticket 04, antérieure au contrôle par permission) :
 `docs/operations/ticket-04-validation-manuelle.md`.
@@ -243,7 +267,10 @@ demande en attente et rend son jeton invalide. Le journal d'audit trace aussi
 `PERSON_EMAIL_CHANGE_REQUESTED` (création ou changement d'adresse cible uniquement, détails
 `{channel}` sans aucune valeur d'adresse) et `PERSON_EMAIL_CHANGE_CANCELLED` (annulation explicite
 effective) ; l'écran « Mon profil » propose l'action dédiée « Modifier l'e-mail », affiche l'état en
-attente et permet le renvoi et l'annulation en français et en arabe RTL.
+attente et permet le renvoi et l'annulation en français et en arabe RTL. L'administration dispose des
+mêmes actions depuis la fiche **Personne** (`PUT`/`DELETE /api/v1/persons/{id}/email`, avec le canal
+`ADMINISTRATION`) et d'une édition directe sans vérification pour une **Personne** sans **Compte
+utilisateur**.
 
 Au lot 1, seul le Profil Administrateur détient des permissions (gestion des comptes `identity/account/*`
 et des Personnes `person/person/{READ,CREATE,UPDATE,DELETE}`) ; aucun autre Profil ne peut gérer les comptes ni

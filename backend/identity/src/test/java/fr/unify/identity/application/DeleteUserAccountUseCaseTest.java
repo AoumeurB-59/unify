@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import fr.unify.identity.domain.AuditEventType;
+import fr.unify.identity.domain.EmailChangeChannel;
+import fr.unify.identity.domain.EmailChangeRequest;
 import fr.unify.identity.domain.IdentityPermissions;
 import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.application.AccessDeniedException;
 import fr.unify.shared.application.AuthorizationPort;
 import fr.unify.shared.domain.Permission;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -28,12 +31,15 @@ class DeleteUserAccountUseCaseTest {
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
   private final FakeIdentityProvider identityProvider = new FakeIdentityProvider();
+  private final FakeEmailChangeRequestRepository emailChanges =
+      new FakeEmailChangeRequestRepository();
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final List<Permission> requiredPermissions = new ArrayList<>();
   private final DeleteUserAccountUseCase useCase =
       new DeleteUserAccountUseCase(
           accounts,
           identityProvider,
+          emailChanges,
           requiredPermissions::add,
           () -> Optional.of(ADMIN_SUBJECT),
           auditLog);
@@ -43,6 +49,14 @@ class DeleteUserAccountUseCaseTest {
     accounts.add(
         UserAccount.create(PERSON_ID, ACCOUNT_SUBJECT, Set.of(Profile.INTERVENANT))
             .acceptInvitation());
+    emailChanges.add(
+        EmailChangeRequest.create(
+            PERSON_ID,
+            "nouvelle@example.test",
+            null,
+            ACCOUNT_SUBJECT,
+            EmailChangeChannel.SELF_SERVICE,
+            Instant.parse("2026-12-26T10:00:00Z")));
   }
 
   @Test
@@ -53,6 +67,7 @@ class DeleteUserAccountUseCaseTest {
     assertThat(identityProvider.deletedSubjects()).containsExactly(ACCOUNT_SUBJECT);
     assertThat(accounts.findByPersonId(PERSON_ID)).isEmpty();
     assertThat(accounts.findBySubject(ACCOUNT_SUBJECT)).isEmpty();
+    assertThat(emailChanges.findByPersonId(PERSON_ID)).isEmpty();
     assertThat(auditLog.events())
         .singleElement()
         .satisfies(event -> {
@@ -90,7 +105,12 @@ class DeleteUserAccountUseCaseTest {
         };
     DeleteUserAccountUseCase denied =
         new DeleteUserAccountUseCase(
-            accounts, identityProvider, denying, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+            accounts,
+            identityProvider,
+            emailChanges,
+            denying,
+            () -> Optional.of(ADMIN_SUBJECT),
+            auditLog);
 
     assertThatThrownBy(() -> denied.delete(PERSON_ID)).isInstanceOf(AccessDeniedException.class);
     assertThat(identityProvider.deletedSubjects()).isEmpty();
@@ -102,7 +122,7 @@ class DeleteUserAccountUseCaseTest {
   void refusesWhenNoActorIsAuthenticatedAfterAuthorization() {
     DeleteUserAccountUseCase anonymous =
         new DeleteUserAccountUseCase(
-            accounts, identityProvider, permission -> {}, Optional::empty, auditLog);
+            accounts, identityProvider, emailChanges, permission -> {}, Optional::empty, auditLog);
 
     assertThatThrownBy(() -> anonymous.delete(PERSON_ID)).isInstanceOf(IllegalStateException.class);
     assertThat(identityProvider.deletedSubjects()).isEmpty();
