@@ -1,0 +1,596 @@
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { EmptyState } from '@/components/patterns/empty-state';
+import { ErrorPanel } from '@/components/patterns/error-panel';
+import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
+import { PageHeader } from '@/components/patterns/page-header';
+import { PaletteIcon } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type SubmitEvent } from 'react';
+import {
+  parseDesignSystemThemeList,
+  type DesignSystemApi,
+  type DesignSystemTheme,
+  type ImportDesignSystemThemeInput,
+} from '../api/designSystem';
+import { parseDesignSystemOverrideJson } from '../design-system/loader';
+import { resolveDesignSystemOverride } from '../design-system/resolve';
+import type { DesignSystemIssue, ResolvedDesignSystem, ThemeTokens } from '../design-system/types';
+import {
+  classifyDesignSystemImportError,
+  classifyDesignSystemLoadError,
+  designSystemImportErrorKey,
+  designSystemLoadErrorKey,
+  type DesignSystemLoadErrorReason,
+} from '../design-system/errors';
+import { useI18n } from '../i18n/I18nProvider';
+import type { TranslationKey } from '../i18n/translations';
+
+const LABEL_MAX_LENGTH = 100;
+
+type ListState =
+  | { status: 'loading' }
+  | { status: 'ready'; themes: DesignSystemTheme[] }
+  | { status: 'error'; reason: DesignSystemLoadErrorReason };
+
+interface ParsedJsonInput {
+  status: 'empty' | 'valid' | 'invalid';
+  config: Record<string, unknown> | null;
+  issues: DesignSystemIssue[];
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseJsonInput(text: string): ParsedJsonInput {
+  if (text.trim() === '') {
+    return { status: 'empty', config: null, issues: [] };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return {
+      status: 'invalid',
+      config: null,
+      issues: parseDesignSystemOverrideJson(text).issues,
+    };
+  }
+  const resolution = resolveDesignSystemOverride(raw);
+  if (!isPlainObject(raw) || !resolution.accepted) {
+    return { status: 'invalid', config: null, issues: resolution.issues };
+  }
+  return { status: 'valid', config: raw, issues: [] };
+}
+
+function labelFromFileName(fileName: string): string {
+  const baseName = fileName.split(/[\\/]/).pop() ?? fileName;
+  return baseName.replace(/\.[^.]+$/, '').trim();
+}
+
+async function readFileText(file: File): Promise<string> {
+  if (typeof file.text === 'function') {
+    return file.text();
+  }
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      resolve(typeof reader.result === 'string' ? reader.result : '');
+    };
+    reader.onerror = () => {
+      reject(reader.error ?? new Error('Lecture du fichier impossible'));
+    };
+    reader.readAsText(file);
+  });
+}
+
+function themeOrder(first: DesignSystemTheme, second: DesignSystemTheme): number {
+  if (first.builtIn !== second.builtIn) {
+    return first.builtIn ? -1 : 1;
+  }
+  const byLabel = first.label.localeCompare(second.label, undefined, { sensitivity: 'base' });
+  if (byLabel !== 0) {
+    return byLabel;
+  }
+  return first.key.localeCompare(second.key);
+}
+
+function sortThemes(themes: readonly DesignSystemTheme[]): DesignSystemTheme[] {
+  return [...themes].sort(themeOrder);
+}
+
+function themesWithTheme(
+  themes: readonly DesignSystemTheme[],
+  theme: DesignSystemTheme,
+): DesignSystemTheme[] {
+  const others = themes.filter((item) => item.key !== theme.key);
+  return sortThemes([...others, theme]);
+}
+
+interface PreviewVariantProps {
+  label: string;
+  tokens: ThemeTokens;
+}
+
+function PreviewVariant({ label, tokens }: PreviewVariantProps) {
+  const { t } = useI18n();
+  const swatches = [
+    { name: t('designSystem.colorBackground'), value: tokens.neutral.background },
+    { name: t('designSystem.colorText'), value: tokens.neutral.text },
+    { name: t('designSystem.colorPrimary'), value: tokens.brand.primary },
+  ];
+  return (
+    <div className="space-y-1">
+      <p className="m-0 text-xs font-semibold text-muted-foreground">{label}</p>
+      <div className="flex items-center gap-1.5">
+        {swatches.map((swatch) => (
+          <span
+            key={swatch.name}
+            role="img"
+            aria-label={t('designSystem.swatchLabel', {
+              name: swatch.name,
+              value: swatch.value,
+            })}
+            title={t('designSystem.swatchLabel', { name: swatch.name, value: swatch.value })}
+            className="size-6 rounded border border-border"
+            style={{ backgroundColor: swatch.value }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function resolvedPreview(config: Record<string, unknown>): ResolvedDesignSystem | null {
+  const resolution = resolveDesignSystemOverride(config);
+  return resolution.accepted ? resolution.config : null;
+}
+
+function ThemePreview({ theme }: { theme: DesignSystemTheme }) {
+  const { t } = useI18n();
+  const config = useMemo(() => resolvedPreview(theme.config), [theme.config]);
+  if (config === null) {
+    return <p className="m-0 text-sm text-danger">{t('designSystem.invalidTheme')}</p>;
+  }
+  return (
+    <div
+      role="group"
+      aria-label={t('designSystem.previewLabel', { label: theme.label })}
+      className="flex flex-wrap gap-4"
+    >
+      <PreviewVariant label={t('designSystem.lightPreview')} tokens={config.light} />
+      <PreviewVariant label={t('designSystem.darkPreview')} tokens={config.dark} />
+    </div>
+  );
+}
+
+function ThemeTable({ themes }: { themes: readonly DesignSystemTheme[] }) {
+  const { t } = useI18n();
+  if (themes.length === 0) {
+    return <EmptyState icon={<PaletteIcon />} title={t('designSystem.empty')} />;
+  }
+  return (
+    <Table>
+      <TableCaption>{t('designSystem.tableCaption')}</TableCaption>
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">{t('designSystem.columnTheme')}</TableHead>
+          <TableHead scope="col">{t('designSystem.columnKey')}</TableHead>
+          <TableHead scope="col">{t('designSystem.columnPreview')}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {themes.map((theme) => (
+          <TableRow key={theme.key}>
+            <TableHead scope="row">
+              <div className="flex flex-wrap items-center gap-2">
+                <bdi className="font-semibold">{theme.label}</bdi>
+                {theme.builtIn && <Badge variant="info">{t('designSystem.badgeBuiltIn')}</Badge>}
+                {theme.isDefault && (
+                  <Badge variant="success">{t('designSystem.badgeDefault')}</Badge>
+                )}
+              </div>
+            </TableHead>
+            <TableCell>
+              <code>
+                <bdi>{theme.key}</bdi>
+              </code>
+            </TableCell>
+            <TableCell>
+              <ThemePreview theme={theme} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+interface DiagnosticsListProps {
+  id?: string;
+  issues: readonly DesignSystemIssue[];
+}
+
+function DiagnosticsList({ id, issues }: DiagnosticsListProps) {
+  const { t } = useI18n();
+  if (issues.length === 0) {
+    return null;
+  }
+  return (
+    <Alert id={id} variant="danger">
+      <AlertTitle>{t('designSystem.diagnosticsTitle')}</AlertTitle>
+      <ul className="m-0 flex list-disc flex-col gap-1.5 ps-4 text-sm">
+        {issues.map((issue, index) => (
+          <li key={`${issue.code}-${issue.key}-${String(index)}`}>
+            <span>{issue.message}</span>
+            <span className="block text-xs text-muted-foreground">
+              <bdi>{t('designSystem.diagnosticKey', { key: issue.key })}</bdi>
+              {' — '}
+              <bdi>{t('designSystem.diagnosticCode', { code: issue.code })}</bdi>
+            </span>
+            {issue.ratio !== undefined && issue.minimum !== undefined && (
+              <span className="block text-xs text-muted-foreground">
+                {t('designSystem.diagnosticContrast', {
+                  ratio: issue.ratio.toFixed(2),
+                  minimum: issue.minimum,
+                })}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Alert>
+  );
+}
+
+interface ImportThemeFormProps {
+  designSystemApi: DesignSystemApi;
+  accessToken: string;
+  onImported: (theme: DesignSystemTheme) => void;
+}
+
+interface FormFieldErrorProps {
+  id?: string;
+  message: TranslationKey | null;
+}
+
+function FormFieldError({ id, message }: FormFieldErrorProps) {
+  const { t } = useI18n();
+  if (message === null) {
+    return null;
+  }
+  return (
+    <p id={id} role="alert" className="m-0 text-sm text-danger">
+      {t(message)}
+    </p>
+  );
+}
+
+interface ImportFeedbackProps {
+  successLabel: string | null;
+  apiError: TranslationKey | null;
+}
+
+function ImportFeedback({ successLabel, apiError }: ImportFeedbackProps) {
+  const { t } = useI18n();
+  return (
+    <>
+      {successLabel !== null && (
+        <Alert variant="success" role="status">
+          <AlertDescription>
+            {t('designSystem.importSuccess', { label: successLabel })}
+          </AlertDescription>
+        </Alert>
+      )}
+      {apiError !== null && (
+        <Alert variant="danger">
+          <AlertDescription>{t(apiError)}</AlertDescription>
+        </Alert>
+      )}
+    </>
+  );
+}
+
+interface ImportFieldErrors {
+  labelError: TranslationKey | null;
+  jsonError: TranslationKey | null;
+}
+
+function validateImportForm(label: string, parsed: ParsedJsonInput): ImportFieldErrors {
+  const trimmed = label.trim();
+  let labelError: TranslationKey | null = null;
+  if (trimmed === '') {
+    labelError = 'designSystem.labelRequired';
+  } else if (trimmed.length > LABEL_MAX_LENGTH) {
+    labelError = 'designSystem.labelTooLong';
+  }
+  const jsonError: TranslationKey | null =
+    parsed.status === 'empty' ? 'designSystem.jsonRequired' : null;
+  return { labelError, jsonError };
+}
+
+function invalidFlag(message: TranslationKey | null): true | undefined {
+  return message === null ? undefined : true;
+}
+
+function describedBy(id: string, message: TranslationKey | null): string | undefined {
+  return message === null ? undefined : id;
+}
+
+function ImportThemeForm({ designSystemApi, accessToken, onImported }: ImportThemeFormProps) {
+  const { t } = useI18n();
+  const labelId = useId();
+  const fileId = useId();
+  const jsonId = useId();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [label, setLabel] = useState('');
+  const [jsonText, setJsonText] = useState('');
+  const [labelError, setLabelError] = useState<TranslationKey | null>(null);
+  const [jsonError, setJsonError] = useState<TranslationKey | null>(null);
+  const [fileError, setFileError] = useState<TranslationKey | null>(null);
+  const [apiError, setApiError] = useState<TranslationKey | null>(null);
+  const [successLabel, setSuccessLabel] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const parsed = useMemo(() => parseJsonInput(jsonText), [jsonText]);
+  const diagnostics = parsed.status === 'invalid' ? parsed.issues : [];
+  const diagnosticsId = `${jsonId}-diagnostics`;
+  const jsonDescribedBy =
+    diagnostics.length > 0 ? diagnosticsId : describedBy(`${jsonId}-error`, jsonError);
+
+  async function handleFileChange(file: File | undefined) {
+    setFileError(null);
+    setApiError(null);
+    setSuccessLabel(null);
+    if (file === undefined) {
+      return;
+    }
+    try {
+      const text = await readFileText(file);
+      setJsonText(text);
+      setJsonError(null);
+      if (label.trim() === '') {
+        setLabel(labelFromFileName(file.name));
+        setLabelError(null);
+      }
+    } catch {
+      setFileError('designSystem.fileReadError');
+    }
+  }
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const { labelError: nextLabelError, jsonError: nextJsonError } = validateImportForm(
+      label,
+      parsed,
+    );
+    setLabelError(nextLabelError);
+    setJsonError(nextJsonError);
+    setApiError(null);
+    setSuccessLabel(null);
+    if (
+      nextLabelError !== null ||
+      nextJsonError !== null ||
+      parsed.status !== 'valid' ||
+      parsed.config === null
+    ) {
+      return;
+    }
+    const input: ImportDesignSystemThemeInput = {
+      label: label.trim(),
+      config: parsed.config,
+    };
+    setSubmitting(true);
+    try {
+      const created = await designSystemApi.importTheme(accessToken, input);
+      onImported(created);
+      setSuccessLabel(created.label);
+      setLabel('');
+      setJsonText('');
+      setFileError(null);
+      setLabelError(null);
+      setJsonError(null);
+      if (fileInputRef.current !== null) {
+        fileInputRef.current.value = '';
+      }
+    } catch (error) {
+      setApiError(designSystemImportErrorKey(classifyDesignSystemImportError(error)));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <section className="space-y-4" aria-labelledby={`${jsonId}-title`}>
+      <div className="space-y-1">
+        <h3 id={`${jsonId}-title`} className="m-0 text-lg font-semibold">
+          {t('designSystem.importTitle')}
+        </h3>
+        <p className="m-0 text-sm text-muted-foreground">{t('designSystem.importDescription')}</p>
+      </div>
+      <ImportFeedback successLabel={successLabel} apiError={apiError} />
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          void handleSubmit(event);
+        }}
+        noValidate
+      >
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={labelId}>{t('designSystem.labelField')}</Label>
+          <Input
+            id={labelId}
+            name="label"
+            type="text"
+            value={label}
+            placeholder={t('designSystem.labelPlaceholder')}
+            aria-invalid={invalidFlag(labelError)}
+            aria-describedby={describedBy(`${labelId}-error`, labelError)}
+            onChange={(event) => {
+              setLabel(event.target.value);
+              setLabelError(null);
+            }}
+          />
+          <FormFieldError id={`${labelId}-error`} message={labelError} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={fileId}>{t('designSystem.fileField')}</Label>
+          <Input
+            ref={fileInputRef}
+            id={fileId}
+            name="themeFile"
+            type="file"
+            accept=".json,application/json"
+            aria-invalid={invalidFlag(fileError)}
+            aria-describedby={describedBy(`${fileId}-error`, fileError) ?? `${fileId}-hint`}
+            className="file:me-3 file:font-semibold"
+            onChange={(event) => {
+              void handleFileChange(event.target.files?.[0]);
+            }}
+          />
+          <p id={`${fileId}-hint`} className="m-0 text-xs text-muted-foreground">
+            {t('designSystem.fileHint')}
+          </p>
+          <FormFieldError id={`${fileId}-error`} message={fileError} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={jsonId}>{t('designSystem.jsonField')}</Label>
+          <Textarea
+            id={jsonId}
+            name="config"
+            value={jsonText}
+            rows={10}
+            spellCheck={false}
+            placeholder={t('designSystem.jsonPlaceholder')}
+            aria-invalid={jsonError !== null || diagnostics.length > 0 || undefined}
+            aria-describedby={jsonDescribedBy}
+            className="font-mono text-sm"
+            onChange={(event) => {
+              setJsonText(event.target.value);
+              setJsonError(null);
+            }}
+          />
+          <FormFieldError id={`${jsonId}-error`} message={jsonError} />
+        </div>
+        <DiagnosticsList id={diagnosticsId} issues={diagnostics} />
+        <div>
+          <Button type="submit" disabled={submitting}>
+            {submitting ? t('designSystem.importSubmitting') : t('designSystem.importSubmit')}
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+export interface DesignSystemThemesPageProps {
+  designSystemApi: DesignSystemApi;
+  accessToken: string;
+}
+
+export function DesignSystemThemesPage({
+  designSystemApi,
+  accessToken,
+}: DesignSystemThemesPageProps) {
+  const { t } = useI18n();
+  const [state, setState] = useState<ListState>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const themes = await designSystemApi.listThemes(accessToken);
+        if (!cancelled) {
+          setState({ status: 'ready', themes: sortThemes(themes) });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setState({ status: 'error', reason: classifyDesignSystemLoadError(error) });
+        }
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, attempt, designSystemApi]);
+
+  function handleRetry() {
+    setState({ status: 'loading' });
+    setAttempt((value) => value + 1);
+  }
+
+  function handleImported(theme: DesignSystemTheme) {
+    setState((current) =>
+      current.status === 'ready'
+        ? { status: 'ready', themes: themesWithTheme(current.themes, theme) }
+        : current,
+    );
+    void refreshThemes(theme);
+  }
+
+  async function refreshThemes(created: DesignSystemTheme) {
+    try {
+      const themes = parseDesignSystemThemeList(await designSystemApi.listThemes(accessToken));
+      setState((current) =>
+        current.status === 'ready'
+          ? { status: 'ready', themes: themesWithTheme(themes, created) }
+          : current,
+      );
+    } catch {
+      // Le thème importé reste affiché localement si le rechargement échoue.
+    }
+  }
+
+  let content;
+  if (state.status === 'loading') {
+    content = <LoadingSkeleton label={t('designSystem.loading')} variant="table" rows={4} />;
+  } else if (state.status === 'error') {
+    const message = t(designSystemLoadErrorKey(state.reason));
+    content =
+      state.reason === 'retryable' ? (
+        <ErrorPanel message={message} onRetry={handleRetry} retryLabel={t('designSystem.retry')} />
+      ) : (
+        <ErrorPanel message={message} />
+      );
+  } else {
+    content = (
+      <>
+        <section className="space-y-3" aria-labelledby="design-system-list-title">
+          <h3 id="design-system-list-title" className="m-0 text-lg font-semibold">
+            {t('designSystem.listTitle')}
+          </h3>
+          <ThemeTable themes={state.themes} />
+        </section>
+        <ImportThemeForm
+          designSystemApi={designSystemApi}
+          accessToken={accessToken}
+          onImported={handleImported}
+        />
+      </>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title={t('designSystem.title')} description={t('designSystem.description')} />
+      {content}
+    </div>
+  );
+}

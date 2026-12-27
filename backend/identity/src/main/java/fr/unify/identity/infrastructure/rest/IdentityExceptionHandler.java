@@ -5,6 +5,7 @@ import fr.unify.identity.application.AccountAlreadyDisabledException;
 import fr.unify.identity.application.AccountNotFoundException;
 import fr.unify.identity.application.AccountSubjectConflictException;
 import fr.unify.identity.application.AccountValidationException;
+import fr.unify.identity.application.DesignSystemThemeValidationException;
 import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.InvalidEmailChangeTokenException;
 import fr.unify.identity.application.InvitationAlreadyAcceptedException;
@@ -16,6 +17,7 @@ import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.ProfileAlreadyAssignedException;
 import fr.unify.identity.application.ProfileNotAssignedException;
 import fr.unify.identity.application.SelfServiceProfileRequiredException;
+import fr.unify.identity.application.ThemeLabelAlreadyExistsException;
 import fr.unify.identity.application.UserAccountAlreadyExistsForPersonException;
 import fr.unify.identity.domain.EmailChangeRequestValidationException;
 import fr.unify.shared.infrastructure.rest.ApiError;
@@ -45,6 +47,7 @@ public class IdentityExceptionHandler {
   public static final String PERSON_ANONYMIZED = "PERSON_ANONYMIZED";
   public static final String PERSON_EMAIL_ALREADY_EXISTS = "PERSON_EMAIL_ALREADY_EXISTS";
   public static final String INVALID_EMAIL_CHANGE_TOKEN = "INVALID_EMAIL_CHANGE_TOKEN";
+  public static final String THEME_LABEL_ALREADY_EXISTS = "THEME_LABEL_ALREADY_EXISTS";
 
   @ExceptionHandler(AccountNotFoundException.class)
   ResponseEntity<ApiError> handleNotFound(AccountNotFoundException exception) {
@@ -60,12 +63,10 @@ public class IdentityExceptionHandler {
 
   @ExceptionHandler(InvitationValidationException.class)
   ResponseEntity<ApiError> handleValidation(InvitationValidationException exception) {
-    List<ApiError.FieldError> details =
+    return validationError(
         exception.errors().stream()
             .map(error -> new ApiError.FieldError(error.field(), error.code()))
-            .toList();
-    return ResponseEntity.badRequest()
-        .body(new ApiError(VALIDATION_ERROR, "La requête contient des champs invalides.", details));
+            .toList());
   }
 
   @ExceptionHandler(UserAccountAlreadyExistsForPersonException.class)
@@ -102,12 +103,10 @@ public class IdentityExceptionHandler {
 
   @ExceptionHandler(AccountValidationException.class)
   ResponseEntity<ApiError> handleAccountValidation(AccountValidationException exception) {
-    List<ApiError.FieldError> details =
+    return validationError(
         exception.errors().stream()
             .map(error -> new ApiError.FieldError(error.field(), error.code()))
-            .toList();
-    return ResponseEntity.badRequest()
-        .body(new ApiError(VALIDATION_ERROR, "La requête contient des champs invalides.", details));
+            .toList());
   }
 
   @ExceptionHandler(ProfileAlreadyAssignedException.class)
@@ -151,12 +150,10 @@ public class IdentityExceptionHandler {
   @ExceptionHandler(PersonProfileValidationException.class)
   ResponseEntity<ApiError> handlePersonProfileValidation(
       PersonProfileValidationException exception) {
-    List<ApiError.FieldError> details =
+    return validationError(
         exception.errors().stream()
             .map(error -> new ApiError.FieldError(error.field(), error.code()))
-            .toList();
-    return ResponseEntity.badRequest()
-        .body(new ApiError(VALIDATION_ERROR, "La requête contient des champs invalides.", details));
+            .toList());
   }
 
   @ExceptionHandler(PersonProfileAnonymizedException.class)
@@ -182,12 +179,33 @@ public class IdentityExceptionHandler {
   @ExceptionHandler(EmailChangeRequestValidationException.class)
   ResponseEntity<ApiError> handleEmailChangeValidation(
       EmailChangeRequestValidationException exception) {
-    List<ApiError.FieldError> details =
+    return validationError(
         exception.errors().stream()
             .map(error -> new ApiError.FieldError(error.field(), error.code()))
-            .toList();
+            .toList());
+  }
+
+  @ExceptionHandler(DesignSystemThemeValidationException.class)
+  ResponseEntity<ApiError> handleDesignSystemThemeValidation(
+      DesignSystemThemeValidationException exception) {
+    return validationError(
+        exception.errors().stream()
+            .map(error -> new ApiError.FieldError(error.field(), error.code()))
+            .toList());
+  }
+
+  private static ResponseEntity<ApiError> validationError(List<ApiError.FieldError> details) {
     return ResponseEntity.badRequest()
         .body(new ApiError(VALIDATION_ERROR, "La requête contient des champs invalides.", details));
+  }
+
+  @ExceptionHandler(ThemeLabelAlreadyExistsException.class)
+  ResponseEntity<ApiError> handleThemeLabelAlreadyExists(
+      ThemeLabelAlreadyExistsException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                THEME_LABEL_ALREADY_EXISTS, "Un thème du catalogue utilise déjà ce libellé."));
   }
 
   @ExceptionHandler(InvalidEmailChangeTokenException.class)

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isAuditRoute,
+  isDesignSystemRoute,
   isEmailChangeConfirmationRoute,
   isPermissionsRoute,
   isPersonsRoute,
@@ -19,6 +20,7 @@ describe('routage de l’espace authentifié', () => {
     expect(pathForRoute({ name: 'person-detail', personId: 'a/b' })).toBe('/personnes/a%2Fb');
     expect(pathForRoute({ name: 'permissions' })).toBe('/permissions');
     expect(pathForRoute({ name: 'audit' })).toBe('/audit');
+    expect(pathForRoute({ name: 'design-system' })).toBe('/administration/design-system');
     expect(pathForRoute({ name: 'email-change-confirm' })).toBe('/confirmer-email');
   });
 
@@ -48,6 +50,8 @@ describe('routage de l’espace authentifié', () => {
     expect(routeFromPath('/permissions/')).toEqual({ name: 'permissions' });
     expect(routeFromPath('/audit')).toEqual({ name: 'audit' });
     expect(routeFromPath('/audit/')).toEqual({ name: 'audit' });
+    expect(routeFromPath('/administration/design-system')).toEqual({ name: 'design-system' });
+    expect(routeFromPath('/administration/design-system/')).toEqual({ name: 'design-system' });
     expect(routeFromPath('/confirmer-email')).toEqual({ name: 'email-change-confirm' });
     expect(routeFromPath('/confirmer-email/')).toEqual({ name: 'email-change-confirm' });
   });
@@ -81,5 +85,13 @@ describe('routage de l’espace authentifié', () => {
     expect(isAuditRoute({ name: 'dashboard' })).toBe(false);
     expect(isAuditRoute({ name: 'profile' })).toBe(false);
     expect(isAuditRoute({ name: 'permissions' })).toBe(false);
+  });
+
+  it('reconnaît la route d’administration du design system', () => {
+    expect(isDesignSystemRoute({ name: 'design-system' })).toBe(true);
+    expect(isDesignSystemRoute({ name: 'dashboard' })).toBe(false);
+    expect(isDesignSystemRoute({ name: 'audit' })).toBe(false);
+    expect(isDesignSystemRoute({ name: 'showcase' })).toBe(false);
+    expect(isPublicRoute({ name: 'design-system' })).toBe(false);
   });
 });

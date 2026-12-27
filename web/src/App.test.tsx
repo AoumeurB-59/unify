@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { AccountApiError, type UserAccountApi } from './api/accounts';
 import type { AuditApi } from './api/audit';
+import type { DesignSystemApi } from './api/designSystem';
 import type { LoginHistoryApi } from './api/loginHistory';
 import type { PermissionMatrixApi } from './api/permissions';
 import { PersonApiError, type PersonApi } from './api/persons';
@@ -18,6 +19,7 @@ import {
   TEST_USER,
   makeAuditApi,
   makeAuth,
+  makeDesignSystemApi,
   makeLoginHistoryApi,
   makePerson,
   makePersonApi,
@@ -37,6 +39,7 @@ function renderApp(
   accountApi: UserAccountApi = makeUserAccountApi(),
   auditApi: AuditApi = makeAuditApi(),
   loginHistoryApi: LoginHistoryApi = makeLoginHistoryApi(),
+  designSystemApi: DesignSystemApi = makeDesignSystemApi(),
 ) {
   return render(
     <App
@@ -47,6 +50,7 @@ function renderApp(
       permissionApi={permissionApi}
       auditApi={auditApi}
       loginHistoryApi={loginHistoryApi}
+      designSystemApi={designSystemApi}
     />,
   );
 }
@@ -914,6 +918,89 @@ describe('accessibilité de base', () => {
     expect(screen.getByLabelText('اللغة')).toHaveValue('ar');
     expect(screen.getByRole('button', { name: 'التبديل إلى المظهر الداكن' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'تسجيل الخروج' })).toBeInTheDocument();
+  });
+});
+
+describe('administration du design system', () => {
+  it('permet à l’Administrateur de naviguer vers l’administration du design system', async () => {
+    const user = userEvent.setup();
+    const designSystemApi = makeDesignSystemApi();
+    renderApp(
+      authenticatedAuth(),
+      makeProfileApi(),
+      makePersonApi(),
+      makePermissionMatrixApi(),
+      makeUserAccountApi(),
+      makeAuditApi(),
+      makeLoginHistoryApi(),
+      designSystemApi,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
+
+    await user.click(await screen.findByRole('link', { name: 'Design system' }));
+
+    expect(window.location.pathname).toBe('/administration/design-system');
+    expect(screen.getByRole('heading', { level: 2, name: 'Design system' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Design system' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(
+      await screen.findByRole('table', { name: 'Thèmes du design system' }),
+    ).toBeInTheDocument();
+    expect(designSystemApi.listThemes).toHaveBeenCalledWith(TEST_USER.accessToken);
+  }, 15_000);
+
+  it('cache le lien et refuse l’administration du design system à un Profil non Administrateur', async () => {
+    const designSystemApi = makeDesignSystemApi();
+    const nonAdminProfile = makeProfileApi(makeProfile({ profiles: ['INTERVENANT'] }));
+    const dashboard = renderApp(
+      authenticatedAuth(),
+      nonAdminProfile,
+      makePersonApi(),
+      makePermissionMatrixApi(),
+      makeUserAccountApi(),
+      makeAuditApi(),
+      makeLoginHistoryApi(),
+      designSystemApi,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Tableau de bord' });
+    expect(screen.queryByRole('link', { name: 'Design system' })).not.toBeInTheDocument();
+    dashboard.unmount();
+
+    window.history.replaceState({}, '', '/administration/design-system');
+    renderApp(
+      authenticatedAuth(),
+      nonAdminProfile,
+      makePersonApi(),
+      makePermissionMatrixApi(),
+      makeUserAccountApi(),
+      makeAuditApi(),
+      makeLoginHistoryApi(),
+      designSystemApi,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Accès refusé. La gestion des thèmes est réservée aux administrateurs.',
+    );
+    expect(screen.queryByRole('link', { name: 'Design system' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Design system' }),
+    ).not.toBeInTheDocument();
+    expect(designSystemApi.listThemes).not.toHaveBeenCalled();
+  });
+
+  it('affiche l’administration du design system en arabe RTL pour un Administrateur', async () => {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'ar');
+    window.history.replaceState({}, '', '/administration/design-system');
+    renderApp(authenticatedAuth());
+    await screen.findByRole('heading', { level: 2, name: 'نظام التصميم' });
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(screen.getByRole('link', { name: 'نظام التصميم' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(await screen.findByRole('table', { name: 'مظاهر نظام التصميم' })).toBeInTheDocument();
   });
 });
 

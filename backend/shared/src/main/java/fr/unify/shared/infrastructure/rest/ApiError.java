@@ -35,7 +35,11 @@ public record ApiError(
               "ACCOUNT_ALREADY_DISABLED",
               "ACCOUNT_ALREADY_ACTIVE",
               "PERSON_ANONYMIZED",
-              "INVALID_EMAIL_CHANGE_TOKEN"
+              "INVALID_EMAIL_CHANGE_TOKEN",
+              "THEME_LABEL_ALREADY_EXISTS",
+              "DESIGN_SYSTEM_THEME_NOT_FOUND",
+              "THEME_BUILT_IN",
+              "THEME_DEFAULT"
             },
             requiredMode = Schema.RequiredMode.REQUIRED)
         String code,
@@ -75,7 +79,9 @@ public record ApiError(
                 "OUT_OF_RANGE",
                 "INVALID_PERIOD",
                 "UNKNOWN_PERMISSION",
-                "INVALID_PROFILE"
+                "INVALID_PROFILE",
+                "INVALID_THEME_CONFIG",
+                "UNSUPPORTED_SCHEMA_VERSION"
               },
               requiredMode = Schema.RequiredMode.REQUIRED)
           String code) {}
