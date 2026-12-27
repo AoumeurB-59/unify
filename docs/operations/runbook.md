@@ -53,7 +53,7 @@ cp .env.example .env
 | `KEYCLOAK_PUBLIC_URL`      | URL publique de Keycloak (émetteur des jetons)         | non (défaut `http://localhost:8180`) | `http://localhost:8180` |
 | `WEB_BASE_URL`             | URL publique de la SPA (redirections OIDC et CORS)     | non (défaut `http://localhost:5173`) | `http://localhost:5173` |
 | `MOBILE_REDIRECT_URI`      | URI de retour du client mobile public                 | non (défaut `unifymobile://auth/callback`) | `unifymobile://auth/callback` |
-| `SMTP_HOST`                | Relais SMTP pour les e-mails techniques Keycloak       | **oui** | `mailpit` |
+| `SMTP_HOST`                | Relais SMTP des e-mails techniques (Keycloak et worker) | **oui** | `mailpit` |
 | `SMTP_PORT`                | Port du relais SMTP                                   | **oui** | `1025` |
 | `SMTP_FROM`                | Adresse expéditrice des e-mails techniques             | **oui** | `no-reply@unify.local` |
 | `SMTP_FROM_DISPLAY_NAME`   | Nom affiché de l'expéditeur                           | non (défaut `Unify`) | `Unify` |
@@ -94,7 +94,11 @@ Variables lues par les applications et injectées par Compose (non exposées dan
   (`jdbc:postgresql://postgres:5432/<POSTGRES_DB>`), `SPRING_DATASOURCE_USERNAME=unify_app` et
   `SPRING_DATASOURCE_PASSWORD` (depuis `APP_DB_PASSWORD`) pour consommer la file de jobs PostgreSQL
   (l'outbox et les jobs sont créés par les migrations Flyway du backend, d'où l'attente de la
-  santé du backend). Variables optionnelles du worker (valeurs par défaut dans `application.yml`) :
+  santé du backend). Le worker réutilise aussi le relais SMTP (`SMTP_HOST`, `SMTP_PORT`,
+  `SMTP_FROM`, `SMTP_FROM_DISPLAY_NAME`, `SMTP_REPLY_TO`, `SMTP_AUTH`, `SMTP_USER`,
+  `SMTP_PASSWORD`, `SMTP_STARTTLS`, `SMTP_SSL`) et `WEB_BASE_URL` pour les e-mails de changement
+  d'e-mail (vérification avec lien `/confirmer-email?token=...` et notification à l'ancienne
+  adresse). Variables optionnelles du worker (valeurs par défaut dans `application.yml`) :
   `UNIFY_JOBS_MAX_ATTEMPTS` (`5`), `UNIFY_WORKER_SCHEDULING_ENABLED` (`true`),
   `UNIFY_WORKER_POLLING_INTERVAL_MS` (`5000`), `UNIFY_WORKER_PERIODIC_INTERVAL_SECONDS`
   (`86400`), `UNIFY_WORKER_PERIODIC_ENQUEUE_INTERVAL_MS` (`60000`),
@@ -386,7 +390,7 @@ le mot de passe `APP_DB_PASSWORD`. Validation manuelle complète :
 | Port déjà utilisé (`5432`, `8080`, `8081`, `5173`, `8025`, `1025`, `8180`, `3000`, `3100`, `3200`, `4317`, `4318`, `9090`) | Arrêter le processus local concerné ou adapter le port hôte dans `compose.yaml`. |
 | `keycloak` reste `starting` longtemps                 | Premier démarrage (augmentation Quarkus, schéma et import du realm) : compter 1 à 3 minutes ; suivre `docker compose logs -f keycloak`. |
 | Le realm `unify` n'est pas réimporté après modification | L'import ne s'exécute que si le realm n'existe pas : supprimer le realm via l'API Admin (`DELETE /admin/realms/unify`) puis redémarrer Keycloak, ou en développement `docker compose down -v` (efface toutes les données). |
-| E-mails non reçus dans Mailpit                      | Vérifier `SMTP_HOST`/`SMTP_PORT`/`SMTP_FROM` dans `.env`, `docker compose logs keycloak`, et `curl -fsS http://localhost:8025/readyz`. |
+| E-mails non reçus dans Mailpit                      | Vérifier `SMTP_HOST`/`SMTP_PORT`/`SMTP_FROM` dans `.env`, `docker compose logs keycloak`, `docker compose logs worker`, et `curl -fsS http://localhost:8025/readyz`. |
 | Erreur `invalidPasswordBlacklistedMessage` ou min 12 | Comportement attendu : politique de mot de passe du realm (`length(12)`, blacklist locale, Argon2id). |
 | 401 sur l'API malgré un jeton                           | Vérifier `KEYCLOAK_ISSUER_URI` (doit égaler `iss` du jeton, URL publique `KEYCLOAK_PUBLIC_URL`) et `KEYCLOAK_JWK_SET_URI` (clés publiques accessibles depuis le conteneur backend). |
 | `backend` ne démarre pas                              | Vérifier `docker compose logs backend` : base accessible (`postgres` healthy), migrations Flyway valides. |
@@ -520,7 +524,9 @@ lourds à la demande ou planifiés, sans abaisser aucun seuil.
   - `mobile` : typecheck ;
   - `compose` : `docker compose config --quiet`.
 - **`.github/workflows/e2e-complet.yml`** (`workflow_dispatch` uniquement) : parcours E2E complet
-  `npm run test:e2e:compose` sur pile Docker Compose réelle fraîche, puis nettoyage
+  `npm run test:e2e:compose` (équivalent local : `cd web && npm run test:e2e:compose`, qui
+  réinitialise la pile avec `e2e.env` et couvre le lot 1 ainsi que le changement d'e-mail vérifié
+  via Mailpit) sur pile Docker Compose réelle fraîche, puis nettoyage
   `docker compose --env-file e2e.env down -v --remove-orphans` en `if: always()`. Jamais déclenché
   par `push` ou `pull_request`.
 - **`.github/workflows/performance.yml`** (`workflow_dispatch` uniquement) : pile fraîche, seed
