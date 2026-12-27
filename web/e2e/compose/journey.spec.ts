@@ -1,28 +1,48 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { waitForActionLink } from './support/mailpit';
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from '@playwright/test';
+import {
+  WEB_BASE_URL as WEB_URL,
+  containsEmailChangeConfirmationLink,
+  waitForActionLink,
+  waitForEmail,
+  waitForEmailChangeConfirmationLink,
+} from './support/mailpit';
 import { totpCode } from './support/totp';
 
-const WEB_URL = 'http://localhost:5173';
 const API_URL = 'http://localhost:8080';
 
 const ADMIN_EMAIL = 'admin.premier@example.test';
 const INVITEE_EMAIL = 'invite.e2e@example.test';
+const NEW_EMAIL = 'invite.nouvelle@example.test';
 const PASSWORD = 'Phrase-de-passe-Unify-2026!';
+const EMAIL_CHANGE_VERIFICATION_SUBJECT = 'Vérifiez votre nouvelle adresse e-mail';
+const EMAIL_CHANGE_NOTIFICATION_SUBJECT = 'Demande de changement d’adresse e-mail';
 
 const usedTotpCodes = new Map<string, Set<string>>();
 
-function nextTotpCode(secret: string): string {
+const TOTP_PERIOD_MS = 30_000;
+
+async function nextTotpCode(secret: string): Promise<string> {
   const used = usedTotpCodes.get(secret) ?? new Set<string>();
-  const now = Date.now();
-  for (const offset of [0, 30_000, -30_000, 60_000]) {
-    const code = totpCode(secret, { now: now + offset });
+  usedTotpCodes.set(secret, used);
+  for (;;) {
+    const now = Date.now();
+    const code = totpCode(secret, { now });
     if (!used.has(code)) {
       used.add(code);
-      usedTotpCodes.set(secret, used);
       return code;
     }
+    // Un code TOTP n'est valable que pour sa fenêtre courante : attendre la suivante
+    // plutôt que d'envoyer un code futur que Keycloak refuserait.
+    const waitMs = TOTP_PERIOD_MS - (now % TOTP_PERIOD_MS) + 250;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
-  throw new Error('Aucun code TOTP inutilisé disponible pour ce secret');
 }
 
 async function readAccessToken(page: Page): Promise<string> {
@@ -46,6 +66,97 @@ async function readAccessToken(page: Page): Promise<string> {
     throw new Error('Jeton d’accès introuvable dans sessionStorage');
   }
   return token;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function requireString(record: Record<string, unknown>, field: string): string {
+  const value = record[field];
+  if (typeof value !== 'string') {
+    throw new Error(`Champ ${field} absent ou invalide`);
+  }
+  return value;
+}
+
+function subjectFromAccessToken(token: string): string {
+  const payload = token.split('.')[1];
+  if (payload === undefined) {
+    throw new Error('Charge utile du jeton d’accès introuvable');
+  }
+  const decoded: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  if (!isRecord(decoded) || typeof decoded.sub !== 'string') {
+    throw new Error('Sujet du jeton d’accès introuvable');
+  }
+  return decoded.sub;
+}
+
+async function getJsonRecord(
+  request: APIRequestContext,
+  path: string,
+  accessToken: string,
+): Promise<Record<string, unknown>> {
+  const response = await request.get(`${API_URL}${path}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  expect(response.status()).toBe(200);
+  const body: unknown = await response.json();
+  if (!isRecord(body)) {
+    throw new Error(`Réponse JSON invalide pour ${path}`);
+  }
+  return body;
+}
+
+function auditItems(body: unknown): Record<string, unknown>[] {
+  if (!isRecord(body) || !Array.isArray(body.items)) {
+    throw new Error('Réponse du journal d’audit invalide');
+  }
+  const items = body.items as unknown[];
+  return items.filter(isRecord);
+}
+
+function emailSection(page: Page) {
+  return page.getByRole('region', { name: 'Adresse e-mail' });
+}
+
+async function resetBrowserSession(context: BrowserContext, page: Page): Promise<void> {
+  await context.clearCookies();
+  await page.evaluate(() => {
+    window.sessionStorage.clear();
+  });
+}
+
+async function requestEmailChangeFromProfile(
+  page: Page,
+  currentEmail: string,
+  newEmail: string,
+): Promise<void> {
+  const section = emailSection(page);
+  await expect(section.getByText(currentEmail)).toBeVisible();
+  await section.getByRole('button', { name: 'Modifier l’e-mail' }).click();
+  await section.getByLabel('Nouvelle adresse e-mail').fill(newEmail);
+  await section.getByRole('button', { name: 'Enregistrer' }).click();
+}
+
+async function expectLoginRefused(
+  browser: Browser,
+  email: string,
+  password: string,
+): Promise<void> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await startSpaLogin(page, email, password);
+    await expect(
+      page.locator('#input-error, .kc-feedback-text, .pf-v5-c-alert.pf-m-danger').first(),
+    ).toBeVisible();
+    await expect(page.locator('#username')).toBeVisible();
+    await expect(page.locator('#kc-login')).toBeVisible();
+    expect(new URL(page.url()).port).toBe('8180');
+  } finally {
+    await context.close();
+  }
 }
 
 async function dashboardVisible(page: Page): Promise<void> {
@@ -80,7 +191,7 @@ async function fillKeycloakCredentials(page: Page, email: string, password: stri
 async function completeTotpSetup(page: Page): Promise<string> {
   await expect(page.locator('#totpSecret')).toBeAttached();
   const secret = await page.locator('#totpSecret').inputValue();
-  await page.fill('#totp', nextTotpCode(secret));
+  await page.fill('#totp', await nextTotpCode(secret));
   await page.fill('#userLabel', 'E2E Unify');
   await page.click('#saveTOTPBtn');
   await expect(page.locator('#kcRecoveryCodesConfirmationCheck')).toBeVisible();
@@ -127,7 +238,7 @@ async function loginWithTotp(
 ): Promise<void> {
   await startSpaLogin(page, email, password);
   await expect(page.locator('#otp')).toBeVisible();
-  await page.fill('#otp', nextTotpCode(secret));
+  await page.fill('#otp', await nextTotpCode(secret));
   await page.click('#kc-login');
   await page.waitForURL((url) => url.origin === WEB_URL && url.pathname === '/', {
     timeout: 30_000,
@@ -164,13 +275,19 @@ async function expectAuditEvent(page: Page, eventType: string, label: string): P
 
 test.describe.configure({ mode: 'serial' });
 
-test('parcours E2E complet du lot 1 sur la pile réelle', async ({ browser, request }) => {
+test('parcours E2E complet sur la pile réelle (lot 1 et changement d’e-mail vérifié)', async ({
+  browser,
+  request,
+}) => {
   const adminContext = await browser.newContext();
   const adminPage = await adminContext.newPage();
   const inviteeContext = await browser.newContext();
   const inviteePage = await inviteeContext.newPage();
 
   let inviteeSecret = '';
+  let inviteeTokenBeforeChange = '';
+  let confirmationLink = '';
+  let personId = '';
 
   await test.step('Administrateur amorcé : activation, mot de passe, CONFIGURE_TOTP et reconnexion', async () => {
     await activateAndLoginWithTotp(adminPage, request, ADMIN_EMAIL);
@@ -298,10 +415,7 @@ test('parcours E2E complet du lot 1 sur la pile réelle', async ({ browser, requ
   });
 
   await test.step('L’invité consulte son historique de connexions sur /profil', async () => {
-    await inviteeContext.clearCookies();
-    await inviteePage.evaluate(() => {
-      window.sessionStorage.clear();
-    });
+    await resetBrowserSession(inviteeContext, inviteePage);
     await loginWithTotp(inviteePage, INVITEE_EMAIL, PASSWORD, inviteeSecret);
 
     await expect
@@ -321,6 +435,145 @@ test('parcours E2E complet du lot 1 sur la pile réelle', async ({ browser, requ
     await expect(
       inviteePage.getByRole('table', { name: 'Historique de mes connexions' }),
     ).toBeVisible();
+  });
+
+  await test.step('La Personne corrige sa date de naissance depuis Mon profil', async () => {
+    await inviteePage.getByRole('button', { name: 'Modifier mes informations' }).click();
+    const birthDate = inviteePage.getByLabel('Date de naissance');
+    await expect(birthDate).toHaveValue('1991-06-15');
+    await birthDate.fill('1991-07-20');
+    await inviteePage.getByRole('button', { name: 'Enregistrer' }).click();
+
+    await expect(inviteePage.getByRole('status')).toContainText('Profil mis à jour.');
+    await expect(inviteePage.locator('body')).toContainText('20/07/1991');
+  });
+
+  await test.step('La Personne demande le changement de son adresse e-mail depuis Mon profil', async () => {
+    inviteeTokenBeforeChange = await readAccessToken(inviteePage);
+    await requestEmailChangeFromProfile(inviteePage, INVITEE_EMAIL, NEW_EMAIL);
+
+    await expect(
+      inviteePage.getByText(
+        'Demande enregistrée : un e-mail de vérification a été envoyé à la nouvelle adresse.',
+      ),
+    ).toBeVisible();
+    const section = emailSection(inviteePage);
+    await expect(section.getByText('En attente de vérification')).toBeVisible();
+    await expect(section.getByText(NEW_EMAIL)).toBeVisible();
+    await expect(section.getByText(INVITEE_EMAIL)).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Renvoyer l’e-mail' })).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Annuler la demande' })).toBeVisible();
+
+    const profile = await getJsonRecord(request, '/api/v1/me', inviteeTokenBeforeChange);
+    expect(profile.email).toBe(INVITEE_EMAIL);
+    expect(profile.pendingEmail).toBe(NEW_EMAIL);
+    expect(typeof profile.pendingEmailExpiresAt).toBe('string');
+  });
+
+  await test.step('Le worker envoie la vérification à la nouvelle adresse et la notification à l’ancienne', async () => {
+    confirmationLink = await waitForEmailChangeConfirmationLink(request, NEW_EMAIL, {
+      subjectPredicate: (subject) => subject === EMAIL_CHANGE_VERIFICATION_SUBJECT,
+    });
+    const confirmationUrl = new URL(confirmationLink);
+    expect(confirmationUrl.origin).toBe(WEB_URL);
+    expect(confirmationUrl.pathname).toBe('/confirmer-email');
+    expect(confirmationUrl.searchParams.get('token')).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+
+    const notification = await waitForEmail(request, INVITEE_EMAIL, {
+      subjectPredicate: (subject) => subject === EMAIL_CHANGE_NOTIFICATION_SUBJECT,
+    });
+    expect(notification.subject).toBe(EMAIL_CHANGE_NOTIFICATION_SUBJECT);
+    expect(containsEmailChangeConfirmationLink(notification)).toBe(false);
+  });
+
+  await test.step('La page publique de confirmation confirme le changement et révoque la session', async () => {
+    const confirmationContext = await browser.newContext();
+    const confirmationPage = await confirmationContext.newPage();
+    await confirmationPage.goto(confirmationLink);
+    await expect(
+      confirmationPage.getByRole('heading', { name: 'Confirmation de l’adresse e-mail', level: 2 }),
+    ).toBeVisible();
+    await expect(confirmationPage.getByRole('status')).toContainText('Adresse e-mail confirmée');
+    await expect(
+      confirmationPage.getByText(
+        'Votre adresse e-mail a été mise à jour. Reconnectez-vous avec votre nouvelle adresse.',
+      ),
+    ).toBeVisible();
+    await expect(confirmationPage.getByRole('button', { name: 'Se connecter' })).toBeVisible();
+    await expect(confirmationPage).toHaveURL(
+      (url) => url.origin === WEB_URL && url.pathname === '/confirmer-email',
+    );
+    await confirmationContext.close();
+
+    const revoked = await request.get(`${API_URL}/api/v1/me`, {
+      headers: { Authorization: `Bearer ${inviteeTokenBeforeChange}` },
+    });
+    expect(revoked.status()).toBe(401);
+
+    await inviteePage.goto(`${WEB_URL}/profil`);
+    await expect(
+      inviteePage.getByText('Votre session a expiré. Veuillez vous reconnecter.'),
+    ).toBeVisible();
+  });
+
+  await test.step('La connexion réussit avec la nouvelle adresse et l’ancienne est refusée', async () => {
+    await resetBrowserSession(inviteeContext, inviteePage);
+    await loginWithTotp(inviteePage, NEW_EMAIL, PASSWORD, inviteeSecret);
+    await expect(inviteePage.getByText('Bonjour Camille')).toBeVisible();
+
+    await expectLoginRefused(browser, INVITEE_EMAIL, PASSWORD);
+  });
+
+  await test.step('La Personne expose la nouvelle adresse dans Mon profil et en administration, sans demande en attente', async () => {
+    const newAccessToken = await readAccessToken(inviteePage);
+    const profile = await getJsonRecord(request, '/api/v1/me', newAccessToken);
+    expect(profile.email).toBe(NEW_EMAIL);
+    expect(profile.pendingEmail).toBeNull();
+    expect(profile.pendingEmailExpiresAt).toBeNull();
+    personId = requireString(profile, 'personId');
+
+    await inviteePage.goto(`${WEB_URL}/profil`);
+    const section = emailSection(inviteePage);
+    await expect(section.getByText(NEW_EMAIL)).toBeVisible();
+    await expect(section.getByText(INVITEE_EMAIL)).toHaveCount(0);
+    await expect(section.getByText('En attente de vérification')).toHaveCount(0);
+
+    const adminToken = await readAccessToken(adminPage);
+    const person = await getJsonRecord(request, `/api/v1/persons/${personId}`, adminToken);
+    expect(person.email).toBe(NEW_EMAIL);
+
+    await adminPage.locator('#language-select').selectOption('fr');
+    await expect(adminPage.locator('html')).toHaveAttribute('dir', 'ltr');
+    await adminPage.goto(`${WEB_URL}/personnes/${personId}`);
+    await expect(adminPage.getByRole('heading', { name: 'Fiche de la Personne' })).toBeVisible();
+    await expect(adminPage.locator('body')).toContainText(NEW_EMAIL);
+    await expect(adminPage.locator('body')).not.toContainText(INVITEE_EMAIL);
+  });
+
+  await test.step('Le Journal d’audit expose PERSON_UPDATED avec fields=email', async () => {
+    const newAccessToken = await readAccessToken(inviteePage);
+    const adminToken = await readAccessToken(adminPage);
+    const auditResponse = await request.get(
+      `${API_URL}/api/v1/audit-log?eventType=PERSON_UPDATED&personId=${personId}&size=100`,
+      { headers: { Authorization: `Bearer ${adminToken}` } },
+    );
+    expect(auditResponse.status()).toBe(200);
+    const updatedEntries = auditItems(await auditResponse.json());
+    const emailUpdate = updatedEntries.find(
+      (entry) => isRecord(entry.details) && entry.details.fields === 'email',
+    );
+    if (emailUpdate === undefined) {
+      throw new Error('Entrée d’audit PERSON_UPDATED (fields=email) introuvable');
+    }
+    expect(emailUpdate.actor).toBe(subjectFromAccessToken(newAccessToken));
+    expect(JSON.stringify(emailUpdate.details)).not.toContain('@');
+
+    await adminPage
+      .getByRole('navigation', { name: 'Navigation principale' })
+      .getByRole('link', { name: 'Journal d’audit' })
+      .click();
+    await expect(adminPage.getByRole('heading', { name: 'Journal d’audit' })).toBeVisible();
+    await expectAuditEvent(adminPage, 'PERSON_UPDATED', 'Personne modifiée');
   });
 
   await test.step('En-têtes de sécurité nginx sur la réponse Web', async () => {
