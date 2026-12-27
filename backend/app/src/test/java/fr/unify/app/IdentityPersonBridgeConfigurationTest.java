@@ -10,13 +10,18 @@ import static org.mockito.Mockito.when;
 
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
+import fr.unify.identity.application.CancelAdministrativeEmailChangeUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.EmailChangeRequestRepository;
+import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.IdentityProviderPort;
 import fr.unify.identity.application.IdentityProviderUser;
 import fr.unify.identity.application.InvalidPersonDraftException;
+import fr.unify.identity.application.PendingEmailChange;
+import fr.unify.identity.application.PendingEmailChangeLookup;
 import fr.unify.identity.application.PersonDraft;
 import fr.unify.identity.application.PersonEmailAlreadyExistsException;
+import fr.unify.identity.application.PersonEmailAvailabilityUseCase;
 import fr.unify.identity.application.PersonEmailDirectoryPort;
 import fr.unify.identity.application.PersonEmailInfo;
 import fr.unify.identity.application.PersonEmailUpdatePort;
@@ -25,6 +30,7 @@ import fr.unify.identity.application.PersonProfileUpdate;
 import fr.unify.identity.application.PersonProfileUpdatePort;
 import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.PersonProvisioningPort;
+import fr.unify.identity.application.RequestAdministrativeEmailChangeUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.UserAccount;
@@ -34,16 +40,22 @@ import fr.unify.person.application.FindOrCreatePersonUseCase;
 import fr.unify.person.application.LinkedAccountAnonymizationPort;
 import fr.unify.person.application.LinkedEmailChangeCleanupPort;
 import fr.unify.person.application.NewPerson;
+import fr.unify.person.application.PendingEmailChangeView;
 import fr.unify.person.application.PersonAuditPort;
+import fr.unify.person.application.PersonEmailAdministrationPort;
+import fr.unify.person.application.PersonIdentityProviderUnavailableException;
 import fr.unify.person.application.PersonNotFoundException;
+import fr.unify.person.application.PersonPendingEmailPort;
 import fr.unify.person.application.PersonRepository;
 import fr.unify.person.application.UpdatePerson;
 import fr.unify.person.application.UpdatePersonDetailsUseCase;
+import fr.unify.person.application.ValidatedEmailChange;
 import fr.unify.person.domain.Person;
 import fr.unify.person.domain.PersonAnonymizedException;
 import fr.unify.person.domain.PersonFieldError;
 import fr.unify.person.domain.PersonUpdate;
 import fr.unify.person.domain.PersonValidationException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -297,6 +309,98 @@ class IdentityPersonBridgeConfigurationTest {
     port.removePendingEmailChange(PERSON_ID);
 
     verify(emailChanges).deleteByPersonId(PERSON_ID);
+  }
+
+  @Test
+  void bridgesPendingEmailChangeLookupToPersonView() {
+    PendingEmailChangeLookup lookup = mock(PendingEmailChangeLookup.class);
+    Instant expiresAt = Instant.parse("2026-12-27T10:00:00Z");
+    when(lookup.find(PERSON_ID))
+        .thenReturn(Optional.of(new PendingEmailChange("nouvelle@example.test", expiresAt)));
+    PersonPendingEmailPort port = configuration.personPendingEmailPort(lookup);
+
+    assertThat(port.findByPersonId(PERSON_ID))
+        .contains(new PendingEmailChangeView("nouvelle@example.test", expiresAt));
+    when(lookup.find(PERSON_ID)).thenReturn(Optional.empty());
+    assertThat(port.findByPersonId(PERSON_ID)).isEmpty();
+  }
+
+  @Test
+  void bridgesAdministrativeEmailValidationAccountLookupDeferredRequestAndCancel() {
+    UserAccountRepository accounts = mock(UserAccountRepository.class);
+    RequestAdministrativeEmailChangeUseCase requestUseCase =
+        mock(RequestAdministrativeEmailChangeUseCase.class);
+    CancelAdministrativeEmailChangeUseCase cancelUseCase =
+        mock(CancelAdministrativeEmailChangeUseCase.class);
+    PersonEmailAvailabilityUseCase availability = mock(PersonEmailAvailabilityUseCase.class);
+    PersonEmailAdministrationPort port =
+        configuration.personEmailAdministrationPort(
+            accounts, requestUseCase, cancelUseCase, availability);
+    Instant expiresAt = Instant.parse("2026-12-27T10:00:00Z");
+
+    assertThat(port.validateEmailChange("  Nouvelle.Adresse@Example.TEST ", "ar"))
+        .isEqualTo(new ValidatedEmailChange("nouvelle.adresse@example.test", "ar"));
+    assertThatThrownBy(() -> port.validateEmailChange("", "en"))
+        .isInstanceOfSatisfying(
+            PersonValidationException.class,
+            exception ->
+                assertThat(exception.errors())
+                    .containsExactly(
+                        new PersonFieldError("email", "REQUIRED"),
+                        new PersonFieldError("language", "INVALID_LANGUAGE")));
+
+    when(accounts.existsByPersonId(PERSON_ID)).thenReturn(true);
+    assertThat(port.hasLinkedAccount(PERSON_ID)).isTrue();
+
+    when(requestUseCase.request(PERSON_ID, "nouvelle.adresse@example.test", "ar", "subject-admin"))
+        .thenReturn(
+            Optional.of(new PendingEmailChange("nouvelle.adresse@example.test", expiresAt)));
+    assertThat(
+            port.requestDeferredEmailChange(
+                PERSON_ID,
+                new ValidatedEmailChange("nouvelle.adresse@example.test", "ar"),
+                "subject-admin"))
+        .contains(new PendingEmailChangeView("nouvelle.adresse@example.test", expiresAt));
+
+    when(requestUseCase.request(PERSON_ID, "prise@example.test", "fr", "subject-admin"))
+        .thenThrow(new PersonEmailAlreadyExistsException());
+    assertThatThrownBy(() ->
+            port.requestDeferredEmailChange(
+                PERSON_ID, new ValidatedEmailChange("prise@example.test", "fr"), "subject-admin"))
+        .isInstanceOf(DuplicatePersonEmailException.class);
+
+    when(requestUseCase.request(PERSON_ID, "anonyme@example.test", "fr", "subject-admin"))
+        .thenThrow(new PersonProfileAnonymizedException());
+    assertThatThrownBy(() ->
+            port.requestDeferredEmailChange(
+                PERSON_ID, new ValidatedEmailChange("anonyme@example.test", "fr"), "subject-admin"))
+        .isInstanceOf(PersonAnonymizedException.class);
+
+    when(requestUseCase.request(PERSON_ID, "absente@example.test", "fr", "subject-admin"))
+        .thenThrow(new fr.unify.identity.application.PersonNotFoundException(PERSON_ID));
+    assertThatThrownBy(() ->
+            port.requestDeferredEmailChange(
+                PERSON_ID, new ValidatedEmailChange("absente@example.test", "fr"), "subject-admin"))
+        .isInstanceOf(PersonNotFoundException.class);
+
+    when(requestUseCase.request(PERSON_ID, "indisponible@example.test", "fr", "subject-admin"))
+        .thenThrow(new IdentityProviderException("indisponible"));
+    assertThatThrownBy(() ->
+            port.requestDeferredEmailChange(
+                PERSON_ID,
+                new ValidatedEmailChange("indisponible@example.test", "fr"),
+                "subject-admin"))
+        .isInstanceOf(PersonIdentityProviderUnavailableException.class);
+
+    port.cancelPendingEmailChange(PERSON_ID, "subject-admin");
+    verify(cancelUseCase).cancel(PERSON_ID, "subject-admin");
+
+    when(availability.isTakenOutsidePerson("libre@example.test", PERSON_ID)).thenReturn(false);
+    assertThat(port.isEmailTakenOutside(PERSON_ID, "libre@example.test")).isFalse();
+    when(availability.isTakenOutsidePerson("indisponible@example.test", PERSON_ID))
+        .thenThrow(new IdentityProviderException("indisponible"));
+    assertThatThrownBy(() -> port.isEmailTakenOutside(PERSON_ID, "indisponible@example.test"))
+        .isInstanceOf(PersonIdentityProviderUnavailableException.class);
   }
 
   @Test

@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { mockApi, seedAuthenticatedSession } from './support/fastAuth';
+import {
+  ADMIN_PERSON,
+  DEFAULT_PERSON_ACCOUNT,
+  mockApi,
+  mockPersonApi,
+  seedAuthenticatedSession,
+} from './support/fastAuth';
 
 test('la bascule en arabe applique RTL et les textes arabes', async ({ page }) => {
   await mockApi(page);
@@ -57,4 +63,28 @@ test('la page publique de confirmation est localisée en arabe RTL', async ({ pa
   ).toBeVisible();
   await expect(page.getByText('تم تأكيد عنوان البريد الإلكتروني')).toBeVisible();
   await expect(page.getByRole('button', { name: 'تسجيل الدخول' })).toBeVisible();
+});
+
+test('la fiche Personne propose le changement d’e-mail en arabe RTL', async ({ page }) => {
+  await mockApi(page);
+  await mockPersonApi(page, ADMIN_PERSON, DEFAULT_PERSON_ACCOUNT);
+  await page.addInitScript(() => {
+    window.localStorage.setItem('unify.language', 'ar');
+  });
+  await seedAuthenticatedSession(page);
+  await page.goto(`/personnes/${ADMIN_PERSON.id}`);
+
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  const section = page.getByRole('region', { name: 'عنوان البريد الإلكتروني' });
+  await section.getByRole('button', { name: 'تعديل البريد الإلكتروني' }).click();
+  await section.getByLabel('عنوان البريد الإلكتروني الجديد').fill('nouvelle@example.test');
+  await section.getByRole('button', { name: 'حفظ' }).click();
+
+  await expect(page.getByText('تم تسجيل الطلب: أُرسل بريد تحقق إلى العنوان الجديد.')).toBeVisible();
+  await expect(section.getByText('قيد انتظار التحقق')).toBeVisible();
+  await expect(
+    section.getByRole('button', { name: 'إعادة إرسال البريد الإلكتروني' }),
+  ).toBeVisible();
+  await expect(section.getByRole('button', { name: 'إلغاء الطلب' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 });

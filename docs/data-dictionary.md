@@ -141,15 +141,32 @@ modifiés ; une Personne anonymisée est refusée (`409 PERSON_ANONYMIZED`) ; un
 effective écrit `PERSON_UPDATED` dans la même transaction (`details.fields`), un no-op ne produit ni
 écriture ni audit.
 
+**Changement d'e-mail par l'Administrateur** (ticket 04) : `PUT /api/v1/persons/{id}/email`
+(`{email, language?}`) et `DELETE /api/v1/persons/{id}/email` exigent la permission existante
+`person/person/UPDATE` (aucune nouvelle permission). Pour une **Personne** avec **Compte
+utilisateur** (actif, désactivé ou invitation en attente), `PUT` crée ou remplace une demande dans
+`email_change_requests` (`channel=ADMINISTRATION`, `requested_by` = sujet administrateur) et
+renvoie `202` (`pendingEmail`, `pendingEmailExpiresAt`), ou `204` sans écriture si l'adresse égale
+l'adresse actuelle ; `DELETE` annule la demande (`204` idempotent). Pour une **Personne** sans
+**Compte utilisateur**, `PUT` met directement à jour `persons.email` (`200` avec la fiche
+actualisée, ou `200` sans changement si identique) sans ligne dans `email_change_requests`, sans
+jeton ni job, et écrit `PERSON_UPDATED` (`details.fields=email`, acteur administrateur) dans la
+même transaction ; `DELETE` est un no-op `204`. `GET /api/v1/persons/{id}` et la fiche renvoyée par
+`PUT /api/v1/persons/{id}` exposent `pendingEmail` et `pendingEmailExpiresAt` (nullables).
+
 ## Table `email_change_requests`
 
-**Demandes de changement d'e-mail en attente de vérification** (ADR 0040, ticket 02) : état interne
-d'une **Personne** (aucun terme du glossaire), avec **au plus une demande par Personne** et une
-adresse cible normalisée unique parmi les demandes en attente. Tant que la demande n'est pas
+**Demandes de changement d'e-mail en attente de vérification** (ADR 0040, tickets 02 et 04) : état
+interne d'une **Personne** (aucun terme du glossaire), avec **au plus une demande par Personne** et
+une adresse cible normalisée unique parmi les demandes en attente. Tant que la demande n'est pas
 confirmée, `persons.email` et l'identité de connexion Keycloak restent inchangés ; l'ancienne
 adresse reçoit une notification informative et la nouvelle un lien de vérification à usage unique.
-Aucune nouvelle **Permission** n'est déclarée pour ce flux (et aucune n'est ajoutée à
-`profile_permissions`).
+La table porte les demandes différées des deux canaux : `SELF_SERVICE` (`PUT /api/v1/me/email`,
+jeton valide et Compte utilisateur actif suffisent, aucune permission matricielle) et
+`ADMINISTRATION` (`PUT /api/v1/persons/{id}/email`, permission existante `person/person/UPDATE`).
+Une **Personne** sans **Compte utilisateur** n'utilise pas cette table : son e-mail est mis à jour
+directement par l'administration sans vérification. Aucune nouvelle **Permission** n'est déclarée
+pour ce flux (et aucune n'est ajoutée à `profile_permissions`).
 
 | Colonne        | Type           | Contraintes                                              | Rôle |
 | -------------- | -------------- | -------------------------------------------------------- | ---- |
@@ -167,16 +184,29 @@ Index : `ix_email_change_requests_token_hash` (résolution future d'un jeton fou
 SHA-256), `ix_email_change_requests_expires_at` (purge par expiration).
 
 **Cycle de vie** :
-- **Création / remplacement** (`PUT /api/v1/me/email`) : une nouvelle demande valide remplace toute
-  demande en attente de la même Personne (nouvel `id`, ancienne ligne supprimée donc ancien jeton
-  invalidé, `expires_at` recalculée à 24 h) et publie dans la même transaction deux jobs outbox
-  `EMAIL_CHANGE_VERIFICATION` et `EMAIL_CHANGE_NOTIFICATION` dont la charge utile `payload` ne
-  contient que `{requestId}` (ni adresse e-mail, ni jeton) et dont la clé d'idempotence est liée à
-  cet identifiant. L'audit `PERSON_EMAIL_CHANGE_REQUESTED` (`details.channel`) n'est écrit que lors
-  de la création ou d'un changement d'adresse cible (pas pour un renvoi vers la même adresse) ;
-  aucun e-mail n'apparaît dans les détails.
-- **Annulation** (`DELETE /api/v1/me/email`) : suppression de la ligne (`204` idempotent) et audit
-  `PERSON_EMAIL_CHANGE_CANCELLED` (`details.channel`) seulement si une demande existait.
+- **Création / remplacement** (`PUT /api/v1/me/email` en self-service, `PUT
+  /api/v1/persons/{id}/email` avec `channel=ADMINISTRATION` pour une Personne avec Compte
+  utilisateur) : une nouvelle demande valide remplace toute demande en attente de la même Personne
+  (nouvel `id`, ancienne ligne supprimée donc ancien jeton invalidé, `expires_at` recalculée à
+  24 h) et publie dans la même transaction deux jobs outbox `EMAIL_CHANGE_VERIFICATION` et
+  `EMAIL_CHANGE_NOTIFICATION` dont la charge utile `payload` ne contient que `{requestId}` (ni
+  adresse e-mail, ni jeton) et dont la clé d'idempotence est liée à cet identifiant. L'audit
+  `PERSON_EMAIL_CHANGE_REQUESTED` (`details.channel`, acteur = sujet demandeur — la Personne
+  elle-même ou l'administrateur) n'est écrit que lors de la création ou d'un changement d'adresse
+  cible (pas pour un renvoi vers la même adresse) ; aucun e-mail n'apparaît dans les détails. Une
+  adresse égale à l'adresse actuelle est un no-op `204` sans écriture ni audit.
+- **Annulation** (`DELETE /api/v1/me/email` en self-service, `DELETE /api/v1/persons/{id}/email` par
+  l'administration) : suppression de la ligne (`204` idempotent) et audit
+  `PERSON_EMAIL_CHANGE_CANCELLED` (`details.channel`, acteur = sujet authentifié) seulement si une
+  demande existait. Sans Compte utilisateur, la suppression par l'administration est un no-op
+  `204` sans audit.
+- **Cas direct sans Compte utilisateur** (`PUT /api/v1/persons/{id}/email`) : aucune ligne dans
+  `email_change_requests`, aucun jeton ni job ; `persons.email` est mis à jour directement après
+  contrôle d'unicité (autre Personne, demande en attente ou utilisateur Keycloak) et audit
+  `PERSON_UPDATED` (`details.fields=email`, acteur administrateur) dans la même transaction. Une
+  adresse identique renvoie `200` sans écriture ni audit ; une Personne anonymisée est refusée
+  (`409 PERSON_ANONYMIZED`) ; une indisponibilité Keycloak renvoie `503
+  IDENTITY_PROVIDER_UNAVAILABLE` sans écriture.
 - **Confirmation publique** (`POST /api/v1/email-changes/confirm`, sans authentification) : la
   demande est résolue par l'empreinte SHA-256 du jeton (`token_hash`, verrou `FOR UPDATE`) puis
   supprimée dans la même transaction que la mise à jour de `persons.email` (`PERSON_UPDATED`,
@@ -200,6 +230,10 @@ SHA-256), `ix_email_change_requests_expires_at` (purge par expiration).
   durée de vie.
 - **Anonymisation RGPD** d'une **Personne** : sa demande en attente est supprimée dans la même
   transaction (`AnonymizePersonUseCase`), invalidant tout jeton éventuel.
+- **Suppression du Compte utilisateur** : la suppression définitive du compte supprime sa demande
+  en attente (aucune confirmation n'est possible sans compte) ; une mise à jour directe de l'e-mail
+  sans **Compte utilisateur** supprime également toute demande résiduelle et purge les demandes
+  expirées avant le contrôle d'unicité.
 
 ## Table `user_accounts`
 
@@ -288,7 +322,7 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
 | `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system`, `anonymous` ou `keycloak` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `PERSON_UPDATED`, `PERSON_EMAIL_CHANGE_REQUESTED`, `PERSON_EMAIL_CHANGE_CANCELLED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`) | Type d'événement d'audit (dont `PERSON_UPDATED` : modification d'une Personne, self-service ou administration, détails limités aux noms des champs modifiés ; `PERSON_EMAIL_CHANGE_REQUESTED` / `PERSON_EMAIL_CHANGE_CANCELLED` : demande/annulation de changement d'e-mail, détails `{channel}` sans aucune valeur d'adresse) |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `PERSON_UPDATED`, `PERSON_EMAIL_CHANGE_REQUESTED`, `PERSON_EMAIL_CHANGE_CANCELLED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`) | Type d'événement d'audit (dont `PERSON_UPDATED` : modification d'une Personne, self-service ou administration, détails limités aux noms des champs modifiés ; `PERSON_EMAIL_CHANGE_REQUESTED` / `PERSON_EMAIL_CHANGE_CANCELLED` : demande/annulation de changement d'e-mail (canaux `SELF_SERVICE` et `ADMINISTRATION`), détails `{channel}` sans aucune valeur d'adresse) |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
 | `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
 | `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante, `profiles` d'une invitation…) |

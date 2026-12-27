@@ -4,7 +4,8 @@ import java.util.UUID;
 
 /**
  * Port sortant de suppression de la demande de changement d'e-mail en attente d'une Personne lors
- * de son anonymisation irréversible (ADR 0027, ADR 0040).
+ * de son anonymisation irréversible ou d'une mise à jour directe de son e-mail (ADR 0027, ADR
+ * 0040).
  */
 @FunctionalInterface
 public interface LinkedEmailChangeCleanupPort {

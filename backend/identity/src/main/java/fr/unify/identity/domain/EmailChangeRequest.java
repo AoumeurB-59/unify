@@ -70,12 +70,7 @@ public final class EmailChangeRequest {
     Objects.requireNonNull(requestedBy, "requestedBy");
     Objects.requireNonNull(channel, "channel");
     Objects.requireNonNull(now, "now");
-    List<EmailChangeRequestFieldError> errors = new ArrayList<>();
-    String email = normalizeEmail(rawEmail, errors);
-    EmailChangeLanguage language = parseLanguage(rawLanguage, errors);
-    if (!errors.isEmpty()) {
-      throw new EmailChangeRequestValidationException(errors);
-    }
+    EmailChangeTarget target = validateTarget(rawEmail, rawLanguage);
     String actor = requestedBy.trim();
     if (actor.isEmpty()) {
       throw new IllegalArgumentException("Le sujet demandeur d'une demande ne peut pas être vide");
@@ -83,13 +78,27 @@ public final class EmailChangeRequest {
     return new EmailChangeRequest(
         UUID.randomUUID(),
         personId,
-        email,
-        language,
+        target.email(),
+        target.language(),
         actor,
         channel,
         null,
         now,
         now.plus(VALIDITY));
+  }
+
+  /**
+   * Valide et normalise l'adresse cible (espaces retirés, minuscules, format et longueur) ainsi que
+   * la langue (`fr` par défaut, `ar`), sans créer de demande.
+   */
+  public static EmailChangeTarget validateTarget(String rawEmail, String rawLanguage) {
+    List<EmailChangeRequestFieldError> errors = new ArrayList<>();
+    String email = normalizeEmail(rawEmail, errors);
+    EmailChangeLanguage language = parseLanguage(rawLanguage, errors);
+    if (!errors.isEmpty()) {
+      throw new EmailChangeRequestValidationException(errors);
+    }
+    return new EmailChangeTarget(email, language);
   }
 
   /** Reconstitue une demande lue depuis la persistance (données déjà validées). */
