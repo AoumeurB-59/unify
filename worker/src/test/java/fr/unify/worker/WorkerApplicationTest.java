@@ -32,6 +32,10 @@ class WorkerApplicationTest {
     registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
     registry.add("spring.datasource.username", () -> TestDatabase.APP_USER);
     registry.add("spring.datasource.password", () -> TestDatabase.APP_PASSWORD);
+    // Le health check Actuator vérifie le serveur SMTP : pointer vers le Mailpit partagé des
+    // tests (déjà démarré par SharedWorkerInfrastructure) plutôt que vers localhost:1025.
+    registry.add("spring.mail.host", SharedWorkerInfrastructure.MAILPIT::getHost);
+    registry.add("spring.mail.port", () -> SharedWorkerInfrastructure.MAILPIT.getMappedPort(1025));
   }
 
   @LocalServerPort private int port;
