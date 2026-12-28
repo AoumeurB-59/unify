@@ -24,6 +24,20 @@ Le générateur n’utilise que Node.js (modules natifs) et lit :
 `dashboard/data.js` est le snapshot généré et versionné pour que la page fonctionne sans
 exécuter le script.
 
+## Mise à jour automatique après un merge sur `main`
+
+Installer une fois les hooks Git locaux :
+
+```bash
+node dashboard/setup-hooks.mjs
+```
+
+Cela configure `core.hooksPath = .githooks`. Le hook `.githooks/post-merge` détecte les
+merge/pull sur la branche `main` et relance automatiquement `node dashboard/generate.mjs` :
+`dashboard/data.js` est actualisé localement (sans commit automatique, à commiter si tu veux
+versionner le changement). Sur une autre machine, relancer la commande d’installation.
+`git pull --rebase` ne passe pas par `post-merge`.
+
 ## Confidentialité
 
 Seuls des agrégats sont écrits dans `data.js` (compteurs, montants, dates). Aucun contenu de
