@@ -211,7 +211,7 @@ function PreviewVariant({ label, tokens }: PreviewVariantProps) {
     { name: t('designSystem.colorPrimary'), value: tokens.brand.primary },
   ];
   return (
-    <div className="space-y-1">
+    <div className="shrink-0 space-y-1">
       <p className="m-0 text-xs font-semibold text-muted-foreground">{label}</p>
       <div className="flex items-center gap-1.5">
         {swatches.map((swatch) => (
@@ -247,7 +247,7 @@ function ThemePreview({ theme }: { theme: DesignSystemTheme }) {
     <div
       role="group"
       aria-label={t('designSystem.previewLabel', { label: theme.label })}
-      className="flex flex-wrap gap-4"
+      className="flex flex-nowrap items-start gap-4"
     >
       <PreviewVariant label={t('designSystem.lightPreview')} tokens={config.light} />
       <PreviewVariant label={t('designSystem.darkPreview')} tokens={config.dark} />
@@ -270,12 +270,16 @@ function ThemeRowActions({
 }: ThemeRowActionsProps) {
   const { t } = useI18n();
   if (theme.isDefault) {
-    return null;
+    return (
+      <span className="text-muted-foreground" aria-hidden="true">
+        —
+      </span>
+    );
   }
   const pendingKind = pendingAction?.key === theme.key ? pendingAction.kind : null;
   const disabled = pendingAction !== null;
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-nowrap items-center gap-2">
       <Button
         type="button"
         variant="secondary"
@@ -319,7 +323,7 @@ function ThemeTable({ themes, pendingAction, onSetDefault, onRequestDelete }: Th
     return <EmptyState icon={<PaletteIcon />} title={t('designSystem.empty')} />;
   }
   return (
-    <Table>
+    <Table className="min-w-[54rem]">
       <TableCaption>{t('designSystem.tableCaption')}</TableCaption>
       <TableHeader>
         <TableRow>
@@ -342,7 +346,7 @@ function ThemeTable({ themes, pendingAction, onSetDefault, onRequestDelete }: Th
               </div>
             </TableHead>
             <TableCell>
-              <code>
+              <code className="whitespace-nowrap">
                 <bdi>{theme.key}</bdi>
               </code>
             </TableCell>
