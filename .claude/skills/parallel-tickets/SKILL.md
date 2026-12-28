@@ -48,13 +48,40 @@ Format d'affichage :
 Horloge lot : ~[min–max] min (agents en parallèle : max ; solo : somme) + intégration ~Z min → fin estimée ~[min–max] min
 ```
 
+## Contention machine (anti-allongement)
+
+Les sous-agents parallèles, la pile de développement et les suites de tests complètes saturent CPU, RAM et disque : timeouts, échecs de tests non liés, voire arrêt des commandes en arrière-plan par le gestionnaire de mémoire. Appliquer systématiquement ces mesures :
+
+- **Pile de développement arrêtée pendant les lots d'implémentation** : avant de lancer les sous-agents, exécute `docker compose --env-file .env stop` (volumes conservés, Docker Desktop reste actif). Ne relance la pile (`docker compose --env-file .env up -d --wait`) que pour la validation manuelle du ticket qui en a besoin (en général le dernier ticket de documentation/validation), puis arrête-la à nouveau avant la vérification complète. Jamais `docker compose down -v`.
+- **Sous-agents : tests ciblés uniquement** :
+  - backend : tests ciblés (`./mvnw -B test -Dtest=<Classes>` ou `-pl <module> -am`), **jamais** `./mvnw -B verify` ;
+  - web : vérifications rapides autorisées (`npm test -- <fichiers>`, `npm run typecheck`, `npm run lint`), pas `npm run build` sauf besoin explicite du ticket ;
+  - la vérification complète (`./mvnw -B verify`, `npm run build`) est réservée à l'étape 3 et à la vérification finale, exécutée par l'orchestrateur.
+- **Une seule vérification lourde à la fois** : ne lance jamais Maven et Web en parallèle, ni deux `npm ci` simultanés avec une suite Maven. En intégration/vérification finale, exécute les suites séquentiellement et de préférence au premier plan ; si une commande longue tourne en arrière-plan, vérifie son code de sortie et sa sortie complète (elle peut être tuée par le gestionnaire de mémoire), puis relance-la si nécessaire.
+- **Machine éveillée pendant les longues vérifications** : garde `utils/keep-awake.ps1` (dossier `utils/` ignoré par Git) qui appelle `SetThreadExecutionState(0x80000001)` toutes les 60 s, sans modifier les réglages d'alimentation Windows. S'il est absent, crée-le :
+
+  ```powershell
+  $signature = @'
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern uint SetThreadExecutionState(uint esFlags);
+  '@
+  Add-Type -MemberDefinition $signature -Name Native -Namespace Win32
+  while ($true) {
+    [Win32.Native]::SetThreadExecutionState(0x80000001) | Out-Null
+    Start-Sleep -Seconds 60
+  }
+  ```
+
+  Lance-le en arrière-plan avec `powershell -NoProfile -ExecutionPolicy Bypass -File utils/keep-awake.ps1` avant une longue vérification et arrête-le à la fin de la session ; il peut lui-même être arrêté par le gestionnaire de mémoire, ce n'est pas une garantie.
+
 ## Itération
 
-### 1. Préparation (critère : worktrees propres, base saine)
+### 1. Préparation (critère : worktrees propres, base saine, pile de développement arrêtée)
 
 - Vérifie `git branch --show-current` : la base est `develop` (ou la dernière branche d'intégration si `develop` n'est pas encore avancé), jamais `main`.
 - `git worktree list` : supprime les worktrees résiduels (`git worktree remove <chemin>`, puis `git branch -D <branche>`), après avoir vérifié qu'ils sont propres.
 - Le répertoire de travail principal ne doit pas contenir de modifications non liées aux tickets.
+- Arrête la pile de développement si elle tourne : `docker compose --env-file .env stop` (volumes conservés, Docker Desktop reste actif). Signale-le dans le compte rendu.
 
 ### 2. Lancement des sous-agents (critère : un ou deux sous-agents terminés, chacun avec des commits)
 
@@ -74,9 +101,10 @@ Chaque ticket est confié à un sous-agent avec :
   - la lecture de `PRODUCT_DEFINITION.md`, `GLOSSARY.md` et des ADR pertinentes ;
   - copier le `.env` du dépôt principal dans le worktree (`cp "<racine>/.env" .env`) ;
   - pour le web, `npm ci` dans `web/` avant les tests ;
-  - interdiction de lancer `docker compose up` (ports fixes partagés entre agents) ;
+  - **tests ciblés uniquement** : backend avec `./mvnw -B test -Dtest=<Classes>` (jamais `./mvnw -B verify`) ; web avec vérifications rapides (`npm test -- <fichiers>`, `npm run typecheck`, `npm run lint`), pas `npm run build` sauf besoin explicite du ticket ; ne pas lancer de suite Maven et Web en parallèle dans le même agent ; la vérification complète est laissée à l'orchestrateur ;
+  - interdiction de lancer `docker compose up` ou toute commande `docker compose` de démarrage (la pile est arrêtée par l'orchestrateur, ports fixes partagés) ;
   - pas de push, pas de commit sur `main`, commit sur la branche courante du worktree ;
-  - rapport final : branche, commits, commandes de test et résultats, points de vigilance.
+  - rapport final : branche, commits, commandes de test ciblées et résultats, points de vigilance (dont toute contention/timeout constatée).
 
 Attends la fin de tous les sous-agents du lot. Si l'un échoue, n'intègre rien et rapporte.
 
@@ -89,8 +117,8 @@ Attends la fin de tous les sous-agents du lot. Si l'un échoue, n'intègre rien 
   - ne jamais utiliser `git merge --no-ff` ni créer de commit de merge ;
   - en cas de conflit entre deux tickets du lot ou avec la base : résous-le en conservant les comportements des tickets concernés, `git add` les fichiers résolus, puis termine par l'unique `git commit` du ticket en cours ;
   - si une branche a malgré tout été créée depuis `main` (historique divergé), intègre uniquement ses changements sur la base d'intégration (`git merge --squash` ou `git cherry-pick`).
-- Relance la vérification complète selon les zones touchées : `./mvnw -B verify` si le backend/worker est touché, `npm test && npm run typecheck && npm run lint` dans `web/` si le web est touché.
-- Si l'intégration ou la vérification échoue : conserve les branches, ne passe pas au lot suivant, rapporte l'échec.
+- Relance la vérification complète selon les zones touchées : `./mvnw -B verify` si le backend/worker est touché, `npm test && npm run typecheck && npm run lint` dans `web/` si le web est touché. Vérifie que la pile de développement est arrêtée (`docker compose --env-file .env stop` si besoin), exécute les suites **séquentiellement** (une seule à la fois, de préférence au premier plan) et garde la machine éveillée avec `utils/keep-awake.ps1` pendant les longues vérifications.
+- Si l'intégration ou la vérification échoue : conserve les branches, ne passe pas au lot suivant, rapporte l'échec. En cas d'échec ou de timeout suspect (contention machine), vérifie que la pile est bien arrêtée et qu'aucune autre suite lourde ne tourne avant de relancer.
 
 ### 4. Nettoyage, clôture, avancement de develop et calibration (critère : plus qu'un worktree, tickets marqués, `develop` linéaire avancé, historique mis à jour)
 
@@ -112,14 +140,17 @@ Attends la fin de tous les sous-agents du lot. Si l'un échoue, n'intègre rien 
 Une fois tous les tickets demandés passés `done` :
 
 1. `develop` a déjà été avancé linéairement à chaque lot par fast-forward ; vérifie qu'il contient tous les tickets demandés et qu'aucun commit de merge n'a été introduit sur la plage du lot (`git log --oneline --merges <base>..develop` doit être vide).
-2. Relance la vérification complète verte (`./mvnw -B verify` ; côté web `npm ci && npm test && npm run typecheck && npm run lint && npm run build`).
+2. Relance la vérification complète verte (`./mvnw -B verify` ; côté web `npm ci && npm test && npm run typecheck && npm run lint && npm run build`), pile de développement arrêtée, suites séquentielles, machine maintenue éveillée par `utils/keep-awake.ps1` (arrête le processus à la fin).
 3. Si l'avancée de `develop` a été volontairement différée : intègre chaque branche d'intégration de lot par fast-forward dans l'ordre (`git switch develop && git merge --ff-only integration/tickets-<lot>`), ou, si elles ne forment pas une chaîne, cherry-picke les commits de ticket linéairement ; jamais de `git merge --no-ff`.
-4. Nettoie les éventuels worktrees et branches de travail restants, puis rapporte : commits par ticket sur `develop`, conflits résolus, vérifications et résultats de tests.
+4. Nettoie les éventuels worktrees et branches de travail restants, arrête le processus `keep-awake` s'il tourne encore, puis rapporte : commits par ticket sur `develop`, conflits résolus, vérifications et résultats de tests, état de la pile de développement (arrêtée ou relancée pour validation manuelle).
 
 ## Garde-fous
 
 - Aucun commit sur `main`, aucun push.
 - Intégration toujours linéaire : jamais de `git merge --no-ff` ni de commit de merge ; un seul commit par ticket sur `develop`, qui avance par `--ff-only`.
-- Un seul `docker compose up` à la fois sur la machine.
+- Un seul `docker compose up` à la fois sur la machine ; la pile de développement est arrêtée (`docker compose --env-file .env stop`, volumes conservés) pendant les lots d'implémentation et les vérifications complètes, et n'est relancée que pour une validation manuelle qui en a besoin.
+- Un sous-agent ne lance jamais `./mvnw -B verify` ni `npm run build` : il s'arrête aux tests ciblés et aux vérifications Web rapides.
+- Ne jamais lancer deux suites lourdes en parallèle (Maven + Web, plusieurs `npm ci` pendant Maven) ; privilégier les commandes au premier plan pour les longues vérifications.
+- `utils/keep-awake.ps1` ne modifie pas les réglages d'alimentation Windows et doit être arrêté à la fin.
 - Ne supprime un worktree qu'après intégration réussie et vérification verte.
 - N'invente jamais une durée réelle ni une statistique : en cas de donnée manquante, écris `null` et signale-le.
