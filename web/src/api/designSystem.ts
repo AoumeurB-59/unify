@@ -6,6 +6,7 @@ export type { FieldErrorDetail } from './errors';
 
 export const DESIGN_SYSTEM_CATALOG_PATH = '/api/v1/design-system/catalog';
 export const DESIGN_SYSTEM_THEMES_PATH = '/api/v1/design-system/themes';
+export const DESIGN_SYSTEM_FONTS_PATH = '/api/v1/design-system/fonts';
 
 export interface DesignSystemTheme {
   key: string;
@@ -36,6 +37,13 @@ export interface ImportDesignSystemThemeInput {
   config: Record<string, unknown>;
 }
 
+export interface ImportDesignSystemFontInput {
+  key: string;
+  label: string;
+  category: DesignSystemFontCategory;
+  file: File;
+}
+
 export type DesignSystemFieldErrorDetail = FieldErrorDetail;
 
 export interface DesignSystemApi {
@@ -47,6 +55,12 @@ export interface DesignSystemApi {
   ) => Promise<DesignSystemTheme>;
   deleteTheme: (accessToken: string, key: string) => Promise<void>;
   setDefaultTheme: (accessToken: string, key: string) => Promise<void>;
+  listFonts: (accessToken: string) => Promise<DesignSystemFont[]>;
+  importFont: (
+    accessToken: string,
+    input: ImportDesignSystemFontInput,
+  ) => Promise<DesignSystemFont>;
+  deleteFont: (accessToken: string, key: string) => Promise<void>;
 }
 
 export class DesignSystemApiError extends Error {
@@ -67,6 +81,10 @@ function invalidResponse(): DesignSystemApiError {
 
 function themePath(key: string): string {
   return `${DESIGN_SYSTEM_THEMES_PATH}/${encodeURIComponent(key)}`;
+}
+
+function fontPath(key: string): string {
+  return `${DESIGN_SYSTEM_FONTS_PATH}/${encodeURIComponent(key)}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -159,6 +177,13 @@ export function parseDesignSystemFont(value: unknown): DesignSystemFont {
     throw invalidResponse();
   }
   return font;
+}
+
+export function parseDesignSystemFontList(value: unknown): DesignSystemFont[] {
+  if (!Array.isArray(value)) {
+    throw invalidResponse();
+  }
+  return (value as unknown[]).map((item) => parseDesignSystemFont(item));
 }
 
 export function parseDesignSystemCatalogResponse(value: unknown): DesignSystemCatalogResponse {
@@ -281,6 +306,58 @@ export class HttpDesignSystemApi implements DesignSystemApi {
   async setDefaultTheme(accessToken: string, key: string): Promise<void> {
     const response = await this.fetchImpl(`${this.baseUrl}${themePath(key)}/default`, {
       method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+  }
+
+  async listFonts(accessToken: string): Promise<DesignSystemFont[]> {
+    const response = await this.fetchImpl(`${this.baseUrl}${DESIGN_SYSTEM_FONTS_PATH}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    const body: unknown = await response.json();
+    return parseDesignSystemFontList(body);
+  }
+
+  async importFont(
+    accessToken: string,
+    input: ImportDesignSystemFontInput,
+  ): Promise<DesignSystemFont> {
+    const formData = new FormData();
+    formData.append('key', input.key);
+    formData.append('label', input.label);
+    formData.append('category', input.category);
+    formData.append('file', input.file, input.file.name);
+    const response = await this.fetchImpl(`${this.baseUrl}${DESIGN_SYSTEM_FONTS_PATH}`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: formData,
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    const body: unknown = await response.json();
+    return parseDesignSystemFont(body);
+  }
+
+  async deleteFont(accessToken: string, key: string): Promise<void> {
+    const response = await this.fetchImpl(`${this.baseUrl}${fontPath(key)}`, {
+      method: 'DELETE',
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${accessToken}`,

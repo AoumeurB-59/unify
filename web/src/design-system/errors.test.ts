@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { DesignSystemApiError } from '../api/designSystem';
 import {
   classifyDesignSystemActionError,
+  classifyDesignSystemFontError,
   classifyDesignSystemImportError,
   classifyDesignSystemLoadError,
   designSystemActionErrorKey,
+  designSystemFontErrorKey,
+  designSystemFontFieldErrorKey,
   designSystemImportErrorKey,
   designSystemLoadErrorKey,
 } from './errors';
@@ -86,5 +89,91 @@ describe('erreurs du design system', () => {
     expect(designSystemActionErrorKey('retryable', 'setDefault')).toBe(
       'designSystem.error.setDefault',
     );
+  });
+
+  it('classe les erreurs des polices par code API', () => {
+    expect(classifyDesignSystemFontError(new DesignSystemApiError(401, null))).toBe(
+      'sessionExpired',
+    );
+    expect(classifyDesignSystemFontError(new DesignSystemApiError(403, 'ACCESS_DENIED'))).toBe(
+      'accessDenied',
+    );
+    expect(classifyDesignSystemFontError(new DesignSystemApiError(400, 'VALIDATION_ERROR'))).toBe(
+      'validation',
+    );
+    expect(classifyDesignSystemFontError(new DesignSystemApiError(404, 'FONT_NOT_FOUND'))).toBe(
+      'fontNotFound',
+    );
+    expect(classifyDesignSystemFontError(new DesignSystemApiError(409, 'FONT_BUILT_IN'))).toBe(
+      'fontBuiltIn',
+    );
+    expect(classifyDesignSystemFontError(new DesignSystemApiError(409, 'FONT_IN_USE'))).toBe(
+      'fontInUse',
+    );
+    expect(
+      classifyDesignSystemFontError(new DesignSystemApiError(409, 'FONT_KEY_ALREADY_EXISTS')),
+    ).toBe('fontKeyExists');
+    expect(
+      classifyDesignSystemFontError(new DesignSystemApiError(409, 'FONT_LABEL_ALREADY_EXISTS')),
+    ).toBe('fontLabelExists');
+    expect(classifyDesignSystemFontError(new DesignSystemApiError(409, 'AUTRE'))).toBe('conflict');
+    expect(classifyDesignSystemFontError(new DesignSystemApiError(500, null))).toBe('retryable');
+    expect(classifyDesignSystemFontError(new Error('réseau'))).toBe('retryable');
+
+    expect(designSystemFontErrorKey('accessDenied', 'import')).toBe(
+      'designSystem.error.fontAccessDenied',
+    );
+    expect(designSystemFontErrorKey('sessionExpired', 'delete')).toBe('auth.sessionExpired');
+    expect(designSystemFontErrorKey('validation', 'import')).toBe(
+      'designSystem.error.fontValidation',
+    );
+    expect(designSystemFontErrorKey('fontNotFound', 'delete')).toBe(
+      'designSystem.error.fontNotFound',
+    );
+    expect(designSystemFontErrorKey('fontBuiltIn', 'delete')).toBe(
+      'designSystem.error.fontBuiltIn',
+    );
+    expect(designSystemFontErrorKey('fontInUse', 'delete')).toBe('designSystem.error.fontInUse');
+    expect(designSystemFontErrorKey('fontKeyExists', 'import')).toBe(
+      'designSystem.error.fontKeyExists',
+    );
+    expect(designSystemFontErrorKey('fontLabelExists', 'import')).toBe(
+      'designSystem.error.fontLabelExists',
+    );
+    expect(designSystemFontErrorKey('conflict', 'import')).toBe('designSystem.error.fontConflict');
+    expect(designSystemFontErrorKey('retryable', 'import')).toBe('designSystem.error.fontImport');
+    expect(designSystemFontErrorKey('retryable', 'delete')).toBe('designSystem.error.fontDelete');
+  });
+
+  it('associe chaque champ et code de validation d’une police à un message', () => {
+    expect(designSystemFontFieldErrorKey('key', 'REQUIRED')).toBe('designSystem.fontKeyRequired');
+    expect(designSystemFontFieldErrorKey('key', 'TOO_LONG')).toBe('designSystem.fontKeyTooLong');
+    expect(designSystemFontFieldErrorKey('key', 'INVALID_FONT_KEY')).toBe(
+      'designSystem.fontKeyInvalid',
+    );
+    expect(designSystemFontFieldErrorKey('label', 'REQUIRED')).toBe(
+      'designSystem.fontLabelRequired',
+    );
+    expect(designSystemFontFieldErrorKey('label', 'TOO_LONG')).toBe(
+      'designSystem.fontLabelTooLong',
+    );
+    expect(designSystemFontFieldErrorKey('category', 'REQUIRED')).toBe(
+      'designSystem.fontCategoryRequired',
+    );
+    expect(designSystemFontFieldErrorKey('category', 'INVALID_CATEGORY')).toBe(
+      'designSystem.fontCategoryInvalid',
+    );
+    expect(designSystemFontFieldErrorKey('file', 'REQUIRED')).toBe('designSystem.fontFileRequired');
+    expect(designSystemFontFieldErrorKey('file', 'INVALID_FONT_FILE')).toBe(
+      'designSystem.fontFileInvalid',
+    );
+    expect(designSystemFontFieldErrorKey('file', 'FILE_TOO_LARGE')).toBe(
+      'designSystem.fontFileTooLarge',
+    );
+    expect(designSystemFontFieldErrorKey('inconnu', 'REQUIRED')).toBeNull();
+    expect(designSystemFontFieldErrorKey('key', 'INCONNU')).toBeNull();
+    expect(designSystemFontFieldErrorKey('label', 'INVALID_FONT_KEY')).toBeNull();
+    expect(designSystemFontFieldErrorKey('category', 'REQUIRED_INCONNU')).toBeNull();
+    expect(designSystemFontFieldErrorKey('file', 'REQUIRED_INCONNU')).toBeNull();
   });
 });

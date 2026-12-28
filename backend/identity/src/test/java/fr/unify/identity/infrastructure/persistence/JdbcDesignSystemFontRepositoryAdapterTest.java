@@ -79,6 +79,13 @@ class JdbcDesignSystemFontRepositoryAdapterTest {
     assertThat(file.font()).isEqualTo(font);
     assertThat(file.content()).isEqualTo(CONTENT);
     assertThat(adapter.findFileByKey("inconnu")).isEmpty();
+
+    assertThat(adapter.deleteByKey("manrope")).isTrue();
+    assertThat(adapter.existsByKey("manrope")).isFalse();
+    assertThat(adapter.findByKey("manrope")).isEmpty();
+    assertThat(adapter.findFileByKey("manrope")).isEmpty();
+    assertThat(adapter.deleteByKey("manrope")).isFalse();
+    assertThat(adapter.deleteByKey("inconnu")).isFalse();
   }
 
   @Test

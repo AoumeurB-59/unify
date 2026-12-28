@@ -63,6 +63,11 @@ class ListDesignSystemThemesUseCaseTest {
       }
 
       @Override
+      public boolean referencesFontKey(String fontKey) {
+        return false;
+      }
+
+      @Override
       public void save(DesignSystemTheme theme) {
         throw new AssertionError("la consultation ne doit pas enregistrer de thème");
       }

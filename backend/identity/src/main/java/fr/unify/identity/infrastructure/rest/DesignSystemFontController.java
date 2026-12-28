@@ -1,5 +1,6 @@
 package fr.unify.identity.infrastructure.rest;
 
+import fr.unify.identity.application.DeleteDesignSystemFontUseCase;
 import fr.unify.identity.application.DesignSystemFontFieldError;
 import fr.unify.identity.application.DesignSystemFontUpload;
 import fr.unify.identity.application.DesignSystemFontValidationException;
@@ -29,6 +30,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -51,14 +53,17 @@ public class DesignSystemFontController {
 
   private final ListDesignSystemFontsUseCase listFonts;
   private final ImportDesignSystemFontUseCase importFont;
+  private final DeleteDesignSystemFontUseCase deleteFont;
   private final GetDesignSystemFontFileUseCase getFontFile;
 
   public DesignSystemFontController(
       ListDesignSystemFontsUseCase listFonts,
       ImportDesignSystemFontUseCase importFont,
+      DeleteDesignSystemFontUseCase deleteFont,
       GetDesignSystemFontFileUseCase getFontFile) {
     this.listFonts = Objects.requireNonNull(listFonts, "listFonts");
     this.importFont = Objects.requireNonNull(importFont, "importFont");
+    this.deleteFont = Objects.requireNonNull(deleteFont, "deleteFont");
     this.getFontFile = Objects.requireNonNull(getFontFile, "getFontFile");
   }
 
@@ -170,6 +175,45 @@ public class DesignSystemFontController {
         .header(HttpHeaders.ETAG, "\"" + file.font().sha256() + "\"")
         .header(HttpHeaders.CACHE_CONTROL, CACHE_CONTROL)
         .body(file.content());
+  }
+
+  @Operation(
+      operationId = "deleteDesignSystemFont",
+      summary = "Supprimer une police importée du design system",
+      description =
+          "Supprime une police importée non référencée par un thème et trace la suppression dans"
+              + " le journal d'audit (`DESIGN_SYSTEM_FONT_DELETED` avec `fontKey`, `label` et"
+              + " `category`). Une police livrée est refusée (`FONT_BUILT_IN`) et une police"
+              + " référencée par au moins un thème est refusée (`FONT_IN_USE`). Exige la permission"
+              + " `identity/design-system/UPDATE`.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "204", description = "Police supprimée"),
+    @ApiResponse(
+        responseCode = "401",
+        description = "Jeton d'accès absent ou invalide (`UNAUTHENTICATED`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description =
+            "Permission `identity/design-system/UPDATE` absente, Compte utilisateur absent ou"
+                + " désactivé (`ACCESS_DENIED`).",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Police inconnue (`FONT_NOT_FOUND`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "409",
+        description =
+            "Police livrée (`FONT_BUILT_IN`) ou police référencée par un thème (`FONT_IN_USE`)"
+                + " non supprimable",
+        content = @Content(schema = @Schema(implementation = ApiError.class)))
+  })
+  @DeleteMapping("/{key}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void deleteFont(
+      @Parameter(description = "Clé stable de la police.") @PathVariable String key) {
+    deleteFont.deleteFont(key);
   }
 
   private static DesignSystemFontUpload readUpload(HttpServletRequest request) {

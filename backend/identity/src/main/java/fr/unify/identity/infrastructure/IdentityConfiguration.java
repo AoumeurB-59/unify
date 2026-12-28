@@ -12,6 +12,7 @@ import fr.unify.identity.application.CorrelationIdPort;
 import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.DeactivateAccountUseCase;
+import fr.unify.identity.application.DeleteDesignSystemFontUseCase;
 import fr.unify.identity.application.DeleteDesignSystemThemeUseCase;
 import fr.unify.identity.application.DeleteUserAccountUseCase;
 import fr.unify.identity.application.DesignSystemFontRepository;
@@ -494,6 +495,18 @@ public class IdentityConfiguration {
       AuditLogRecorder auditLog) {
     return new ImportDesignSystemFontUseCase(
         fonts, authorization, currentSubject, accounts, auditLog);
+  }
+
+  @Bean
+  DeleteDesignSystemFontUseCase deleteDesignSystemFontUseCase(
+      DesignSystemFontRepository fonts,
+      DesignSystemThemeRepository themes,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      UserAccountRepository accounts,
+      AuditLogRecorder auditLog) {
+    return new DeleteDesignSystemFontUseCase(
+        fonts, themes, authorization, currentSubject, accounts, auditLog);
   }
 
   @Bean

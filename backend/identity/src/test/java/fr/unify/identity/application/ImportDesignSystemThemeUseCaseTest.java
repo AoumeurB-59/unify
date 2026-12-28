@@ -57,6 +57,11 @@ class ImportDesignSystemThemeUseCaseTest {
         }
 
         @Override
+        public boolean referencesFontKey(String fontKey) {
+          return false;
+        }
+
+        @Override
         public void save(DesignSystemTheme theme) {
           saved.add(theme);
         }

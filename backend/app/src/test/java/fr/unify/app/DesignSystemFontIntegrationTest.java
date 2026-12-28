@@ -642,6 +642,209 @@ class DesignSystemFontIntegrationTest extends SharedIntegrationTest {
         .isZero();
   }
 
+  @Test
+  void deletesAnUnusedImportedFontAuditsAndRemovesItFromCatalogAndFile() {
+    UUID adminPersonId =
+        createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.font@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    insertImportedFont("manrope", "Manrope", "latin");
+    long before = maxAuditSequence();
+
+    client
+        .delete()
+        .uri("/api/v1/design-system/fonts/manrope")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+
+    assertThat(
+            jdbcTemplate.queryForObject("select count(*) from design_system_fonts", Integer.class))
+        .isZero();
+    assertThat(fieldValues(catalog().path("fonts"), "key")).doesNotContain("manrope");
+    assertNotFoundFile("manrope");
+
+    AuditEntry audit = singleEntryAfter(before);
+    assertThat(audit.eventType()).isEqualTo(AuditEventType.DESIGN_SYSTEM_FONT_DELETED);
+    assertThat(audit.actor()).isEqualTo(ADMIN_SUBJECT);
+    assertThat(audit.personPseudonym()).isEqualTo(expectedPseudonym(adminPersonId));
+    assertThat(audit.details())
+        .containsEntry("fontKey", "manrope")
+        .containsEntry("label", "Manrope")
+        .containsEntry("category", "latin");
+    assertThat(audit.hash()).isEqualTo(audit.recalculateHash());
+  }
+
+  @Test
+  void refusesToDeleteBuiltInUnknownOrThemeReferencedFontsWithoutAudit() {
+    createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.font@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    insertImportedFont("manrope", "Manrope", "latin");
+    insertImportedFont("libre", "Libre", "latin");
+    insertThemeConfig(
+        "00000000-0000-7000-8000-000000000101",
+        "Thème valide",
+        """
+        {"schemaVersion": 1, "typography": {"latin": "manrope"}}
+        """);
+    insertThemeConfig(
+        "00000000-0000-7000-8000-000000000102",
+        "Thème invalide arabe",
+        """
+        {"schemaVersion": 9, "typography": {"arabic": "manrope"}}
+        """);
+    insertThemeConfig(
+        "00000000-0000-7000-8000-000000000103",
+        "Thème invalide mono",
+        """
+        {"typography": {"mono": "manrope"}, "note": "libre"}
+        """);
+    long before = maxAuditSequence();
+
+    assertDeleteFontError(token, "geist", 409, "FONT_BUILT_IN");
+    assertDeleteFontError(token, "inconnu", 404, "FONT_NOT_FOUND");
+    assertDeleteFontError(token, "manrope", 409, "FONT_IN_USE");
+
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from design_system_fonts where key in ('manrope', 'libre')",
+                Integer.class))
+        .isEqualTo(2);
+    assertThat(entriesAfter(before)).isEmpty();
+
+    client
+        .delete()
+        .uri("/api/v1/design-system/fonts/libre")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .exchange()
+        .expectStatus()
+        .isNoContent();
+
+    assertThat(entriesAfter(before)).hasSize(1);
+    assertThat(entriesAfter(before).getFirst().details()).containsEntry("fontKey", "libre");
+  }
+
+  @Test
+  void deniesFontDeletionWithoutTokenOrPermissionAndAuditsRefusals() {
+    UUID nonAdminPersonId =
+        createAccount(Profile.ELEVE_ADHERENT, NON_ADMIN_SUBJECT, "eleve.font@example.test");
+    String token = IDENTITY.tokenFor(NON_ADMIN_SUBJECT);
+    insertImportedFont("manrope", "Manrope", "latin");
+
+    client
+        .delete()
+        .uri("/api/v1/design-system/fonts/manrope")
+        .exchange()
+        .expectStatus()
+        .isUnauthorized();
+
+    long before = maxAuditSequence();
+    for (String key : List.of("geist", "manrope", "inconnu")) {
+      assertDeleteFontError(token, key, 403, "ACCESS_DENIED");
+    }
+    List<AuditEntry> deniedEntries = entriesAfter(before);
+    assertThat(deniedEntries).hasSize(3);
+    assertThat(deniedEntries)
+        .allSatisfy(entry -> {
+          assertThat(entry.eventType()).isEqualTo(AuditEventType.ACCESS_DENIED);
+          assertThat(entry.actor()).isEqualTo(NON_ADMIN_SUBJECT);
+          assertThat(entry.personPseudonym()).isEqualTo(expectedPseudonym(nonAdminPersonId));
+          assertThat(entry.details())
+              .containsEntry("reason", "MISSING_PERMISSION")
+              .containsEntry("permission", "identity/design-system/UPDATE");
+        });
+    assertThat(
+            jdbcTemplate.queryForObject("select count(*) from design_system_fonts", Integer.class))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void rollsBackFontDeletionWhenAuditWriteFailsInTheSameTransaction() {
+    createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.font@example.test");
+    String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
+    insertImportedFont("manrope", "Manrope", "latin");
+    SharedTestInfrastructure.executeAsOwner(
+        """
+        CREATE OR REPLACE FUNCTION fail_design_system_font_delete_audit() RETURNS trigger AS $$
+        BEGIN
+          IF NEW.event_type = 'DESIGN_SYSTEM_FONT_DELETED' THEN
+            RAISE EXCEPTION 'audit indisponible';
+          END IF;
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql
+        """);
+    SharedTestInfrastructure.executeAsOwner(
+        """
+        CREATE TRIGGER trg_fail_design_system_font_delete_audit
+        BEFORE INSERT ON audit_logs
+        FOR EACH ROW EXECUTE FUNCTION fail_design_system_font_delete_audit()
+        """);
+    try {
+      client
+          .delete()
+          .uri("/api/v1/design-system/fonts/manrope")
+          .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+          .exchange()
+          .expectStatus()
+          .is5xxServerError();
+    } finally {
+      SharedTestInfrastructure.executeAsOwner(
+          "DROP TRIGGER IF EXISTS trg_fail_design_system_font_delete_audit ON audit_logs");
+      SharedTestInfrastructure.executeAsOwner(
+          "DROP FUNCTION IF EXISTS fail_design_system_font_delete_audit()");
+    }
+
+    assertThat(
+            jdbcTemplate.queryForObject("select count(*) from design_system_fonts", Integer.class))
+        .isEqualTo(1);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from audit_logs where event_type = 'DESIGN_SYSTEM_FONT_DELETED'",
+                Integer.class))
+        .isZero();
+  }
+
+  private void insertImportedFont(String key, String label, String category) {
+    jdbcTemplate.update(
+        """
+        insert into design_system_fonts
+          (key, label, category, file_content, sha256, byte_size)
+        values (?, ?, ?, ?, ?, ?)
+        """,
+        key,
+        label,
+        category,
+        SAMPLE_FONT,
+        sha256Hex(SAMPLE_FONT),
+        SAMPLE_FONT.length);
+  }
+
+  private void insertThemeConfig(String key, String label, String config) {
+    jdbcTemplate.update(
+        """
+        insert into design_system_themes (key, label, built_in, is_default, config)
+        values (?, ?, false, false, ?::jsonb)
+        """,
+        key,
+        label,
+        config);
+  }
+
+  private void assertDeleteFontError(String token, String key, int status, String expectedCode) {
+    EntityExchangeResult<String> response =
+        client
+            .delete()
+            .uri("/api/v1/design-system/fonts/" + key)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .exchange()
+            .expectStatus()
+            .isEqualTo(status)
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(response).path("code").asString()).isEqualTo(expectedCode);
+  }
+
   private RestTestClient.ResponseSpec uploadFont(
       String token, Map<String, String> fields, byte[] file) {
     MultipartRequest request =

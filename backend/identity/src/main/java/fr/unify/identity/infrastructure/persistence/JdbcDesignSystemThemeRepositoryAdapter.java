@@ -67,6 +67,29 @@ public class JdbcDesignSystemThemeRepositoryAdapter implements DesignSystemTheme
   }
 
   @Override
+  public boolean referencesFontKey(String fontKey) {
+    Objects.requireNonNull(fontKey, "fontKey");
+    Boolean exists =
+        jdbcTemplate.queryForObject(
+            """
+            select exists(
+              select 1 from design_system_themes
+              where (jsonb_typeof(config #> '{typography,latin}') = 'string'
+                     and config #>> '{typography,latin}' = ?)
+                 or (jsonb_typeof(config #> '{typography,arabic}') = 'string'
+                     and config #>> '{typography,arabic}' = ?)
+                 or (jsonb_typeof(config #> '{typography,mono}') = 'string'
+                     and config #>> '{typography,mono}' = ?)
+            )
+            """,
+            Boolean.class,
+            fontKey,
+            fontKey,
+            fontKey);
+    return Boolean.TRUE.equals(exists);
+  }
+
+  @Override
   public void save(DesignSystemTheme theme) {
     Objects.requireNonNull(theme, "theme");
     try {

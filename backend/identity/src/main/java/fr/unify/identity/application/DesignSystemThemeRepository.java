@@ -20,6 +20,12 @@ public interface DesignSystemThemeRepository {
   boolean existsByLabelIgnoreCase(String label);
 
   /**
+   * Indique si au moins un thème stocké du catalogue, valide ou non, référence cette clé de police
+   * dans l'un des champs de typographie ({@code latin}, {@code arabic} ou {@code mono}).
+   */
+  boolean referencesFontKey(String fontKey);
+
+  /**
    * Enregistre un nouveau thème importé. Lève {@link ThemeLabelAlreadyExistsException} si le
    * libellé est déjà utilisé (contrainte unique insensible à la casse).
    */

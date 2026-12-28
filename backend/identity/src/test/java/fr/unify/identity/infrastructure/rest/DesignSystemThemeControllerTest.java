@@ -97,6 +97,11 @@ class DesignSystemThemeControllerTest {
           }
 
           @Override
+          public boolean referencesFontKey(String fontKey) {
+            return false;
+          }
+
+          @Override
           public void save(DesignSystemTheme theme) {
             stored.add(theme);
           }
@@ -204,6 +209,11 @@ class DesignSystemThemeControllerTest {
           @Override
           public void save(fr.unify.identity.domain.DesignSystemFont font, byte[] content) {
             throw new AssertionError("aucun enregistrement de police attendu");
+          }
+
+          @Override
+          public boolean deleteByKey(String key) {
+            return false;
           }
         };
     ListDesignSystemFontsUseCase listFontsUseCase =

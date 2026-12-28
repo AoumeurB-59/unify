@@ -9,8 +9,11 @@ import fr.unify.identity.application.DesignSystemFontNotFoundException;
 import fr.unify.identity.application.DesignSystemFontValidationException;
 import fr.unify.identity.application.DesignSystemThemeNotFoundException;
 import fr.unify.identity.application.DesignSystemThemeValidationException;
+import fr.unify.identity.application.FontBuiltInException;
+import fr.unify.identity.application.FontInUseException;
 import fr.unify.identity.application.FontKeyAlreadyExistsException;
 import fr.unify.identity.application.FontLabelAlreadyExistsException;
+import fr.unify.identity.application.FontNotFoundException;
 import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.InvalidEmailChangeTokenException;
 import fr.unify.identity.application.InvitationAlreadyAcceptedException;
@@ -62,6 +65,9 @@ public class IdentityExceptionHandler {
   public static final String THEME_DEFAULT = "THEME_DEFAULT";
   public static final String FONT_KEY_ALREADY_EXISTS = "FONT_KEY_ALREADY_EXISTS";
   public static final String FONT_LABEL_ALREADY_EXISTS = "FONT_LABEL_ALREADY_EXISTS";
+  public static final String FONT_BUILT_IN = "FONT_BUILT_IN";
+  public static final String FONT_IN_USE = "FONT_IN_USE";
+  public static final String FONT_NOT_FOUND = "FONT_NOT_FOUND";
   public static final String DESIGN_SYSTEM_FONT_NOT_FOUND = "DESIGN_SYSTEM_FONT_NOT_FOUND";
 
   @ExceptionHandler(AccountNotFoundException.class)
@@ -237,6 +243,29 @@ public class IdentityExceptionHandler {
         .body(
             ApiError.of(
                 FONT_LABEL_ALREADY_EXISTS, "Une police du catalogue utilise déjà ce libellé."));
+  }
+
+  @ExceptionHandler(FontNotFoundException.class)
+  ResponseEntity<ApiError> handleFontNotFound(FontNotFoundException exception) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(ApiError.of(FONT_NOT_FOUND, "Police du design system introuvable."));
+  }
+
+  @ExceptionHandler(FontBuiltInException.class)
+  ResponseEntity<ApiError> handleFontBuiltIn(FontBuiltInException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                FONT_BUILT_IN, "Une police livrée avec l'application ne peut pas être supprimée."));
+  }
+
+  @ExceptionHandler(FontInUseException.class)
+  ResponseEntity<ApiError> handleFontInUse(FontInUseException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                FONT_IN_USE,
+                "Cette police est utilisée par au moins un thème et ne peut pas être supprimée."));
   }
 
   @ExceptionHandler(DesignSystemFontNotFoundException.class)

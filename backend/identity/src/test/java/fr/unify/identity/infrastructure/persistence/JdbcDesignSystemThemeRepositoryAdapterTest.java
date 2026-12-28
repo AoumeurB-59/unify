@@ -190,6 +190,48 @@ class JdbcDesignSystemThemeRepositoryAdapterTest {
   }
 
   @Test
+  void detectsStoredThemesReferencingAFontKeyInAnyTypographyField() {
+    assertThat(adapter.referencesFontKey("manrope")).isFalse();
+    jdbcTemplate.update(
+        """
+        insert into design_system_themes (key, label, built_in, is_default, config)
+        values (?, ?, false, false, ?::jsonb)
+        """,
+        "00000000-0000-7000-8000-000000000007",
+        "Thème valide",
+        """
+        {"schemaVersion": 1, "typography": {"latin": "manrope"}}
+        """);
+    assertThat(adapter.referencesFontKey("manrope")).isTrue();
+    assertThat(adapter.referencesFontKey("man")).isFalse();
+    jdbcTemplate.update(
+        "delete from design_system_themes where key = ?", "00000000-0000-7000-8000-000000000007");
+
+    jdbcTemplate.update(
+        """
+        insert into design_system_themes (key, label, built_in, is_default, config)
+        values (?, ?, false, false, ?::jsonb)
+        """,
+        "00000000-0000-7000-8000-000000000008",
+        "Thème invalide",
+        """
+        {"schemaVersion": 2, "typography": {"arabic": "manrope", "mono": "code"}}
+        """);
+    assertThat(adapter.referencesFontKey("manrope")).isTrue();
+    assertThat(adapter.referencesFontKey("code")).isTrue();
+    assertThat(adapter.referencesFontKey("inconnu")).isFalse();
+
+    jdbcTemplate.update(
+        """
+        update design_system_themes
+        set config = '{"typography": {"latin": 42}, "note": "manrope"}'::jsonb
+        where key = '00000000-0000-7000-8000-000000000008'
+        """);
+    assertThat(adapter.referencesFontKey("manrope")).isFalse();
+    assertThat(adapter.referencesFontKey("42")).isFalse();
+  }
+
+  @Test
   void savesAnImportedThemeInJsonbAndDetectsDuplicateLabelsIgnoringCase() {
     DesignSystemTheme theme =
         new DesignSystemTheme(

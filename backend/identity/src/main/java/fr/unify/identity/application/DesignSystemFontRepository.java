@@ -31,4 +31,10 @@ public interface DesignSystemFontRepository {
    * FontKeyAlreadyExistsException} ou {@link FontLabelAlreadyExistsException} en cas de collision.
    */
   void save(DesignSystemFont font, byte[] content);
+
+  /**
+   * Supprime une police importée par sa clé. Retourne {@code true} si une ligne a été supprimée,
+   * {@code false} si aucune police ne porte cette clé.
+   */
+  boolean deleteByKey(String key);
 }

@@ -4,6 +4,7 @@ import type { AuditApi, AuditEntry, AuditEntryPage } from '../api/audit';
 import type {
   DesignSystemApi,
   DesignSystemCatalogResponse,
+  DesignSystemFont,
   DesignSystemTheme,
 } from '../api/designSystem';
 import type { LoginHistoryApi, LoginHistoryEntry, LoginHistoryPage } from '../api/loginHistory';
@@ -412,6 +413,62 @@ export const TEST_DESIGN_SYSTEM_THEMES: DesignSystemTheme[] = [
   makeDesignSystemTheme(),
 ];
 
+export function makeDesignSystemFont(overrides: Partial<DesignSystemFont> = {}): DesignSystemFont {
+  return {
+    key: 'manrope',
+    label: 'Manrope',
+    category: 'latin',
+    builtIn: false,
+    version: '3f2a9c1b7de4',
+    ...overrides,
+  };
+}
+
+export const TEST_DESIGN_SYSTEM_FONTS: DesignSystemFont[] = [
+  makeDesignSystemFont({
+    key: 'cairo',
+    label: 'Cairo',
+    category: 'arabic',
+    builtIn: true,
+    version: '1',
+  }),
+  makeDesignSystemFont({
+    key: 'geist',
+    label: 'Geist',
+    category: 'latin',
+    builtIn: true,
+    version: '1',
+  }),
+  makeDesignSystemFont({
+    key: 'geist-mono',
+    label: 'Geist Mono',
+    category: 'mono',
+    builtIn: true,
+    version: '1',
+  }),
+  makeDesignSystemFont({
+    key: 'ibm-plex-sans-arabic',
+    label: 'IBM Plex Sans Arabic',
+    category: 'arabic',
+    builtIn: true,
+    version: '1',
+  }),
+  makeDesignSystemFont({
+    key: 'inter',
+    label: 'Inter',
+    category: 'latin',
+    builtIn: true,
+    version: '1',
+  }),
+  makeDesignSystemFont({
+    key: 'noto-sans-arabic',
+    label: 'Noto Sans Arabic',
+    category: 'arabic',
+    builtIn: true,
+    version: '1',
+  }),
+];
+
 export function makeDesignSystemCatalogResponse(
   overrides: Partial<DesignSystemCatalogResponse> = {},
 ): DesignSystemCatalogResponse {
@@ -441,6 +498,18 @@ export function makeDesignSystemApi(overrides: Partial<DesignSystemApi> = {}): D
     ),
     deleteTheme: vi.fn<DesignSystemApi['deleteTheme']>().mockResolvedValue(undefined),
     setDefaultTheme: vi.fn<DesignSystemApi['setDefaultTheme']>().mockResolvedValue(undefined),
+    listFonts: vi.fn<DesignSystemApi['listFonts']>().mockResolvedValue(TEST_DESIGN_SYSTEM_FONTS),
+    importFont: vi.fn<DesignSystemApi['importFont']>().mockImplementation((_accessToken, input) =>
+      Promise.resolve(
+        makeDesignSystemFont({
+          key: input.key,
+          label: input.label,
+          category: input.category,
+          builtIn: false,
+        }),
+      ),
+    ),
+    deleteFont: vi.fn<DesignSystemApi['deleteFont']>().mockResolvedValue(undefined),
     ...overrides,
   };
 }

@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DESIGN_SYSTEM_CATALOG_PATH,
+  DESIGN_SYSTEM_FONTS_PATH,
   DESIGN_SYSTEM_THEMES_PATH,
   DesignSystemApiError,
   HttpDesignSystemApi,
   parseDesignSystemCatalogResponse,
   parseDesignSystemFont,
+  parseDesignSystemFontList,
   parseDesignSystemTheme,
   parseDesignSystemThemeList,
   type DesignSystemFont,
@@ -292,5 +294,128 @@ describe('HttpDesignSystemApi', () => {
       code: null,
       details: [],
     });
+  });
+
+  it('liste les polices d’administration avec le jeton', async () => {
+    const fonts: DesignSystemFont[] = [
+      { ...FONT, key: 'geist', label: 'Geist', builtIn: true, version: '1' },
+      FONT,
+    ];
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(fonts));
+    const api = new HttpDesignSystemApi('http://api.test', fetchImpl);
+
+    const result = await api.listFonts('jeton-admin');
+
+    expect(result).toEqual(fonts);
+    expect(fetchImpl).toHaveBeenCalledWith(`http://api.test${DESIGN_SYSTEM_FONTS_PATH}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json', Authorization: 'Bearer jeton-admin' },
+    });
+  });
+
+  it('importe une police en multipart sans imposer l’en-tête de frontière', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(FONT, 201));
+    const api = new HttpDesignSystemApi('http://api.test', fetchImpl);
+    const file = new File(['wOF2-contenu'], 'manrope.woff2', { type: 'font/woff2' });
+
+    const result = await api.importFont('jeton-admin', {
+      key: 'manrope',
+      label: 'Manrope',
+      category: 'latin',
+      file,
+    });
+
+    expect(result).toEqual(FONT);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const call = fetchImpl.mock.calls[0];
+    const url = call?.[0];
+    const init = call?.[1];
+    expect(url).toBe(`http://api.test${DESIGN_SYSTEM_FONTS_PATH}`);
+    expect(init).toMatchObject({
+      method: 'POST',
+      headers: { Accept: 'application/json', Authorization: 'Bearer jeton-admin' },
+    });
+    expect(Object.keys(init?.headers ?? {})).not.toContain('Content-Type');
+    expect(init?.body).toBeInstanceOf(FormData);
+    const form = init?.body as FormData;
+    expect(form.get('key')).toBe('manrope');
+    expect(form.get('label')).toBe('Manrope');
+    expect(form.get('category')).toBe('latin');
+    const uploaded = form.get('file');
+    expect(uploaded).toBeInstanceOf(File);
+    expect((uploaded as File).name).toBe('manrope.woff2');
+    expect((uploaded as File).size).toBe(file.size);
+  });
+
+  it('supprime une police en DELETE et encode la clé', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(new Response(null, { status: 204 }));
+    const api = new HttpDesignSystemApi('http://api.test/', fetchImpl);
+
+    await expect(api.deleteFont('jeton-admin', 'manrope/1')).resolves.toBeUndefined();
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      `http://api.test${DESIGN_SYSTEM_FONTS_PATH}/manrope%2F1`,
+      {
+        method: 'DELETE',
+        headers: { Accept: 'application/json', Authorization: 'Bearer jeton-admin' },
+      },
+    );
+  });
+
+  it('expose les erreurs typées des polices par statut et code', async () => {
+    const cases = [
+      {
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        details: [{ field: 'key', code: 'INVALID_FONT_KEY' }],
+      },
+      { status: 401, code: 'UNAUTHENTICATED' },
+      { status: 403, code: 'ACCESS_DENIED' },
+      { status: 404, code: 'FONT_NOT_FOUND' },
+      { status: 409, code: 'FONT_KEY_ALREADY_EXISTS' },
+      { status: 409, code: 'FONT_LABEL_ALREADY_EXISTS' },
+      { status: 409, code: 'FONT_BUILT_IN' },
+      { status: 409, code: 'FONT_IN_USE' },
+    ] as const;
+
+    for (const entry of cases) {
+      const details = 'details' in entry ? entry.details : [];
+      const fetchImpl = vi
+        .fn<FetchLike>()
+        .mockResolvedValue(jsonResponse({ code: entry.code, details }, entry.status));
+      const api = new HttpDesignSystemApi('http://api.test', fetchImpl);
+      await expect(api.deleteFont('jeton', 'manrope')).rejects.toMatchObject({
+        status: entry.status,
+        code: entry.code,
+        details,
+      });
+    }
+
+    const importConflict = new HttpDesignSystemApi(
+      'http://api.test',
+      vi.fn<FetchLike>().mockResolvedValue(jsonResponse({ code: 'FONT_KEY_ALREADY_EXISTS' }, 409)),
+    );
+    const file = new File(['wOF2-contenu'], 'manrope.woff2');
+    await expect(
+      importConflict.importFont('jeton', {
+        key: 'manrope',
+        label: 'Manrope',
+        category: 'latin',
+        file,
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'FONT_KEY_ALREADY_EXISTS' });
+  });
+});
+
+describe('parsing des polices du design system', () => {
+  it('lit une liste de polices valides et rejette une liste invalide', () => {
+    expect(parseDesignSystemFontList([FONT])).toEqual([FONT]);
+    expect(() => parseDesignSystemFontList({})).toThrow(DesignSystemApiError);
+    expect(() => parseDesignSystemFontList([FONT, { ...FONT, builtIn: 'oui' }])).toThrow(
+      DesignSystemApiError,
+    );
+    expect(() => parseDesignSystemFontList([{ ...FONT, version: '' }])).toThrow(
+      DesignSystemApiError,
+    );
   });
 });

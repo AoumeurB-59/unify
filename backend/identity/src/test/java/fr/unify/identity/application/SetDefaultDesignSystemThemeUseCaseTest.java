@@ -57,6 +57,11 @@ class SetDefaultDesignSystemThemeUseCaseTest {
         }
 
         @Override
+        public boolean referencesFontKey(String fontKey) {
+          return false;
+        }
+
+        @Override
         public void save(DesignSystemTheme theme) {
           stored.put(theme.key(), theme);
         }
