@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Unify — Tableau de bord projet</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Aller au contenu</a>
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">U</span>
+        <span class="brand-text">
+          <strong>Unify</strong>
+          <small>Tableau de bord projet</small>
+        </span>
+      </div>
+      <div class="topbar-actions">
+        <span class="badge badge-success" id="lot-badge" hidden></span>
+        <button type="button" class="icon-button" id="theme-toggle" aria-label="Changer de thème">
+          <span aria-hidden="true" id="theme-icon">◐</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="main" class="page">
+      <section class="hero" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow" id="hero-eyebrow">Lot 1</p>
+          <h1 id="page-title">Tableau de bord du projet</h1>
+          <p class="hero-subtitle" id="hero-subtitle">
+            Avancement, consommation de tokens et santé du dépôt — page statique générée localement.
+          </p>
+        </div>
+        <div class="hero-meta" id="hero-meta">
+          <span>Chargement des données…</span>
+        </div>
+      </section>
+
+      <section aria-labelledby="overview-title">
+        <div class="section-head">
+          <div>
+            <h2 id="overview-title">Vue d’ensemble</h2>
+            <p>Indicateurs clés du lot en cours et des sessions de développement assistées.</p>
+          </div>
+        </div>
+        <div id="kpis" class="kpi-grid"></div>
+        <div id="insights" class="insights" aria-label="Points clés"></div>
+      </section>
+
+      <section class="panel" id="progress-section" aria-labelledby="progress-title">
+        <div class="section-head">
+          <div>
+            <h2 id="progress-title">Avancement du lot 1</h2>
+            <p id="progress-subtitle">Tickets et chantiers du tracker local.</p>
+          </div>
+          <span class="pill" id="progress-pill"></span>
+        </div>
+        <div id="progress-content"></div>
+      </section>
+
+      <section class="panel" id="tokens-section" aria-labelledby="tokens-title">
+        <div class="section-head">
+          <div>
+            <h2 id="tokens-title">Consommation de tokens</h2>
+            <p id="tokens-subtitle">Cumul des transcripts Claude Code locaux du projet, tous agents confondus.</p>
+          </div>
+          <span class="pill" id="tokens-pill"></span>
+        </div>
+        <div id="tokens-content"></div>
+      </section>
+
+      <section class="panel" id="calibration-section" aria-labelledby="calibration-title">
+        <div class="section-head">
+          <div>
+            <h2 id="calibration-title">Calibration des lots parallèles</h2>
+            <p>Durées réelles, volumes produits et fiabilité des estimations (historique local).</p>
+          </div>
+        </div>
+        <div id="calibration-content"></div>
+      </section>
+
+      <section class="panel" id="repository-section" aria-labelledby="repository-title">
+        <div class="section-head">
+          <div>
+            <h2 id="repository-title">Santé du dépôt</h2>
+            <p>Activité Git, documentation, migrations et tests.</p>
+          </div>
+        </div>
+        <div id="repository-content"></div>
+      </section>
+
+      <footer class="footer">
+        <p>
+          Page statique sans dépendance externe — données agrégées localement, aucun contenu de
+          conversation n’est inclus. Actualiser avec <code>node dashboard/generate.mjs</code>.
+        </p>
+      </footer>
+    </main>
+
+    <noscript>
+      <p class="noscript">Activez JavaScript pour afficher le tableau de bord.</p>
+    </noscript>
+    <script src="./data.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
