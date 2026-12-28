@@ -2,7 +2,7 @@
 name: parallel-tickets
 description: Traite des tickets du tracker local par lots de un ou deux tickets via des sous-agents en worktrees parallèles, avec intégration linéaire (un commit par ticket, sans merge), estimation des durées par ticket et historique de calibration.
 disable-model-invocation: true
-argument-hint: "[plage ou liste de tickets, ex. 11-19 ou 11,15,12,13]"
+argument-hint: "<feature> [plage ou liste de tickets, ex. polices-design-system 01-04 ou 11-19]"
 ---
 
 # Traitement parallèle de tickets
@@ -14,7 +14,7 @@ Avant chaque lot, affiche une **estimation de durée par ticket** fondée sur l'
 ## Entrées
 
 - Numéros ou plage de tickets dans l'argument (sinon demander).
-- Tracker local : `.scratch/<feature>/issues/NN-<slug>.md` (voir `docs/agents/issue-tracker.md`). Chaque fichier porte `**Blocked by:**` et `**Status:**`.
+- Tracker local : `.scratch/lot-<N>/<feature>/issues/NN-<slug>.md` (voir `docs/agents/issue-tracker.md`). L'argument `<feature>` est résolu en cherchant ce nom de dossier sous `.scratch/lot-*/` ; un chemin explicite peut aussi être fourni. Chaque fichier porte `**Blocked by:**` et `**Status:**`.
 - Historique de calibration : `.scratch/parallel-tickets/history.jsonl` (local, ignoré par Git). Une ligne JSON par ticket traité.
 
 ## Choix du lot
