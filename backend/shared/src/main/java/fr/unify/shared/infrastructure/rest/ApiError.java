@@ -38,7 +38,6 @@ public record ApiError(
               "INVALID_EMAIL_CHANGE_TOKEN",
               "THEME_LABEL_ALREADY_EXISTS",
               "DESIGN_SYSTEM_THEME_NOT_FOUND",
-              "THEME_BUILT_IN",
               "THEME_DEFAULT"
             },
             requiredMode = Schema.RequiredMode.REQUIRED)

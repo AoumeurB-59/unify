@@ -63,9 +63,6 @@ describe('erreurs du design system', () => {
         new DesignSystemApiError(404, 'DESIGN_SYSTEM_THEME_NOT_FOUND'),
       ),
     ).toBe('themeNotFound');
-    expect(classifyDesignSystemActionError(new DesignSystemApiError(409, 'THEME_BUILT_IN'))).toBe(
-      'themeBuiltIn',
-    );
     expect(classifyDesignSystemActionError(new DesignSystemApiError(409, 'THEME_DEFAULT'))).toBe(
       'themeDefault',
     );
@@ -78,9 +75,6 @@ describe('erreurs du design system', () => {
     expect(designSystemActionErrorKey('sessionExpired', 'setDefault')).toBe('auth.sessionExpired');
     expect(designSystemActionErrorKey('themeNotFound', 'delete')).toBe(
       'designSystem.error.themeNotFound',
-    );
-    expect(designSystemActionErrorKey('themeBuiltIn', 'delete')).toBe(
-      'designSystem.error.themeBuiltIn',
     );
     expect(designSystemActionErrorKey('themeDefault', 'delete')).toBe(
       'designSystem.error.themeDefault',

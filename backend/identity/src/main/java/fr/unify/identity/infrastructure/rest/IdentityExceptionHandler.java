@@ -25,7 +25,6 @@ import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.ProfileAlreadyAssignedException;
 import fr.unify.identity.application.ProfileNotAssignedException;
 import fr.unify.identity.application.SelfServiceProfileRequiredException;
-import fr.unify.identity.application.ThemeBuiltInException;
 import fr.unify.identity.application.ThemeDefaultException;
 import fr.unify.identity.application.ThemeLabelAlreadyExistsException;
 import fr.unify.identity.application.UserAccountAlreadyExistsForPersonException;
@@ -61,7 +60,6 @@ public class IdentityExceptionHandler {
   public static final String INVALID_EMAIL_CHANGE_TOKEN = "INVALID_EMAIL_CHANGE_TOKEN";
   public static final String THEME_LABEL_ALREADY_EXISTS = "THEME_LABEL_ALREADY_EXISTS";
   public static final String DESIGN_SYSTEM_THEME_NOT_FOUND = "DESIGN_SYSTEM_THEME_NOT_FOUND";
-  public static final String THEME_BUILT_IN = "THEME_BUILT_IN";
   public static final String THEME_DEFAULT = "THEME_DEFAULT";
   public static final String FONT_KEY_ALREADY_EXISTS = "FONT_KEY_ALREADY_EXISTS";
   public static final String FONT_LABEL_ALREADY_EXISTS = "FONT_LABEL_ALREADY_EXISTS";
@@ -304,14 +302,6 @@ public class IdentityExceptionHandler {
       DesignSystemThemeNotFoundException exception) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .body(ApiError.of(DESIGN_SYSTEM_THEME_NOT_FOUND, "Thème du design system introuvable."));
-  }
-
-  @ExceptionHandler(ThemeBuiltInException.class)
-  ResponseEntity<ApiError> handleThemeBuiltIn(ThemeBuiltInException exception) {
-    return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(
-            ApiError.of(
-                THEME_BUILT_IN, "Un thème livré avec l'application ne peut pas être supprimé."));
   }
 
   @ExceptionHandler(ThemeDefaultException.class)

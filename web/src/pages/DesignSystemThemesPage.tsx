@@ -269,45 +269,39 @@ function ThemeRowActions({
   onRequestDelete,
 }: ThemeRowActionsProps) {
   const { t } = useI18n();
-  const pendingKind = pendingAction?.key === theme.key ? pendingAction.kind : null;
-  const disabled = pendingAction !== null;
-  const canSetDefault = !theme.isDefault;
-  const canDelete = !theme.builtIn && !theme.isDefault;
-  if (!canSetDefault && !canDelete) {
+  if (theme.isDefault) {
     return null;
   }
+  const pendingKind = pendingAction?.key === theme.key ? pendingAction.kind : null;
+  const disabled = pendingAction !== null;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {canSetDefault && (
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={disabled}
-          aria-label={t('designSystem.setDefaultActionLabel', { label: theme.label })}
-          onClick={() => {
-            onSetDefault(theme);
-          }}
-        >
-          {pendingKind === 'setDefault'
-            ? t('designSystem.setDefaultInProgress')
-            : t('designSystem.setDefaultAction')}
-        </Button>
-      )}
-      {canDelete && (
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          disabled={disabled}
-          aria-label={t('designSystem.deleteActionLabel', { label: theme.label })}
-          onClick={() => {
-            onRequestDelete(theme);
-          }}
-        >
-          {t('designSystem.deleteAction')}
-        </Button>
-      )}
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={disabled}
+        aria-label={t('designSystem.setDefaultActionLabel', { label: theme.label })}
+        onClick={() => {
+          onSetDefault(theme);
+        }}
+      >
+        {pendingKind === 'setDefault'
+          ? t('designSystem.setDefaultInProgress')
+          : t('designSystem.setDefaultAction')}
+      </Button>
+      <Button
+        type="button"
+        variant="destructive"
+        size="sm"
+        disabled={disabled}
+        aria-label={t('designSystem.deleteActionLabel', { label: theme.label })}
+        onClick={() => {
+          onRequestDelete(theme);
+        }}
+      >
+        {t('designSystem.deleteAction')}
+      </Button>
     </div>
   );
 }
@@ -1220,7 +1214,7 @@ export function DesignSystemThemesPage({
   async function handleActionError(error: unknown, action: DesignSystemActionKind): Promise<void> {
     const reason = classifyDesignSystemActionError(error);
     setFeedback({ kind: 'error', messageKey: designSystemActionErrorKey(reason, action) });
-    if (reason === 'themeNotFound' || reason === 'themeBuiltIn' || reason === 'themeDefault') {
+    if (reason === 'themeNotFound' || reason === 'themeDefault') {
       await Promise.all([reloadThemes(), refreshActiveCatalog()]);
     }
   }

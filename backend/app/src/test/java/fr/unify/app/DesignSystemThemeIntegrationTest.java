@@ -831,55 +831,104 @@ class DesignSystemThemeIntegrationTest extends SharedIntegrationTest {
   }
 
   @Test
-  void refusesToDeleteBuiltInOrDefaultThemesWithStableCodes() {
+  void deletesBuiltInThemesExceptTheCurrentDefaultWithStableCodes() {
     createAccount(Profile.ADMINISTRATEUR, ADMIN_SUBJECT, "admin.theme@example.test");
     String token = IDENTITY.tokenFor(ADMIN_SUBJECT);
     String importedKey = insertImportedTheme("00000000-0000-7000-8000-000000000022", "Importé");
-    long before = maxAuditSequence();
+    Map<String, Object> oceanRow = builtInThemeRow("ocean");
+    Map<String, Object> papierRow = builtInThemeRow("papier-encre");
+    try {
+      long before = maxAuditSequence();
 
-    EntityExchangeResult<String> unknown =
-        client
-            .delete()
-            .uri("/api/v1/design-system/themes/inconnu")
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .exchange()
-            .expectStatus()
-            .isNotFound()
-            .expectBody(String.class)
-            .returnResult();
-    assertThat(body(unknown).path("code").asString()).isEqualTo("DESIGN_SYSTEM_THEME_NOT_FOUND");
+      EntityExchangeResult<String> unknown =
+          client
+              .delete()
+              .uri("/api/v1/design-system/themes/inconnu")
+              .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+              .exchange()
+              .expectStatus()
+              .isNotFound()
+              .expectBody(String.class)
+              .returnResult();
+      assertThat(body(unknown).path("code").asString()).isEqualTo("DESIGN_SYSTEM_THEME_NOT_FOUND");
 
-    assertDeleteConflict(token, "ocean", "THEME_BUILT_IN");
-    assertDeleteConflict(token, "papier-encre", "THEME_BUILT_IN");
+      client
+          .delete()
+          .uri("/api/v1/design-system/themes/ocean")
+          .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+          .exchange()
+          .expectStatus()
+          .isNoContent();
+      assertThat(themeCount("ocean")).isZero();
+      JsonNode catalog =
+          body(
+              client
+                  .get()
+                  .uri("/api/v1/design-system/catalog")
+                  .exchange()
+                  .expectStatus()
+                  .isOk()
+                  .expectBody(String.class)
+                  .returnResult());
+      assertThat(fieldValues(catalog.path("themes"), "key")).doesNotContain("ocean");
+      List<AuditEntry> afterOceanDeletion = entriesAfter(before);
+      assertThat(afterOceanDeletion).hasSize(1);
+      AuditEntry oceanAudit = afterOceanDeletion.getFirst();
+      assertThat(oceanAudit.eventType()).isEqualTo(AuditEventType.DESIGN_SYSTEM_THEME_DELETED);
+      assertThat(oceanAudit.details())
+          .containsEntry("themeKey", "ocean")
+          .containsEntry("label", "Océan");
 
-    client
-        .put()
-        .uri("/api/v1/design-system/themes/" + importedKey + "/default")
-        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-        .exchange()
-        .expectStatus()
-        .isNoContent();
-    long beforeDefaultDeletion = maxAuditSequence();
+      assertDeleteConflict(token, "papier-encre", "THEME_DEFAULT");
+      assertThat(themeCount("papier-encre")).isEqualTo(1);
+      assertThat(
+              jdbcTemplate.queryForObject(
+                  "select is_default from design_system_themes where key = 'papier-encre'",
+                  Boolean.class))
+          .isTrue();
+      assertThat(entriesAfter(before)).hasSize(1);
 
-    assertDeleteConflict(token, importedKey, "THEME_DEFAULT");
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "select count(*) from design_system_themes where key = ?",
-                Integer.class,
-                importedKey))
-        .isEqualTo(1);
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "select is_default from design_system_themes where key = ?",
-                Boolean.class,
-                importedKey))
-        .isTrue();
-    assertThat(entriesAfter(beforeDefaultDeletion)).isEmpty();
-    assertThat(entriesAfter(before))
-        .hasSize(1)
-        .allSatisfy(entry ->
-            assertThat(entry.eventType())
-                .isEqualTo(AuditEventType.DESIGN_SYSTEM_DEFAULT_THEME_CHANGED));
+      long beforeDefaultChange = maxAuditSequence();
+      client
+          .put()
+          .uri("/api/v1/design-system/themes/" + importedKey + "/default")
+          .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+          .exchange()
+          .expectStatus()
+          .isNoContent();
+      assertThat(entriesAfter(beforeDefaultChange))
+          .hasSize(1)
+          .allSatisfy(entry ->
+              assertThat(entry.eventType())
+                  .isEqualTo(AuditEventType.DESIGN_SYSTEM_DEFAULT_THEME_CHANGED));
+      long beforeOldDefaultDeletion = maxAuditSequence();
+
+      client
+          .delete()
+          .uri("/api/v1/design-system/themes/papier-encre")
+          .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+          .exchange()
+          .expectStatus()
+          .isNoContent();
+      assertThat(themeCount("papier-encre")).isZero();
+      List<AuditEntry> afterOldDefaultDeletion = entriesAfter(beforeOldDefaultDeletion);
+      assertThat(afterOldDefaultDeletion).hasSize(1);
+      AuditEntry papierAudit = afterOldDefaultDeletion.getFirst();
+      assertThat(papierAudit.eventType()).isEqualTo(AuditEventType.DESIGN_SYSTEM_THEME_DELETED);
+      assertThat(papierAudit.details())
+          .containsEntry("themeKey", "papier-encre")
+          .containsEntry("label", "Papier & Encre");
+
+      assertDeleteConflict(token, importedKey, "THEME_DEFAULT");
+      assertThat(themeCount(importedKey)).isEqualTo(1);
+      assertThat(entriesAfter(beforeOldDefaultDeletion)).hasSize(1);
+    } finally {
+      jdbcTemplate.update("delete from design_system_themes where built_in = false");
+      jdbcTemplate.update(
+          "update design_system_themes set is_default = false where key <> 'papier-encre'");
+      restoreThemeRow(oceanRow);
+      restoreThemeRow(papierRow);
+    }
   }
 
   @Test
@@ -980,6 +1029,13 @@ class DesignSystemThemeIntegrationTest extends SharedIntegrationTest {
           .exchange()
           .expectStatus()
           .is5xxServerError();
+      client
+          .delete()
+          .uri("/api/v1/design-system/themes/ocean")
+          .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+          .exchange()
+          .expectStatus()
+          .is5xxServerError();
     } finally {
       SharedTestInfrastructure.executeAsOwner(
           "DROP TRIGGER IF EXISTS trg_fail_design_system_theme_mutation_audit ON audit_logs");
@@ -997,10 +1053,48 @@ class DesignSystemThemeIntegrationTest extends SharedIntegrationTest {
         .isEqualTo(1);
     assertThat(
             jdbcTemplate.queryForObject(
+                "select count(*) from design_system_themes where key = 'ocean'", Integer.class))
+        .isEqualTo(1);
+    assertThat(
+            jdbcTemplate.queryForObject(
                 "select count(*) from audit_logs where event_type in"
                     + " ('DESIGN_SYSTEM_THEME_DELETED', 'DESIGN_SYSTEM_DEFAULT_THEME_CHANGED')",
                 Integer.class))
         .isZero();
+  }
+
+  private Map<String, Object> builtInThemeRow(String key) {
+    return jdbcTemplate.queryForMap(
+        """
+        select key, label, built_in, is_default, config::text as config
+        from design_system_themes where key = ?
+        """,
+        key);
+  }
+
+  private void restoreThemeRow(Map<String, Object> row) {
+    jdbcTemplate.update(
+        """
+        insert into design_system_themes (key, label, built_in, is_default, config)
+        values (?, ?, ?, ?, ?::jsonb)
+        on conflict (key) do update set
+          label = excluded.label,
+          built_in = excluded.built_in,
+          is_default = excluded.is_default,
+          config = excluded.config
+        """,
+        row.get("key"),
+        row.get("label"),
+        row.get("built_in"),
+        row.get("is_default"),
+        row.get("config"));
+  }
+
+  private int themeCount(String key) {
+    Integer count =
+        jdbcTemplate.queryForObject(
+            "select count(*) from design_system_themes where key = ?", Integer.class, key);
+    return count == null ? 0 : count;
   }
 
   private String insertImportedTheme(String key, String label) {

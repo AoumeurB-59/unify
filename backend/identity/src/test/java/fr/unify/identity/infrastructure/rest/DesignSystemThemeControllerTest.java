@@ -494,22 +494,38 @@ class DesignSystemThemeControllerTest {
   }
 
   @Test
-  void refusesToDeleteBuiltInThemes() {
-    for (String key : List.of("ocean", "papier-encre")) {
-      EntityExchangeResult<String> result =
-          client
-              .delete()
-              .uri("/api/v1/design-system/themes/" + key)
-              .exchange()
-              .expectStatus()
-              .isEqualTo(409)
-              .expectBody(String.class)
-              .returnResult();
+  void deletesABuiltInNonDefaultThemeWithNoContentAndAuditsTheDeletion() {
+    client
+        .delete()
+        .uri("/api/v1/design-system/themes/ocean")
+        .exchange()
+        .expectStatus()
+        .isNoContent();
 
-      assertThat(json.readTree(result.getResponseBody()).path("code").asString())
-          .isEqualTo("THEME_BUILT_IN");
-    }
+    assertThat(requiredPermissions).containsExactly(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
+    assertThat(stored).extracting(DesignSystemTheme::key).containsExactly("papier-encre", "zzz");
+    assertThat(auditEvents).hasSize(1);
+    AuditEvent event = auditEvents.getFirst();
+    assertThat(event.eventType()).isEqualTo(AuditEventType.DESIGN_SYSTEM_THEME_DELETED);
+    assertThat(event.actor()).isEqualTo(SUBJECT);
+    assertThat(event.personId()).isEqualTo(PERSON_ID);
+    assertThat(event.details()).containsEntry("themeKey", "ocean").containsEntry("label", "Océan");
+  }
 
+  @Test
+  void refusesToDeleteTheBuiltInDefaultThemeWithThemeDefaultCode() {
+    EntityExchangeResult<String> result =
+        client
+            .delete()
+            .uri("/api/v1/design-system/themes/papier-encre")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody(String.class)
+            .returnResult();
+
+    assertThat(json.readTree(result.getResponseBody()).path("code").asString())
+        .isEqualTo("THEME_DEFAULT");
     assertThat(stored)
         .extracting(DesignSystemTheme::key)
         .containsExactly("papier-encre", "ocean", "zzz");

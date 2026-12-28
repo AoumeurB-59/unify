@@ -259,7 +259,6 @@ describe('HttpDesignSystemApi', () => {
 
   it('expose les erreurs typées de suppression et de changement de défaut', async () => {
     const cases = [
-      { status: 409, code: 'THEME_BUILT_IN' },
       { status: 409, code: 'THEME_DEFAULT' },
       { status: 404, code: 'DESIGN_SYSTEM_THEME_NOT_FOUND' },
       { status: 403, code: 'ACCESS_DENIED' },
