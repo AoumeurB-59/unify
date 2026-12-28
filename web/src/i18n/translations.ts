@@ -477,6 +477,10 @@ const french = {
   'designSystem.fileReadError': 'Impossible de lire le fichier sélectionné.',
   'designSystem.jsonField': 'Contenu JSON du thème',
   'designSystem.jsonPlaceholder': '{"schemaVersion": 1, ...}',
+  'designSystem.jsonHelpLabel': 'Afficher un exemple de JSON attendu',
+  'designSystem.jsonExampleTitle': 'Exemple de JSON attendu',
+  'designSystem.jsonExampleHint':
+    'Les clés absentes reprennent les valeurs par défaut ; schemaVersion doit valoir 1.',
   'designSystem.jsonRequired': 'Le contenu JSON du thème est obligatoire.',
   'designSystem.diagnosticsTitle': 'Diagnostics du thème',
   'designSystem.diagnosticKey': 'Clé : {key}',
@@ -965,6 +969,10 @@ const arabic: Record<TranslationKey, string> = {
   'designSystem.fileReadError': 'تعذّرت قراءة الملف المحدد.',
   'designSystem.jsonField': 'محتوى JSON للمظهر',
   'designSystem.jsonPlaceholder': '{"schemaVersion": 1, ...}',
+  'designSystem.jsonHelpLabel': 'عرض مثال على JSON المتوقع',
+  'designSystem.jsonExampleTitle': 'مثال على JSON المتوقع',
+  'designSystem.jsonExampleHint':
+    'المفاتيح غير المذكورة تأخذ القيم الافتراضية؛ يجب أن تكون schemaVersion مساوية لـ 1.',
   'designSystem.jsonRequired': 'محتوى JSON للمظهر مطلوب.',
   'designSystem.diagnosticsTitle': 'تشخيصات المظهر',
   'designSystem.diagnosticKey': 'المفتاح: {key}',

@@ -12,6 +12,7 @@ import {
   resetActiveDesignSystem,
   setDesignSystemCatalog,
 } from '../design-system/active';
+import { resolveDesignSystemOverride } from '../design-system/resolve';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
 import { catalogTheme, makeCatalog, resolvedTheme } from '../test/designSystemCatalog';
@@ -509,6 +510,7 @@ describe('internationalisation et accessibilité de la page', () => {
     expect(screen.getByLabelText('عنوان المظهر')).toBeInTheDocument();
     expect(screen.getByLabelText('ملف JSON للمظهر')).toHaveAttribute('type', 'file');
     expect(screen.getByLabelText('محتوى JSON للمظهر')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'عرض مثال على JSON المتوقع' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'استيراد المظهر' })).toBeInTheDocument();
     expect(screen.getAllByText('مظهر مضمّن').length).toBeGreaterThan(0);
     expect(screen.getByText('المظهر الافتراضي')).toBeInTheDocument();
@@ -524,6 +526,25 @@ describe('internationalisation et accessibilité de la page', () => {
     expect(fileInput).toHaveAttribute('type', 'file');
     expect(fileInput).toHaveAttribute('accept', '.json,application/json');
     expect(fileInput).toHaveAccessibleDescription('Format .json uniquement.');
+    expect(fileInput).toHaveClass('cursor-pointer', 'file:cursor-pointer');
+  });
+
+  it('affiche un exemple de JSON attendu valide depuis l’icône d’information', async () => {
+    renderPage();
+    await screen.findByRole('table', { name: 'Thèmes du design system' });
+    const user = userEvent.setup();
+
+    const helpButton = screen.getByRole('button', {
+      name: 'Afficher un exemple de JSON attendu',
+    });
+    await user.hover(helpButton);
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Exemple de JSON attendu');
+    expect(tooltip).toHaveTextContent('schemaVersion');
+    const exampleText = tooltip.querySelector('code')?.textContent ?? '';
+    const resolution = resolveDesignSystemOverride(JSON.parse(exampleText) as unknown);
+    expect(resolution.accepted).toBe(true);
   });
 });
 

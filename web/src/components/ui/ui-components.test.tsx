@@ -66,7 +66,9 @@ describe('Button', () => {
     );
 
     for (const variant of BUTTON_VARIANTS) {
-      expect(screen.getByRole('button', { name: `Variante ${variant}` })).toBeEnabled();
+      expect(screen.getByRole('button', { name: `Variante ${variant}` })).toHaveClass(
+        'cursor-pointer',
+      );
     }
     for (const size of BUTTON_SIZES) {
       expect(screen.getByRole('button', { name: `Taille ${size}` })).toBeEnabled();
