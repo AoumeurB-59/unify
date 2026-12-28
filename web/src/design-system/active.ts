@@ -1,5 +1,6 @@
 import { EMPTY_DESIGN_SYSTEM_CATALOG } from './catalog';
 import { DEFAULT_DESIGN_SYSTEM } from './defaults';
+import { applyCatalogFonts, resetFontRegistry } from './fonts';
 import type { DesignSystemCatalog, ResolvedDesignSystem } from './types';
 
 export interface DesignSystemBootstrapState {
@@ -38,12 +39,14 @@ export function getDesignSystemBootstrap(): DesignSystemBootstrapState {
 
 export function setDesignSystemBootstrap(state: DesignSystemBootstrapState): void {
   bootstrapState = state;
+  applyCatalogFonts(state.catalog.fonts);
   notifyBootstrapListeners();
 }
 
 /** Remplace le catalogue actif en mémoire et notifie les abonnés (ThemeProvider). */
 export function setDesignSystemCatalog(catalog: DesignSystemCatalog): void {
   bootstrapState = { ...bootstrapState, catalog };
+  applyCatalogFonts(catalog.fonts);
   notifyBootstrapListeners();
 }
 
@@ -59,4 +62,5 @@ export function subscribeDesignSystemBootstrap(
 export function resetActiveDesignSystem(): void {
   activeDesignSystem = DEFAULT_DESIGN_SYSTEM;
   bootstrapState = DEFAULT_BOOTSTRAP_STATE;
+  resetFontRegistry();
 }

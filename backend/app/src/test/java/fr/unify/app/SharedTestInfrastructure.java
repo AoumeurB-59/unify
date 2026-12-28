@@ -110,6 +110,7 @@ final class SharedTestInfrastructure {
   }
 
   static void resetDatabase() {
+    OWNER_JDBC.update("delete from design_system_fonts");
     OWNER_JDBC.update("delete from design_system_themes where built_in = false");
     OWNER_JDBC.update(
         "update design_system_themes set is_default = false where key <> 'papier-encre' and is_default");

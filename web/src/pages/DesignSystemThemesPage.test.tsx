@@ -226,6 +226,44 @@ describe('liste des thèmes du design system', () => {
 });
 
 describe('import d’un thème par collage', () => {
+  it('valide et prévisualise un thème référençant une police importée du catalogue actif', async () => {
+    setDesignSystemCatalog(
+      makeCatalog(
+        [
+          catalogTheme({
+            key: 'papier-encre',
+            label: 'Papier & Encre',
+            isDefault: true,
+          }),
+        ],
+        'papier-encre',
+        [
+          {
+            key: 'manrope',
+            label: 'Manrope',
+            category: 'latin',
+            builtIn: false,
+            version: '3f2a9c1b7de4',
+          },
+        ],
+      ),
+    );
+    const { api } = renderPage();
+    await waitForThemes(api);
+    const config = { schemaVersion: 1, typography: { latin: 'manrope' } };
+    await fillValidForm('Police importée', JSON.stringify(config));
+
+    expect(screen.queryByText('Diagnostics du thème')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Importer le thème' }));
+
+    await waitFor(() => {
+      expect(api.importTheme).toHaveBeenCalledWith(ACCESS_TOKEN, {
+        label: 'Police importée',
+        config,
+      });
+    });
+  });
+
   it('importe un JSON collé valide, ajoute le thème à la liste et affiche un statut', async () => {
     const { api } = renderPage();
     await waitForThemes(api);

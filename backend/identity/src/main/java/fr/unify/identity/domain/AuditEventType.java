@@ -26,7 +26,9 @@ public enum AuditEventType {
   PASSWORD_RESET,
   DESIGN_SYSTEM_THEME_IMPORTED,
   DESIGN_SYSTEM_THEME_DELETED,
-  DESIGN_SYSTEM_DEFAULT_THEME_CHANGED;
+  DESIGN_SYSTEM_DEFAULT_THEME_CHANGED,
+  DESIGN_SYSTEM_FONT_UPLOADED,
+  DESIGN_SYSTEM_FONT_DELETED;
 
   /** Indique si le type provient du flux entrant des événements d'authentification Keycloak. */
   public boolean isAuthenticationEvent() {

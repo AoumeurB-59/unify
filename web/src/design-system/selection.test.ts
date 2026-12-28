@@ -96,7 +96,7 @@ describe('résolution du thème effectif', () => {
 
   it('retrouve le thème par défaut marqué isDefault si la clé déclarée est absente', () => {
     const flagged = resolveThemeSelection(
-      { defaultThemeKey: 'disparu', themes: [defaultTheme, foret] },
+      { defaultThemeKey: 'disparu', themes: [defaultTheme, foret], fonts: [] },
       fallbackConfig,
       null,
     );
@@ -105,7 +105,7 @@ describe('résolution du thème effectif', () => {
     expect(flagged.config.shape.radius).toBe(0.5);
 
     const missing = resolveThemeSelection(
-      { defaultThemeKey: 'disparu', themes: [foret] },
+      { defaultThemeKey: 'disparu', themes: [foret], fonts: [] },
       fallbackConfig,
       null,
     );
@@ -115,7 +115,11 @@ describe('résolution du thème effectif', () => {
   });
 
   it('utilise le choix personnel même sans thème par défaut', () => {
-    const catalogWithoutDefault: DesignSystemCatalog = { defaultThemeKey: null, themes: [foret] };
+    const catalogWithoutDefault: DesignSystemCatalog = {
+      defaultThemeKey: null,
+      themes: [foret],
+      fonts: [],
+    };
     const selection = resolveThemeSelection(catalogWithoutDefault, fallbackConfig, 'foret');
 
     expect(selection.selectedThemeKey).toBe('foret');

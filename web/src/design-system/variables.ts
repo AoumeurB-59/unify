@@ -1,4 +1,5 @@
-import { FONT_CATALOG } from './fonts';
+import { DEFAULT_TYPOGRAPHY } from './defaults';
+import { getFontDefinition } from './fonts';
 import type { DesignSystemLanguage, ResolvedDesignSystem, ThemeName, ThemeTokens } from './types';
 
 export type CssVariable = [name: string, value: string];
@@ -28,14 +29,18 @@ const PALETTE_VARIABLES: readonly [string, (tokens: ThemeTokens) => string][] = 
   ['--color-info-surface', (tokens) => tokens.semantic.infoSurface],
 ];
 
+function fontStack(key: string, fallbackKey: string): string {
+  return getFontDefinition(key)?.stack ?? getFontDefinition(fallbackKey)?.stack ?? 'sans-serif';
+}
+
 function typographyVariables(
   config: ResolvedDesignSystem,
   language: DesignSystemLanguage,
 ): CssVariable[] {
   const { typography } = config;
-  const latinStack = FONT_CATALOG[typography.latin].stack;
-  const arabicStack = FONT_CATALOG[typography.arabic].stack;
-  const monoStack = FONT_CATALOG[typography.mono].stack;
+  const latinStack = fontStack(typography.latin, DEFAULT_TYPOGRAPHY.latin);
+  const arabicStack = fontStack(typography.arabic, DEFAULT_TYPOGRAPHY.arabic);
+  const monoStack = fontStack(typography.mono, DEFAULT_TYPOGRAPHY.mono);
   return [
     ['--font-family-base', language === 'ar' ? arabicStack : latinStack],
     ['--font-family-latin', latinStack],

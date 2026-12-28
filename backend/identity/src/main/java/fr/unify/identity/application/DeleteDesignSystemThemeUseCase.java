@@ -51,7 +51,7 @@ public class DeleteDesignSystemThemeUseCase {
       throw new DesignSystemThemeNotFoundException(key);
     }
     auditLog.record(
-        DesignSystemThemeAudit.event(
+        DesignSystemAudit.event(
             currentSubject,
             accounts,
             AuditEventType.DESIGN_SYSTEM_THEME_DELETED,

@@ -50,7 +50,7 @@ public class SetDefaultDesignSystemThemeUseCase {
     Map<String, String> details =
         Map.of("fromThemeKey", previousDefaultKey, "toThemeKey", target.key());
     auditLog.record(
-        DesignSystemThemeAudit.event(
+        DesignSystemAudit.event(
             currentSubject, accounts, AuditEventType.DESIGN_SYSTEM_DEFAULT_THEME_CHANGED, details));
   }
 }

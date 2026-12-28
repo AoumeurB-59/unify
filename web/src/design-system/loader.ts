@@ -1,4 +1,5 @@
 import { DEFAULT_DESIGN_SYSTEM } from './defaults';
+import { BUILT_IN_FONT_LOOKUP } from './fonts';
 import { resolveDesignSystemOverride } from './resolve';
 import type { DesignSystemIssue, DesignSystemLoadResult } from './types';
 
@@ -48,7 +49,7 @@ export function parseDesignSystemOverrideJson(text: string): DesignSystemLoadRes
       },
     ]);
   }
-  const resolution = resolveDesignSystemOverride(raw);
+  const resolution = resolveDesignSystemOverride(raw, { fonts: BUILT_IN_FONT_LOOKUP });
   if (!resolution.accepted) {
     return invalidResult(resolution.issues);
   }

@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.DeleteDesignSystemThemeUseCase;
+import fr.unify.identity.application.DesignSystemFontRepository;
 import fr.unify.identity.application.DesignSystemThemeFieldError;
 import fr.unify.identity.application.DesignSystemThemeImportPayload;
 import fr.unify.identity.application.DesignSystemThemeRepository;
 import fr.unify.identity.application.ImportDesignSystemThemeUseCase;
+import fr.unify.identity.application.ListDesignSystemFontsUseCase;
 import fr.unify.identity.application.ListDesignSystemThemesUseCase;
 import fr.unify.identity.application.SetDefaultDesignSystemThemeUseCase;
 import fr.unify.identity.application.UserAccountRepository;
@@ -172,6 +174,40 @@ class DesignSystemThemeControllerTest {
         };
     ListDesignSystemThemesUseCase listUseCase =
         new ListDesignSystemThemesUseCase(repository, authorization);
+    DesignSystemFontRepository fontRepository =
+        new DesignSystemFontRepository() {
+          @Override
+          public List<fr.unify.identity.domain.DesignSystemFont> findAll() {
+            return List.of();
+          }
+
+          @Override
+          public Optional<fr.unify.identity.domain.DesignSystemFont> findByKey(String key) {
+            return Optional.empty();
+          }
+
+          @Override
+          public Optional<fr.unify.identity.domain.DesignSystemFontFile> findFileByKey(String key) {
+            return Optional.empty();
+          }
+
+          @Override
+          public boolean existsByKey(String key) {
+            return false;
+          }
+
+          @Override
+          public boolean existsByLabelIgnoreCase(String label) {
+            return false;
+          }
+
+          @Override
+          public void save(fr.unify.identity.domain.DesignSystemFont font, byte[] content) {
+            throw new AssertionError("aucun enregistrement de police attendu");
+          }
+        };
+    ListDesignSystemFontsUseCase listFontsUseCase =
+        new ListDesignSystemFontsUseCase(fontRepository, authorization);
     ImportDesignSystemThemeUseCase importUseCase =
         new ImportDesignSystemThemeUseCase(
             repository,
@@ -189,7 +225,7 @@ class DesignSystemThemeControllerTest {
     client =
         RestTestClient.bindToController(
                 new DesignSystemThemeController(
-                    listUseCase, importUseCase, setDefaultUseCase, deleteUseCase))
+                    listUseCase, listFontsUseCase, importUseCase, setDefaultUseCase, deleteUseCase))
             .configureServer(builder ->
                 builder.setControllerAdvice(
                     new IdentityExceptionHandler(), new ApiExceptionHandler()))

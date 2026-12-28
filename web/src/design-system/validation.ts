@@ -1,6 +1,6 @@
 import { contrastRatio, isHexColor } from './color';
 import { DESIGN_SYSTEM_SCHEMA_VERSION } from './defaults';
-import { FONT_CATALOG, SUPPORTED_HEADING_WEIGHTS, isFontKey, isFontKeyForCategory } from './fonts';
+import { MERGED_FONT_LOOKUP, SUPPORTED_HEADING_WEIGHTS, type FontLookup } from './fonts';
 import type {
   BrandOverride,
   DesignSystemIssue,
@@ -55,6 +55,10 @@ export interface ValidationResult {
   valid: boolean;
   override: DesignSystemOverride;
   issues: DesignSystemIssue[];
+}
+
+export interface ValidationOptions {
+  fonts?: FontLookup;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -171,6 +175,7 @@ function validateFontField(
   record: Record<string, unknown>,
   field: (typeof FONT_FIELDS)[number],
   issues: DesignSystemIssue[],
+  fonts: FontLookup,
 ): FontKey | undefined {
   if (!Object.hasOwn(record, field)) {
     return undefined;
@@ -181,8 +186,9 @@ function validateFontField(
     issues.push(issue('invalid-type', keyPath, `${keyPath} doit être une clé de police`));
     return undefined;
   }
-  if (!isFontKey(value)) {
-    const known = Object.keys(FONT_CATALOG).join(', ');
+  const definition = fonts.get(value);
+  if (definition === undefined) {
+    const known = fonts.keys().join(', ');
     issues.push(
       issue(
         'unknown-font',
@@ -192,7 +198,7 @@ function validateFontField(
     );
     return undefined;
   }
-  if (!isFontKeyForCategory(value, field)) {
+  if (definition.category !== field) {
     issues.push(
       issue(
         'font-category-mismatch',
@@ -263,6 +269,7 @@ function validateHeadingWeight(
 function validateTypography(
   raw: unknown,
   issues: DesignSystemIssue[],
+  fonts: FontLookup,
 ): TypographyOverride | undefined {
   if (raw === undefined) {
     return undefined;
@@ -274,7 +281,7 @@ function validateTypography(
   collectUnknownKeys(raw, TYPOGRAPHY_KEYS, 'typography', issues);
   const result: TypographyOverride = {};
   for (const field of FONT_FIELDS) {
-    const value = validateFontField(raw, field, issues);
+    const value = validateFontField(raw, field, issues, fonts);
     if (value !== undefined) {
       result[field] = value;
     }
@@ -333,16 +340,20 @@ function validateSchemaVersion(
   override.schemaVersion = value;
 }
 
-export function validateDesignSystemOverride(raw: unknown): ValidationResult {
+export function validateDesignSystemOverride(
+  raw: unknown,
+  options: ValidationOptions = {},
+): ValidationResult {
   const issues: DesignSystemIssue[] = [];
   if (!isRecord(raw)) {
     issues.push(issue('invalid-root', '$', 'La surcharge doit être un objet JSON'));
     return { valid: false, override: {}, issues };
   }
+  const fonts = options.fonts ?? MERGED_FONT_LOOKUP;
   collectUnknownKeys(raw, TOP_LEVEL_KEYS, '', issues);
   const override: DesignSystemOverride = {};
   validateSchemaVersion(raw, override, issues);
-  const typography = validateTypography(raw.typography, issues);
+  const typography = validateTypography(raw.typography, issues, fonts);
   if (typography !== undefined) {
     override.typography = typography;
   }

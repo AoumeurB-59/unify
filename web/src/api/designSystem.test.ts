@@ -5,8 +5,10 @@ import {
   DesignSystemApiError,
   HttpDesignSystemApi,
   parseDesignSystemCatalogResponse,
+  parseDesignSystemFont,
   parseDesignSystemTheme,
   parseDesignSystemThemeList,
+  type DesignSystemFont,
   type DesignSystemTheme,
   type FetchLike,
 } from './designSystem';
@@ -17,6 +19,14 @@ const THEME: DesignSystemTheme = {
   builtIn: true,
   isDefault: false,
   config: { schemaVersion: 1, shape: { radius: 0.5 } },
+};
+
+const FONT: DesignSystemFont = {
+  key: 'manrope',
+  label: 'Manrope',
+  category: 'latin',
+  builtIn: false,
+  version: '3f2a9c1b7de4',
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -40,6 +50,36 @@ describe('parsing des thèmes du design system', () => {
       defaultThemeKey: null,
       themes: [],
     });
+  });
+
+  it('lit les polices d’un catalogue enrichi et reste rétrocompatible sans champ fonts', () => {
+    expect(parseDesignSystemFont(FONT)).toEqual(FONT);
+    expect(
+      parseDesignSystemCatalogResponse({
+        defaultThemeKey: 'ocean',
+        themes: [THEME],
+        fonts: [FONT],
+      }),
+    ).toEqual({ defaultThemeKey: 'ocean', themes: [THEME], fonts: [FONT] });
+    expect(() => parseDesignSystemFont({ ...FONT, category: 'cyrillique' })).toThrow(
+      DesignSystemApiError,
+    );
+    expect(() => parseDesignSystemFont({ ...FONT, version: 1 })).toThrow(DesignSystemApiError);
+    expect(
+      parseDesignSystemCatalogResponse({
+        defaultThemeKey: null,
+        themes: [],
+        fonts: [
+          FONT,
+          { ...FONT, key: 'Bad_Key' },
+          { ...FONT, key: 'autre', category: 'cyrillique' },
+          'pas un objet',
+        ],
+      }),
+    ).toEqual({ defaultThemeKey: null, themes: [], fonts: [FONT] });
+    expect(
+      parseDesignSystemCatalogResponse({ defaultThemeKey: null, themes: [], fonts: {} }),
+    ).toEqual({ defaultThemeKey: null, themes: [] });
   });
 
   it('rejette les formes invalides', () => {
@@ -68,12 +108,14 @@ describe('HttpDesignSystemApi', () => {
   it('consulte le catalogue public sans jeton', async () => {
     const fetchImpl = vi
       .fn<FetchLike>()
-      .mockResolvedValue(jsonResponse({ defaultThemeKey: 'ocean', themes: [THEME] }));
+      .mockResolvedValue(
+        jsonResponse({ defaultThemeKey: 'ocean', themes: [THEME], fonts: [FONT] }),
+      );
     const api = new HttpDesignSystemApi('http://api.test/', fetchImpl);
 
     const catalog = await api.getCatalog();
 
-    expect(catalog).toEqual({ defaultThemeKey: 'ocean', themes: [THEME] });
+    expect(catalog).toEqual({ defaultThemeKey: 'ocean', themes: [THEME], fonts: [FONT] });
     expect(fetchImpl).toHaveBeenCalledWith(`http://api.test${DESIGN_SYSTEM_CATALOG_PATH}`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
