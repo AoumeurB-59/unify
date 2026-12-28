@@ -14,11 +14,12 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { ErrorPanel } from '@/components/patterns/error-panel';
 import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
 import { PageHeader } from '@/components/patterns/page-header';
-import { PaletteIcon } from 'lucide-react';
+import { InfoIcon, PaletteIcon } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type SubmitEvent } from 'react';
 import {
   parseDesignSystemThemeList,
@@ -45,6 +46,16 @@ import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/translations';
 
 const LABEL_MAX_LENGTH = 100;
+
+const JSON_THEME_EXAMPLE = `{
+  "schemaVersion": 1,
+  "typography": { "latin": "inter", "arabic": "cairo", "baseSize": 16 },
+  "shape": { "radius": 0.5 },
+  "light": {
+    "brand": { "primary": "#0B6E99", "onPrimary": "#FFFFFF" },
+    "neutral": { "background": "#F2F7FA", "text": "#0C1F2C" }
+  }
+}`;
 
 type ListState =
   | { status: 'loading' }
@@ -572,7 +583,7 @@ function ImportThemeForm({ designSystemApi, accessToken, onImported }: ImportThe
             accept=".json,application/json"
             aria-invalid={invalidFlag(fileError)}
             aria-describedby={describedBy(`${fileId}-error`, fileError) ?? `${fileId}-hint`}
-            className="file:me-3 file:font-semibold"
+            className="cursor-pointer py-1 file:me-3 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-secondary file:px-3 file:py-1 file:text-sm file:font-semibold file:text-secondary-foreground file:shadow-xs hover:file:bg-secondary/80"
             onChange={(event) => {
               void handleFileChange(event.target.files?.[0]);
             }}
@@ -583,7 +594,36 @@ function ImportThemeForm({ designSystemApi, accessToken, onImported }: ImportThe
           <FormFieldError id={`${fileId}-error`} message={fileError} />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={jsonId}>{t('designSystem.jsonField')}</Label>
+          <div className="flex items-center gap-1">
+            <Label htmlFor={jsonId}>{t('designSystem.jsonField')}</Label>
+            <TooltipProvider delayDuration={0}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="-my-0.5 size-4 min-h-0 rounded-full p-0 text-muted-foreground hover:text-foreground"
+                    aria-label={t('designSystem.jsonHelpLabel')}
+                  >
+                    <InfoIcon className="size-4" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-lg text-xs leading-relaxed">
+                  <p className="m-0 mb-1.5 font-semibold">{t('designSystem.jsonExampleTitle')}</p>
+                  <pre
+                    className="m-0 overflow-x-auto rounded-md border border-border bg-secondary p-2 text-start font-mono text-[11px] leading-snug"
+                    dir="ltr"
+                  >
+                    <code>{JSON_THEME_EXAMPLE}</code>
+                  </pre>
+                  <p className="m-0 mt-1.5 text-muted-foreground">
+                    {t('designSystem.jsonExampleHint')}
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </div>
           <Textarea
             id={jsonId}
             name="config"
