@@ -1,0 +1,27 @@
+#!/bin/sh
+# Actualise le tableau de bord local après chaque merge/pull sur `main`.
+# Installation : node dashboard/setup-hooks.mjs (configure core.hooksPath = .githooks).
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+
+if [ "$branch" != "main" ]; then
+  exit 0
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "[dashboard] node introuvable : tableau de bord non actualisé." >&2
+  exit 0
+fi
+
+echo "[dashboard] Merge sur main détecté : actualisation du tableau de bord…"
+if ! node "$root/dashboard/generate.mjs"; then
+  echo "[dashboard] Échec de l'actualisation. Relance manuelle : node dashboard/generate.mjs" >&2
+  exit 0
+fi
+
+if ! git -C "$root" diff --quiet -- dashboard/data.js 2>/dev/null; then
+  echo "[dashboard] dashboard/data.js actualisé. Pense à le commiter pour le versionner."
+fi
+
+exit 0
