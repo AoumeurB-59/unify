@@ -14,17 +14,21 @@ import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.DeactivateAccountUseCase;
 import fr.unify.identity.application.DeleteDesignSystemThemeUseCase;
 import fr.unify.identity.application.DeleteUserAccountUseCase;
+import fr.unify.identity.application.DesignSystemFontRepository;
 import fr.unify.identity.application.DesignSystemThemeImportParser;
 import fr.unify.identity.application.DesignSystemThemeRepository;
 import fr.unify.identity.application.EmailChangeRequestRepository;
+import fr.unify.identity.application.GetDesignSystemFontFileUseCase;
 import fr.unify.identity.application.GetMyProfileUseCase;
 import fr.unify.identity.application.GetPermissionMatrixUseCase;
 import fr.unify.identity.application.GetUserAccountUseCase;
 import fr.unify.identity.application.IdentityAuthorizationService;
 import fr.unify.identity.application.IdentityProviderPort;
+import fr.unify.identity.application.ImportDesignSystemFontUseCase;
 import fr.unify.identity.application.ImportDesignSystemThemeUseCase;
 import fr.unify.identity.application.InviteUserAccountUseCase;
 import fr.unify.identity.application.ListAuditEntriesUseCase;
+import fr.unify.identity.application.ListDesignSystemFontsUseCase;
 import fr.unify.identity.application.ListDesignSystemThemesUseCase;
 import fr.unify.identity.application.ListMyLoginHistoryUseCase;
 import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
@@ -473,5 +477,27 @@ public class IdentityConfiguration {
       AuditLogRecorder auditLog) {
     return new DeleteDesignSystemThemeUseCase(
         themes, authorization, currentSubject, accounts, auditLog);
+  }
+
+  @Bean
+  ListDesignSystemFontsUseCase listDesignSystemFontsUseCase(
+      DesignSystemFontRepository fonts, AuthorizationPort authorization) {
+    return new ListDesignSystemFontsUseCase(fonts, authorization);
+  }
+
+  @Bean
+  ImportDesignSystemFontUseCase importDesignSystemFontUseCase(
+      DesignSystemFontRepository fonts,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      UserAccountRepository accounts,
+      AuditLogRecorder auditLog) {
+    return new ImportDesignSystemFontUseCase(
+        fonts, authorization, currentSubject, accounts, auditLog);
+  }
+
+  @Bean
+  GetDesignSystemFontFileUseCase getDesignSystemFontFileUseCase(DesignSystemFontRepository fonts) {
+    return new GetDesignSystemFontFileUseCase(fonts);
   }
 }

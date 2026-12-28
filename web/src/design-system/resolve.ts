@@ -9,7 +9,11 @@ import type {
   ThemeOverride,
   ThemeTokens,
 } from './types';
-import { validateDesignSystemConfig, validateDesignSystemOverride } from './validation';
+import {
+  validateDesignSystemConfig,
+  validateDesignSystemOverride,
+  type ValidationOptions,
+} from './validation';
 
 function resolveOnToken(
   baseColor: string,
@@ -73,8 +77,11 @@ export interface OverrideResolution {
   issues: DesignSystemIssue[];
 }
 
-export function resolveDesignSystemOverride(raw: unknown): OverrideResolution {
-  const validation = validateDesignSystemOverride(raw);
+export function resolveDesignSystemOverride(
+  raw: unknown,
+  options: ValidationOptions = {},
+): OverrideResolution {
+  const validation = validateDesignSystemOverride(raw, options);
   if (!validation.valid) {
     return { config: DEFAULT_DESIGN_SYSTEM, accepted: false, issues: validation.issues };
   }

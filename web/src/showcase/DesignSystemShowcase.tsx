@@ -61,7 +61,7 @@ import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
 import { PageHeader } from '@/components/patterns/page-header';
 import { StatTile } from '@/components/patterns/stat-tile';
 import { getActiveDesignSystem } from '@/design-system/active';
-import { FONT_CATALOG } from '@/design-system/fonts';
+import { getFontDefinitionOrDefault } from '@/design-system/fonts';
 import type { ResolvedDesignSystem, ThemeTokens } from '@/design-system/types';
 import { useI18n } from '@/i18n/I18nProvider';
 import { CreditCardIcon, PlusIcon, UsersIcon } from 'lucide-react';
@@ -221,9 +221,9 @@ function FontSampleCard({
 
 function TypographySection({ text, config }: { text: ShowcaseText; config: ResolvedDesignSystem }) {
   const { typography } = config;
-  const latinFont = FONT_CATALOG[typography.latin];
-  const arabicFont = FONT_CATALOG[typography.arabic];
-  const monoFont = FONT_CATALOG[typography.mono];
+  const latinFont = getFontDefinitionOrDefault(typography.latin, 'latin');
+  const arabicFont = getFontDefinitionOrDefault(typography.arabic, 'arabic');
+  const monoFont = getFontDefinitionOrDefault(typography.mono, 'mono');
   return (
     <Section
       id="showcase-typography"

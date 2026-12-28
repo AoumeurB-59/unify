@@ -28,6 +28,7 @@ public class SecurityConfiguration {
       List.of(
           "/api/v1/health",
           "/api/v1/design-system/catalog",
+          "/api/v1/design-system/fonts/*/file",
           "/api/v1/email-changes/confirm",
           "/actuator/health",
           "/actuator/health/**",

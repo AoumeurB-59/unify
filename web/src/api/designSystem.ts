@@ -15,9 +15,20 @@ export interface DesignSystemTheme {
   config: Record<string, unknown>;
 }
 
+export type DesignSystemFontCategory = 'latin' | 'arabic' | 'mono';
+
+export interface DesignSystemFont {
+  key: string;
+  label: string;
+  category: DesignSystemFontCategory;
+  builtIn: boolean;
+  version: string;
+}
+
 export interface DesignSystemCatalogResponse {
   defaultThemeKey: string | null;
   themes: DesignSystemTheme[];
+  fonts?: DesignSystemFont[];
 }
 
 export interface ImportDesignSystemThemeInput {
@@ -106,6 +117,50 @@ export function parseDesignSystemThemeList(value: unknown): DesignSystemTheme[] 
   return (value as unknown[]).map((item) => parseDesignSystemTheme(item));
 }
 
+const FONT_KEY_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+
+function isValidFontKey(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 100 &&
+    FONT_KEY_PATTERN.test(value)
+  );
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isFontCategory(value: unknown): value is DesignSystemFontCategory {
+  return value === 'latin' || value === 'arabic' || value === 'mono';
+}
+
+function parseDesignSystemFontOrNull(value: unknown): DesignSystemFont | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { key, label, category, builtIn, version } = value;
+  if (
+    !isValidFontKey(key) ||
+    !isNonEmptyString(label) ||
+    !isFontCategory(category) ||
+    typeof builtIn !== 'boolean' ||
+    !isNonEmptyString(version)
+  ) {
+    return null;
+  }
+  return { key, label: label.trim(), category, builtIn, version: version.trim() };
+}
+
+export function parseDesignSystemFont(value: unknown): DesignSystemFont {
+  const font = parseDesignSystemFontOrNull(value);
+  if (font === null) {
+    throw invalidResponse();
+  }
+  return font;
+}
+
 export function parseDesignSystemCatalogResponse(value: unknown): DesignSystemCatalogResponse {
   if (!isRecord(value)) {
     throw invalidResponse();
@@ -118,10 +173,21 @@ export function parseDesignSystemCatalogResponse(value: unknown): DesignSystemCa
   if (!Array.isArray(themes)) {
     throw invalidResponse();
   }
-  return {
+  const result: DesignSystemCatalogResponse = {
     defaultThemeKey,
     themes: (themes as unknown[]).map((item) => parseDesignSystemTheme(item)),
   };
+  if (Array.isArray(value.fonts)) {
+    const fonts: DesignSystemFont[] = [];
+    for (const item of value.fonts as unknown[]) {
+      const font = parseDesignSystemFontOrNull(item);
+      if (font !== null) {
+        fonts.push(font);
+      }
+    }
+    result.fonts = fonts;
+  }
+  return result;
 }
 
 async function toApiError(response: Response): Promise<DesignSystemApiError> {

@@ -5,8 +5,12 @@ import fr.unify.identity.application.AccountAlreadyDisabledException;
 import fr.unify.identity.application.AccountNotFoundException;
 import fr.unify.identity.application.AccountSubjectConflictException;
 import fr.unify.identity.application.AccountValidationException;
+import fr.unify.identity.application.DesignSystemFontNotFoundException;
+import fr.unify.identity.application.DesignSystemFontValidationException;
 import fr.unify.identity.application.DesignSystemThemeNotFoundException;
 import fr.unify.identity.application.DesignSystemThemeValidationException;
+import fr.unify.identity.application.FontKeyAlreadyExistsException;
+import fr.unify.identity.application.FontLabelAlreadyExistsException;
 import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.InvalidEmailChangeTokenException;
 import fr.unify.identity.application.InvitationAlreadyAcceptedException;
@@ -29,6 +33,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 
 /** Traduit les erreurs du contexte identité en codes stables et statuts HTTP. */
 @RestControllerAdvice
@@ -54,6 +60,9 @@ public class IdentityExceptionHandler {
   public static final String DESIGN_SYSTEM_THEME_NOT_FOUND = "DESIGN_SYSTEM_THEME_NOT_FOUND";
   public static final String THEME_BUILT_IN = "THEME_BUILT_IN";
   public static final String THEME_DEFAULT = "THEME_DEFAULT";
+  public static final String FONT_KEY_ALREADY_EXISTS = "FONT_KEY_ALREADY_EXISTS";
+  public static final String FONT_LABEL_ALREADY_EXISTS = "FONT_LABEL_ALREADY_EXISTS";
+  public static final String DESIGN_SYSTEM_FONT_NOT_FOUND = "DESIGN_SYSTEM_FONT_NOT_FOUND";
 
   @ExceptionHandler(AccountNotFoundException.class)
   ResponseEntity<ApiError> handleNotFound(AccountNotFoundException exception) {
@@ -203,6 +212,53 @@ public class IdentityExceptionHandler {
   private static ResponseEntity<ApiError> validationError(List<ApiError.FieldError> details) {
     return ResponseEntity.badRequest()
         .body(new ApiError(VALIDATION_ERROR, "La requête contient des champs invalides.", details));
+  }
+
+  @ExceptionHandler(DesignSystemFontValidationException.class)
+  ResponseEntity<ApiError> handleDesignSystemFontValidation(
+      DesignSystemFontValidationException exception) {
+    return validationError(
+        exception.errors().stream()
+            .map(error -> new ApiError.FieldError(error.field(), error.code()))
+            .toList());
+  }
+
+  @ExceptionHandler(FontKeyAlreadyExistsException.class)
+  ResponseEntity<ApiError> handleFontKeyAlreadyExists(FontKeyAlreadyExistsException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                FONT_KEY_ALREADY_EXISTS, "Une police du catalogue utilise déjà cette clé."));
+  }
+
+  @ExceptionHandler(FontLabelAlreadyExistsException.class)
+  ResponseEntity<ApiError> handleFontLabelAlreadyExists(FontLabelAlreadyExistsException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                FONT_LABEL_ALREADY_EXISTS, "Une police du catalogue utilise déjà ce libellé."));
+  }
+
+  @ExceptionHandler(DesignSystemFontNotFoundException.class)
+  ResponseEntity<ApiError> handleDesignSystemFontNotFound(
+      DesignSystemFontNotFoundException exception) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(ApiError.of(DESIGN_SYSTEM_FONT_NOT_FOUND, "Police du design system introuvable."));
+  }
+
+  @ExceptionHandler(MaxUploadSizeExceededException.class)
+  ResponseEntity<ApiError> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException exception) {
+    return validationError(List.of(new ApiError.FieldError("file", "FILE_TOO_LARGE")));
+  }
+
+  @ExceptionHandler(MultipartException.class)
+  ResponseEntity<ApiError> handleMultipartException(MultipartException exception) {
+    return validationError(
+        List.of(
+            new ApiError.FieldError("key", "REQUIRED"),
+            new ApiError.FieldError("label", "REQUIRED"),
+            new ApiError.FieldError("category", "REQUIRED"),
+            new ApiError.FieldError("file", "REQUIRED")));
   }
 
   @ExceptionHandler(ThemeLabelAlreadyExistsException.class)

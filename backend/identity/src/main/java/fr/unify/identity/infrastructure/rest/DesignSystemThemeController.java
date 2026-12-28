@@ -2,6 +2,7 @@ package fr.unify.identity.infrastructure.rest;
 
 import fr.unify.identity.application.DeleteDesignSystemThemeUseCase;
 import fr.unify.identity.application.ImportDesignSystemThemeUseCase;
+import fr.unify.identity.application.ListDesignSystemFontsUseCase;
 import fr.unify.identity.application.ListDesignSystemThemesUseCase;
 import fr.unify.identity.application.SetDefaultDesignSystemThemeUseCase;
 import fr.unify.shared.infrastructure.rest.ApiError;
@@ -34,17 +35,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class DesignSystemThemeController {
 
   private final ListDesignSystemThemesUseCase listDesignSystemThemes;
+  private final ListDesignSystemFontsUseCase listDesignSystemFonts;
   private final ImportDesignSystemThemeUseCase importTheme;
   private final SetDefaultDesignSystemThemeUseCase setDefaultThemeUseCase;
   private final DeleteDesignSystemThemeUseCase deleteThemeUseCase;
 
   public DesignSystemThemeController(
       ListDesignSystemThemesUseCase listDesignSystemThemes,
+      ListDesignSystemFontsUseCase listDesignSystemFonts,
       ImportDesignSystemThemeUseCase importTheme,
       SetDefaultDesignSystemThemeUseCase setDefaultTheme,
       DeleteDesignSystemThemeUseCase deleteTheme) {
     this.listDesignSystemThemes =
         Objects.requireNonNull(listDesignSystemThemes, "listDesignSystemThemes");
+    this.listDesignSystemFonts =
+        Objects.requireNonNull(listDesignSystemFonts, "listDesignSystemFonts");
     this.importTheme = Objects.requireNonNull(importTheme, "importTheme");
     this.setDefaultThemeUseCase = Objects.requireNonNull(setDefaultTheme, "setDefaultTheme");
     this.deleteThemeUseCase = Objects.requireNonNull(deleteTheme, "deleteTheme");
@@ -68,7 +73,8 @@ public class DesignSystemThemeController {
   })
   @GetMapping("/catalog")
   public DesignSystemCatalogResponse catalog() {
-    return DesignSystemCatalogResponse.from(listDesignSystemThemes.publicCatalog());
+    return DesignSystemCatalogResponse.from(
+        listDesignSystemThemes.publicCatalog(), listDesignSystemFonts.publicFonts());
   }
 
   @Operation(

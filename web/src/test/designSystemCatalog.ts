@@ -1,6 +1,7 @@
 import { mergeDesignSystemOverride } from '../design-system/resolve';
 import type {
   DesignSystemCatalog,
+  DesignSystemCatalogFont,
   DesignSystemCatalogTheme,
   DesignSystemOverride,
   ResolvedDesignSystem,
@@ -29,8 +30,9 @@ export function catalogTheme(options: {
 export function makeCatalog(
   themes: DesignSystemCatalogTheme[],
   defaultThemeKey: string | null = themes.find((theme) => theme.isDefault)?.key ?? null,
+  fonts: DesignSystemCatalogFont[] = [],
 ): DesignSystemCatalog {
-  return { defaultThemeKey, themes };
+  return { defaultThemeKey, themes, fonts };
 }
 
 export const OCEAN_THEME = catalogTheme({

@@ -4,8 +4,7 @@ export type DesignSystemLanguage = 'fr' | 'ar';
 
 export type FontCategory = 'latin' | 'arabic' | 'mono';
 
-export type FontKey =
-  'geist' | 'inter' | 'ibm-plex-sans-arabic' | 'noto-sans-arabic' | 'cairo' | 'geist-mono';
+export type FontKey = string;
 
 export interface FontDefinition {
   key: FontKey;
@@ -13,6 +12,15 @@ export interface FontDefinition {
   category: FontCategory;
   stack: string;
   weights: readonly number[];
+}
+
+/** Police du catalogue public : livrée, ou importée et servie dynamiquement par le backend. */
+export interface DesignSystemCatalogFont {
+  key: string;
+  label: string;
+  category: FontCategory;
+  builtIn: boolean;
+  version: string;
 }
 
 export interface BrandTokens {
@@ -170,6 +178,7 @@ export interface DesignSystemCatalogTheme {
 export interface DesignSystemCatalog {
   defaultThemeKey: string | null;
   themes: DesignSystemCatalogTheme[];
+  fonts: DesignSystemCatalogFont[];
 }
 
 export type DesignSystemCatalogLoadStatus = 'applied' | 'invalid' | 'unavailable' | 'timeout';

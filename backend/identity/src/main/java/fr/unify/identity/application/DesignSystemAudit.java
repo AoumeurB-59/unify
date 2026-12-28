@@ -5,10 +5,10 @@ import fr.unify.identity.domain.UserAccount;
 import java.util.Map;
 import java.util.Objects;
 
-/** Fabrique les événements d'audit des mutations du catalogue des thèmes du design system. */
-final class DesignSystemThemeAudit {
+/** Fabrique les événements d'audit des mutations du catalogue du design system. */
+final class DesignSystemAudit {
 
-  private DesignSystemThemeAudit() {}
+  private DesignSystemAudit() {}
 
   static AuditEvent event(
       CurrentSubjectPort currentSubject,

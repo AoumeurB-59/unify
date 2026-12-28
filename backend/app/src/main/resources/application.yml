@@ -12,6 +12,12 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 3MB
+      # La résolution différée permet de vérifier la permission avant tout parsing multipart.
+      resolve-lazily: true
   security:
     oauth2:
       resourceserver:

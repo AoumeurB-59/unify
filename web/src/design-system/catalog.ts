@@ -1,8 +1,10 @@
 import { apiConfig } from '../api/config';
+import { FONT_CATALOG, applyCatalogFonts, isFontCategory, isValidFontKeySyntax } from './fonts';
 import { fetchTextWithTimeout, type FetchLike } from './loader';
 import { resolveDesignSystemOverride } from './resolve';
 import type {
   DesignSystemCatalog,
+  DesignSystemCatalogFont,
   DesignSystemCatalogLoadResult,
   DesignSystemCatalogTheme,
   DesignSystemIssue,
@@ -14,6 +16,7 @@ export const DESIGN_SYSTEM_CATALOG_TIMEOUT_MS = 1500;
 export const EMPTY_DESIGN_SYSTEM_CATALOG: DesignSystemCatalog = {
   defaultThemeKey: null,
   themes: [],
+  fonts: [],
 };
 
 export interface LoadDesignSystemCatalogOptions {
@@ -36,6 +39,95 @@ function invalidCatalog(issues: DesignSystemIssue[]): DesignSystemCatalogLoadRes
 
 function invalidEnvelope(key: string, message: string): DesignSystemCatalogLoadResult {
   return invalidCatalog([{ code: 'invalid-root', key, message }]);
+}
+
+function fontIssue(index: number, message: string): DesignSystemIssue {
+  return { code: 'invalid-type', key: `fonts[${String(index)}]`, message };
+}
+
+function hasValidFontMetadata(entry: Record<string, unknown>): entry is Record<string, unknown> & {
+  key: string;
+  label: string;
+  category: 'latin' | 'arabic' | 'mono';
+  builtIn: boolean;
+  version: string;
+} {
+  return (
+    typeof entry.key === 'string' &&
+    isValidFontKeySyntax(entry.key) &&
+    typeof entry.label === 'string' &&
+    entry.label.trim().length > 0 &&
+    isFontCategory(entry.category) &&
+    typeof entry.builtIn === 'boolean' &&
+    typeof entry.version === 'string' &&
+    entry.version.trim().length > 0
+  );
+}
+
+function parseCatalogFont(
+  entry: unknown,
+  index: number,
+  issues: DesignSystemIssue[],
+  seenKeys: Set<string>,
+): DesignSystemCatalogFont | null {
+  if (!isRecord(entry)) {
+    issues.push(fontIssue(index, 'Police ignorée : entrée du catalogue invalide'));
+    return null;
+  }
+  if (!hasValidFontMetadata(entry)) {
+    issues.push(fontIssue(index, 'Police ignorée : métadonnées de la police invalides'));
+    return null;
+  }
+  if (seenKeys.has(entry.key)) {
+    issues.push(fontIssue(index, `Police ignorée : clé en double « ${entry.key} »`));
+    return null;
+  }
+  if (entry.builtIn) {
+    const builtIn = Object.hasOwn(FONT_CATALOG, entry.key) ? FONT_CATALOG[entry.key] : undefined;
+    if (builtIn?.category !== entry.category) {
+      issues.push(fontIssue(index, `Police livrée inconnue ou incohérente « ${entry.key} »`));
+      return null;
+    }
+  } else if (Object.hasOwn(FONT_CATALOG, entry.key)) {
+    issues.push(
+      fontIssue(index, `Police ignorée : la clé « ${entry.key} » appartient aux polices livrées`),
+    );
+    return null;
+  }
+  seenKeys.add(entry.key);
+  return {
+    key: entry.key,
+    label: entry.label.trim(),
+    category: entry.category,
+    builtIn: entry.builtIn,
+    version: entry.version.trim(),
+  };
+}
+
+function parseCatalogFonts(
+  rawFonts: unknown,
+  issues: DesignSystemIssue[],
+): DesignSystemCatalogFont[] {
+  if (rawFonts === undefined) {
+    return [];
+  }
+  if (!Array.isArray(rawFonts)) {
+    issues.push({
+      code: 'invalid-type',
+      key: 'fonts',
+      message: 'Le catalogue du design system doit contenir une liste de polices',
+    });
+    return [];
+  }
+  const fonts: DesignSystemCatalogFont[] = [];
+  const seenKeys = new Set<string>();
+  rawFonts.forEach((entry, index) => {
+    const font = parseCatalogFont(entry, index, issues, seenKeys);
+    if (font !== null) {
+      fonts.push(font);
+    }
+  });
+  return fonts;
 }
 
 function hasValidMetadata(entry: Record<string, unknown>): boolean {
@@ -86,7 +178,7 @@ function resolveDefaultThemeKey(
   return themes.find((theme) => theme.isDefault)?.key ?? null;
 }
 
-/** Valide une réponse brute du catalogue public : chaque thème invalide est ignoré. */
+/** Valide une réponse brute du catalogue public : chaque thème ou police invalide est ignoré. */
 export function parseDesignSystemCatalog(raw: unknown): DesignSystemCatalogLoadResult {
   if (!isRecord(raw)) {
     return invalidEnvelope('$', 'Le catalogue du design system doit être un objet JSON');
@@ -105,6 +197,9 @@ export function parseDesignSystemCatalog(raw: unknown): DesignSystemCatalogLoadR
     return invalidEnvelope('defaultThemeKey', 'La clé du thème par défaut doit être une chaîne');
   }
   const issues: DesignSystemIssue[] = [];
+  const fonts = parseCatalogFonts(raw.fonts, issues);
+  // Les polices dynamiques doivent être enregistrées avant de valider les thèmes.
+  applyCatalogFonts(fonts);
   const themes: DesignSystemCatalogTheme[] = [];
   raw.themes.forEach((entry, index) => {
     const theme = parseTheme(entry, index, issues);
@@ -115,6 +210,7 @@ export function parseDesignSystemCatalog(raw: unknown): DesignSystemCatalogLoadR
   const catalog: DesignSystemCatalog = {
     defaultThemeKey: resolveDefaultThemeKey(raw.defaultThemeKey, themes),
     themes,
+    fonts,
   };
   const status = themes.length === 0 && issues.length > 0 ? 'invalid' : 'applied';
   return { catalog, status, issues };

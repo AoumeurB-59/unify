@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_DESIGN_SYSTEM } from './defaults';
+import { applyCatalogFonts, resetFontRegistry } from './fonts';
 import { mergeDesignSystemOverride } from './resolve';
 import { applyDesignSystemTokens, designSystemCssVariables } from './variables';
 
@@ -14,6 +15,7 @@ function variablesFor(
 afterEach(() => {
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.removeAttribute('style');
+  resetFontRegistry();
 });
 
 describe('variables CSS du design system', () => {
@@ -107,5 +109,61 @@ describe('variables CSS du design system', () => {
     expect(root.style.colorScheme).toBe('light');
     expect(root.style.getPropertyValue('--color-background')).toBe('#F7F5F0');
     expect(root.style.getPropertyValue('--font-family-base')).toContain('Segoe UI');
+  });
+
+  it('applique les piles des polices importées en clair comme en sombre, en français comme en arabe', () => {
+    applyCatalogFonts([
+      {
+        key: 'manrope',
+        label: 'Manrope',
+        category: 'latin',
+        builtIn: false,
+        version: '3f2a9c1b7de4',
+      },
+      {
+        key: 'nawar',
+        label: 'Nawar',
+        category: 'arabic',
+        builtIn: false,
+        version: 'abc123def456',
+      },
+      {
+        key: 'code',
+        label: 'Code',
+        category: 'mono',
+        builtIn: false,
+        version: '0123456789ab',
+      },
+    ]);
+    const config = mergeDesignSystemOverride({
+      typography: { latin: 'manrope', arabic: 'nawar', mono: 'code' },
+    });
+
+    for (const theme of ['light', 'dark'] as const) {
+      const french = variablesFor(config, theme, 'fr');
+      expect(french.get('--font-family-base')).toContain("'UnifyFont-manrope'");
+      expect(french.get('--font-family-base')).toContain('Segoe UI');
+      expect(french.get('--font-family-latin')).toContain("'UnifyFont-manrope'");
+      expect(french.get('--font-family-arabic')).toContain("'UnifyFont-nawar'");
+      expect(french.get('--font-family-arabic')).toContain('Noto Sans Arabic');
+      expect(french.get('--font-family-mono')).toContain("'UnifyFont-code'");
+      expect(french.get('--font-family-mono')).toContain('monospace');
+
+      const arabic = variablesFor(config, theme, 'ar');
+      expect(arabic.get('--font-family-base')).toContain("'UnifyFont-nawar'");
+      expect(arabic.get('--line-height-base')).toBe('1.7');
+    }
+  });
+
+  it('retombe sur les piles par défaut si une configuration référence une police absente', () => {
+    const config = mergeDesignSystemOverride({
+      typography: { latin: 'absente', arabic: 'absente', mono: 'absente' },
+    });
+
+    const french = variablesFor(config, 'light', 'fr');
+    expect(french.get('--font-family-latin')).toContain('Geist');
+    expect(french.get('--font-family-arabic')).toContain('IBM Plex Sans Arabic');
+    expect(french.get('--font-family-mono')).toContain('Geist Mono');
+    expect(french.get('--font-family-base')).toContain('Geist');
   });
 });

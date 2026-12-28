@@ -82,7 +82,7 @@ public class ImportDesignSystemThemeUseCase {
     DesignSystemTheme theme = new DesignSystemTheme(key, label, false, false, config);
     themes.save(theme);
     auditLog.record(
-        DesignSystemThemeAudit.event(
+        DesignSystemAudit.event(
             currentSubject,
             accounts,
             AuditEventType.DESIGN_SYSTEM_THEME_IMPORTED,

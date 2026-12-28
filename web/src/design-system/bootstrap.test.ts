@@ -169,4 +169,55 @@ describe('amorçage du design system avant le montage React', () => {
 
     expect(result.selection.config.shape.radius).toBe(0.5);
   });
+
+  it('valide le thème par défaut avec la police importée puis retombe sur la surcharge si elle disparaît', async () => {
+    const manropeTheme = theme(
+      'manrope-theme',
+      'Manrope',
+      { typography: { latin: 'manrope' }, shape: { radius: 0.5 } },
+      true,
+    );
+    const manropeFont = {
+      key: 'manrope',
+      label: 'Manrope',
+      category: 'latin',
+      builtIn: false,
+      version: '3f2a9c1b7de4',
+    };
+    const accepted = await bootstrapDesignSystem({
+      overrideUrl: '/override.json',
+      catalogUrl: '/catalog',
+      fetchImpl: routedFetch(
+        { shape: { radius: 1 } },
+        {
+          defaultThemeKey: 'manrope-theme',
+          themes: [manropeTheme],
+          fonts: [manropeFont],
+        },
+      ),
+    });
+
+    expect(accepted.catalog.status).toBe('applied');
+    expect(accepted.selection.defaultThemeKey).toBe('manrope-theme');
+    expect(accepted.selection.config.typography.latin).toBe('manrope');
+    expect(accepted.selection.config.shape.radius).toBe(0.5);
+
+    const fallback = await bootstrapDesignSystem({
+      overrideUrl: '/override.json',
+      catalogUrl: '/catalog',
+      fetchImpl: routedFetch(
+        { shape: { radius: 1 } },
+        {
+          defaultThemeKey: 'manrope-theme',
+          themes: [manropeTheme],
+        },
+      ),
+    });
+
+    expect(fallback.catalog.status).toBe('invalid');
+    expect(fallback.selection.defaultThemeKey).toBeNull();
+    expect(fallback.selection.config.shape.radius).toBe(1);
+    expect(fallback.selection.config.typography.latin).toBe('geist');
+    expect(getActiveDesignSystem().typography.latin).toBe('geist');
+  });
 });

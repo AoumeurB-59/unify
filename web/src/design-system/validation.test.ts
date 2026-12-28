@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_DESIGN_SYSTEM } from './defaults';
+import { applyCatalogFonts, resetFontRegistry } from './fonts';
+import { parseDesignSystemOverrideJson } from './loader';
 import { mergeDesignSystemOverride } from './resolve';
 import { validateDesignSystemConfig, validateDesignSystemOverride } from './validation';
+
+afterEach(() => {
+  resetFontRegistry();
+});
 
 describe('validation structurelle de la surcharge', () => {
   it('refuse une racine qui n’est pas un objet JSON', () => {
@@ -184,6 +190,83 @@ describe('validation structurelle de la surcharge', () => {
       shape: { radius: 1 },
       light: { brand: { primary: '#1E3A8A' } },
     });
+  });
+});
+
+describe('validation des thèmes contre le registre de polices fusionné', () => {
+  it('accepte une police importée dans sa catégorie et refuse une mauvaise catégorie', () => {
+    applyCatalogFonts([
+      {
+        key: 'manrope',
+        label: 'Manrope',
+        category: 'latin',
+        builtIn: false,
+        version: '3f2a9c1b7de4',
+      },
+    ]);
+
+    const accepted = validateDesignSystemOverride({
+      typography: { latin: 'manrope', arabic: 'cairo', mono: 'geist-mono' },
+    });
+    expect(accepted.valid).toBe(true);
+    expect(accepted.override.typography).toEqual({
+      latin: 'manrope',
+      arabic: 'cairo',
+      mono: 'geist-mono',
+    });
+
+    const mismatch = validateDesignSystemOverride({ typography: { arabic: 'manrope' } });
+    expect(mismatch.valid).toBe(false);
+    expect(mismatch.issues).toEqual([
+      expect.objectContaining({ code: 'font-category-mismatch', key: 'typography.arabic' }),
+    ]);
+  });
+
+  it('cite les polices importées dans la liste des polices connues du diagnostic', () => {
+    applyCatalogFonts([
+      {
+        key: 'manrope',
+        label: 'Manrope',
+        category: 'latin',
+        builtIn: false,
+        version: '3f2a9c1b7de4',
+      },
+    ]);
+
+    const result = validateDesignSystemOverride({ typography: { latin: 'absente' } });
+
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        code: 'unknown-font',
+        key: 'typography.latin',
+      }),
+    ]);
+    expect(result.issues[0]?.message).toContain('manrope');
+    expect(result.issues[0]?.message).toContain('geist');
+  });
+
+  it('garde la surcharge de déploiement validée contre les seules polices livrées', () => {
+    applyCatalogFonts([
+      {
+        key: 'manrope',
+        label: 'Manrope',
+        category: 'latin',
+        builtIn: false,
+        version: '3f2a9c1b7de4',
+      },
+    ]);
+
+    expect(validateDesignSystemOverride({ typography: { latin: 'manrope' } }).valid).toBe(true);
+    const deployment = parseDesignSystemOverrideJson(
+      JSON.stringify({ typography: { latin: 'manrope' } }),
+    );
+    expect(deployment.status).toBe('invalid');
+    expect(deployment.issues).toEqual([
+      expect.objectContaining({ code: 'unknown-font', key: 'typography.latin' }),
+    ]);
+    expect(
+      parseDesignSystemOverrideJson(JSON.stringify({ typography: { latin: 'geist' } })).status,
+    ).toBe('applied');
   });
 });
 
