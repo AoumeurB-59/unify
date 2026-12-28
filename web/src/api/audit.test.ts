@@ -72,6 +72,20 @@ describe('parseAuditEntry', () => {
     expect(parseAuditEntry(entry)).toEqual(entry);
   });
 
+  it('lit les événements d’audit des polices du design system', () => {
+    for (const eventType of [
+      'DESIGN_SYSTEM_FONT_UPLOADED',
+      'DESIGN_SYSTEM_FONT_DELETED',
+    ] as const) {
+      const entry = {
+        ...VALID_ENTRY,
+        eventType,
+        details: { fontKey: 'manrope', label: 'Manrope', category: 'latin' },
+      };
+      expect(parseAuditEntry(entry)).toEqual(entry);
+    }
+  });
+
   it('rejette une réponse qui n’est pas un objet', () => {
     expect(() => parseAuditEntry(null)).toThrow(AuditApiError);
     expect(() => parseAuditEntry('entrée')).toThrow(AuditApiError);
