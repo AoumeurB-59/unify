@@ -3,10 +3,14 @@
 Référence technique du design system configurable de la SPA (`web/`). La décision d'architecture
 est consignée dans l'[ADR 0039](adr/0039-design-system-web-configurable.md), complétée et amendée
 par l'[ADR 0041](adr/0041-themes-design-system-administres.md) pour le catalogue administré de
-thèmes et la sélection par l'utilisateur ; la procédure de validation manuelle et ses résultats
-sont dans
-[`docs/operations/web-design-system-validation-manuelle.md`](operations/web-design-system-validation-manuelle.md).
-Le vocabulaire métier reste dans [`GLOSSARY.md`](../GLOSSARY.md) ; ce document ne le modifie pas.
+thèmes et la sélection par l'utilisateur, et par l'[ADR 0042](adr/0042-polices-design-system-et-suppression-elargie-des-themes.md)
+pour les polices administrées et la suppression élargie des thèmes. La procédure de validation
+manuelle et ses résultats sont dans
+[`docs/operations/web-design-system-validation-manuelle.md`](operations/web-design-system-validation-manuelle.md)
+et
+[`docs/operations/polices-design-system-validation-manuelle.md`](operations/polices-design-system-validation-manuelle.md)
+(lot polices et thèmes, tickets 01 à 04). Le vocabulaire métier reste dans
+[`GLOSSARY.md`](../GLOSSARY.md) ; ce document ne le modifie pas.
 
 ## 1. Vue d'ensemble
 
@@ -17,20 +21,20 @@ typographie et de la forme de l'interface Web :
 | -------------------------- | ----------------------------------------------------------------------- |
 | `types.ts`                 | Modèle typé des tokens, surcharges, catalogue, diagnostics et résultats de chargement |
 | `defaults.ts`              | Défauts versionnés « Papier & Encre » et version de schéma (`1`)        |
-| `fonts.ts`                 | Catalogue fermé des polices auto-hébergées et graisses acceptées        |
+| `fonts.ts`                 | Polices livrées, registre dynamique fusionné, `@font-face` et piles de repli |
 | `color.ts`                 | Format hexadécimal, luminance relative, contraste et dérivation `on*`   |
-| `validation.ts`            | Validation structurelle et des contrastes WCAG AA                       |
+| `validation.ts`            | Validation structurelle, des polices fusionnées et des contrastes WCAG AA |
 | `resolve.ts`               | Fusion partielle de la surcharge avec les défauts et dérivation         |
 | `loader.ts`                | Chargement de `design-system.json` avant le premier rendu               |
-| `catalog.ts`               | Chargement et validation du catalogue public des thèmes (délai borné)   |
+| `catalog.ts`               | Chargement et validation du catalogue public thèmes + polices (délai borné) |
 | `bootstrap.ts`             | Chargement parallèle catalogue + surcharge et résolution avant React    |
 | `selection.ts`             | Priorité de sélection et persistance locale `unify.designTheme`         |
-| `errors.ts`                | Classification des erreurs API (accès refusé, doublon, thème invalide)  |
+| `errors.ts`                | Classification des erreurs API (accès refusé, doublon, police, thème)   |
 | `variables.ts`             | Génération et application des variables CSS sur la racine               |
-| `active.ts`                | Catalogue et configuration active en mémoire pour la session            |
+| `active.ts`                | Catalogue, polices et configuration actifs en mémoire pour la session   |
 
 La configuration effective se compose en **quatre niveaux**, du plus fort au plus faible priorité
-(ADR 0041) :
+(ADR 0041, complétée par l'ADR 0042 pour le registre de polices) :
 
 1. le **choix personnel de thème** : `localStorage` `unify.designTheme` contient la clé d'un thème
    du catalogue ; son absence signifie « suivre le thème par défaut » ;
@@ -47,9 +51,9 @@ respectivement la palette claire ou sombre et la police de base à appliquer au 
 
 Le chargement du catalogue et de la surcharge précède le montage React (`web/src/main.tsx`,
 `bootstrapDesignSystem`). Le catalogue est administré côté backend dans le module `identity`
-(§4) ; l'écran `/administration/design-system` permet à l'Administrateur de l'entretenir. Le
-module de thème existant (`web/src/preferences/theme.ts`), le fournisseur de thème
-(`web/src/preferences/ThemeProvider.tsx`) et le fournisseur i18n
+(§4) ; l'écran `/administration/design-system` permet à l'Administrateur de l'entretenir, y
+compris les polices importées (§7). Le module de thème existant (`web/src/preferences/theme.ts`),
+le fournisseur de thème (`web/src/preferences/ThemeProvider.tsx`) et le fournisseur i18n
 (`web/src/i18n/I18nProvider.tsx`) délèguent l'application des variables au design system.
 `web/src/styles.css` expose ces variables à Tailwind CSS v4 (`@theme inline`) et alimente les
 tokens shadcn/ui ; les composants (`web/src/components/ui/`,
@@ -77,7 +81,7 @@ tokens shadcn/ui ; les composants (`web/src/components/ui/`,
 | `semantic`  | `success`, `successSurface`                       | Confirmation et surface teintée associée                                                                                           |
 | `semantic`  | `warning`, `warningSurface`                       | Avertissement et surface teintée associée                                                                                          |
 | `semantic`  | `info`, `infoSurface`                             | Information et surface teintée associée                                                                                            |
-| `typography`| `latin`, `arabic`, `mono`                         | Clés de polices du catalogue fermé (§7)                                                                                            |
+| `typography`| `latin`, `arabic`, `mono`                         | Clés du registre de polices fusionné (livrées + importées, §7)                                                                     |
 | `typography`| `baseSize`                                        | Taille de base en pixels (12 à 24 ; défaut 16), appliquée à `html`                                                                 |
 | `typography`| `headingWeight`                                   | Graisse des titres (400, 500, 600 ou 700 ; défaut 600)                                                                             |
 | `shape`     | `radius`                                          | Rayon de base en rem (0 à 2 ; défaut 0,75)                                                                                         |
@@ -115,7 +119,7 @@ Règles complémentaires :
 | `--color-on-primary`, `--color-on-secondary`, `--color-on-accent`, `--color-focus`                                                               | `brand.onPrimary`, `brand.onSecondary`, `brand.onAccent`, `brand.focus`                     |
 | `--color-danger`, `--color-danger-surface`, `--color-success`, `--color-success-surface`, `--color-warning`, `--color-warning-surface`, `--color-info`, `--color-info-surface` | `semantic.*`                                                                               |
 | `--font-family-base`                                                                                                                             | pile latine ou arabe selon `lang` (`fr`/`ar`)                                              |
-| `--font-family-latin`, `--font-family-arabic`, `--font-family-mono`                                                                              | piles du catalogue de polices                                                              |
+| `--font-family-latin`, `--font-family-arabic`, `--font-family-mono`                                                                              | piles du registre de polices fusionné (§7)                                                  |
 | `--font-size-base`, `--font-weight-heading`                                                                                                      | `typography.baseSize` (`px`), `typography.headingWeight`                                   |
 | `--letter-spacing-heading`, `--line-height-base`                                                                                                 | fixes : `-0.02em` ; `1.7` en arabe, `1.5` sinon                                           |
 | `--radius`                                                                                                                                       | `shape.radius` (`rem`)                                                                     |
@@ -199,7 +203,7 @@ suivantes :
 | ------------ | -------------- | ----------------------------------------------------------------------- |
 | `key`        | `varchar(100)` | Clé primaire, format `^[a-z0-9][a-z0-9-]*$`                             |
 | `label`      | `varchar(100)` | Libellé affiché non vide ; index unique sur `lower(label)`              |
-| `built_in`   | `boolean`      | Thème livré avec l'application (non supprimable)                        |
+| `built_in`   | `boolean`      | Thème livré avec l'application (badge d'origine et tri ; supprimable hors défaut) |
 | `is_default` | `boolean`      | Thème par défaut ; index unique partiel garantissant un seul défaut     |
 | `config`     | `jsonb`        | Document objet de surcharge du schéma v1 (`{}` par défaut)              |
 | `created_at` | `timestamptz`  | Date de création                                                        |
@@ -219,43 +223,64 @@ Aucun renommage ni modification en place n'est proposé : un thème importé se 
 réimporte. La liste est toujours ordonnée thèmes livrés puis importés, chacun trié par libellé
 (insensible à la casse) puis par clé.
 
+Depuis l'ADR 0042, **tout thème non défaut est supprimable**, y compris un thème livré. Le thème
+par défaut courant reste protégé (`409` `THEME_DEFAULT`) : pour le supprimer, l'administrateur
+désigne d'abord un autre thème par défaut. Le code `THEME_BUILT_IN` n'existe plus dans le
+contrat, le backend ni l'interface ; la colonne `built_in` ne conditionne plus la suppression,
+mais reste utilisée pour le badge d'origine et l'ordre de liste (thèmes livrés d'abord).
+Lorsqu'un thème est supprimé, les utilisateurs qui l'avaient choisi voient leur sélection locale
+nettoyée et retombent sur le thème par défaut courant (§4.5).
+
 ### 4.2 API REST et formats
 
 Endpoints sous `/api/v1/design-system` (contrat versionné : [`docs/api/openapi.yaml`](api/openapi.yaml),
-cohérent avec `/v3/api-docs`, balise « Design system ») :
+qui fait foi ; `/v3/api-docs` expose les mêmes chemins et `operationId`, ses annotations
+historiques restant partielles sur les nouveaux codes d'erreur des polices, balise
+« Design system ») :
 
 | Méthode et chemin              | Permission                     | Réponses principales                                                       |
 | ------------------------------ | ------------------------------ | -------------------------------------------------------------------------- |
-| `GET /catalog`                 | aucune (public)                | `200` `{ defaultThemeKey, themes }`                                        |
+| `GET /catalog`                 | aucune (public)                | `200` `{ defaultThemeKey, themes, fonts }` (§7)                            |
 | `GET /themes`                  | `identity/design-system/READ`  | `200` liste des thèmes ; `401` ; `403`                                     |
 | `POST /themes`                 | `identity/design-system/UPDATE`| `201` thème créé ; `400` ; `401` ; `403` ; `409`                           |
 | `PUT /themes/{key}/default`    | `identity/design-system/UPDATE`| `204` ; `401` ; `403` ; `404` ; idempotent si déjà défaut (sans écriture ni audit) |
 | `DELETE /themes/{key}`         | `identity/design-system/UPDATE`| `204` ; `401` ; `403` ; `404` ; `409`                                      |
+| `GET /fonts`                   | `identity/design-system/READ`  | `200` liste d'administration des polices ; `401` ; `403` (§7.4)            |
+| `POST /fonts`                  | `identity/design-system/UPDATE`| `201` import multipart ; `400` ; `401` ; `403` ; `409` (§7.4)              |
+| `GET /fonts/{key}/file`        | aucune (public)                | `200` fichier `.woff2` ; `404` (§7.4)                                      |
+| `DELETE /fonts/{key}`          | `identity/design-system/UPDATE`| `204` ; `401` ; `403` ; `404` ; `409` (§7.4)                               |
 
 Formats :
 
 - **Thème** : `{ "key": "…", "label": "…", "builtIn": true|false, "isDefault": true|false,
   "config": { … } }`. Le catalogue public expose tous les thèmes avec leur configuration brute
-  (`config`, document de surcharge v1) ; `defaultThemeKey` vaut `null` si aucun thème n'est par
-  défaut.
+  (`config`, document de surcharge v1) et, depuis l'ADR 0042, un tableau `fonts` (§7.4) ;
+  `defaultThemeKey` vaut `null` si aucun thème n'est par défaut.
 - **Import** (`POST /themes`) : corps `{ "label": "…", "config": { … } }` ; la réponse `201` porte
   le thème créé avec une clé UUID, `builtIn=false`, `isDefault=false` ; `config` est stockée en
   JSONB normalisée par Jackson.
+- **Polices** : voir les formats et en-têtes détaillés au §7.4.
 - **Codes d'erreur stables** (`ApiError` `{ code, message, details }`) :
 
 | Code                          | Statut | Signification                                                                                              |
 | ----------------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`            | `400`  | Enveloppe invalide ; `details[].code` vaut `REQUIRED` ou `TOO_LONG` (`field` : `label`/`config`), `INVALID_THEME_CONFIG` ou `UNSUPPORTED_SCHEMA_VERSION` (`field` : `config`) |
+| `VALIDATION_ERROR`            | `400`  | Enveloppe ou fichier invalide ; `details[].code` vaut `REQUIRED` ou `TOO_LONG` (`field` : `label`/`config` pour un thème ; `key`/`label`/`category`/`file` pour une police), `INVALID_THEME_CONFIG` ou `UNSUPPORTED_SCHEMA_VERSION` (thème), `INVALID_FONT_KEY`, `INVALID_CATEGORY`, `INVALID_FONT_FILE` ou `FILE_TOO_LARGE` (police) |
 | `UNAUTHENTICATED`             | `401`  | Jeton absent, invalide ou expiré                                                                           |
 | `ACCESS_DENIED`               | `403`  | Permission absente, Compte utilisateur absent ou désactivé                                                 |
 | `DESIGN_SYSTEM_THEME_NOT_FOUND` | `404` | Clé de thème inconnue                                                                                     |
-| `THEME_LABEL_ALREADY_EXISTS`  | `409`  | Libellé déjà utilisé (comparaison insensible à la casse)                                                   |
-| `THEME_BUILT_IN`              | `409`  | Suppression d'un thème livré refusée                                                                       |
+| `THEME_LABEL_ALREADY_EXISTS`  | `409`  | Libellé de thème déjà utilisé (comparaison insensible à la casse)                                           |
 | `THEME_DEFAULT`               | `409`  | Suppression du thème par défaut refusée                                                                    |
 
-Les thèmes livrés et le thème par défaut ne peuvent pas être supprimés. L'import et la
-désignation par défaut vérifient d'abord la permission `identity/design-system/UPDATE`, avant
-tout contrôle de format ou d'existence.
+Les codes d'erreur spécifiques aux polices (`FONT_NOT_FOUND`, `DESIGN_SYSTEM_FONT_NOT_FOUND`,
+`FONT_KEY_ALREADY_EXISTS`, `FONT_LABEL_ALREADY_EXISTS`, `FONT_BUILT_IN`, `FONT_IN_USE`, ainsi que
+les codes de champ `INVALID_FONT_KEY`, `INVALID_CATEGORY`, `INVALID_FONT_FILE`,
+`FILE_TOO_LARGE`) sont détaillés au §7.4.
+
+Seul le thème par défaut ne peut pas être supprimé ; tout autre thème (livré ou importé) est
+supprimable. L'import de thème, la suppression de thème, la désignation par défaut et toutes les
+opérations d'administration des polices vérifient d'abord la permission
+`identity/design-system/UPDATE` (ou `READ` pour les listes), avant tout contrôle de format,
+d'existence ou de corps multipart.
 
 ### 4.3 Permissions et audit
 
@@ -280,21 +305,29 @@ le journal) :
 | Événement                             | Déclencheur                                   | Détails (`details`)             |
 | ------------------------------------- | --------------------------------------------- | ------------------------------- |
 | `DESIGN_SYSTEM_THEME_IMPORTED`        | Import réussi                                 | `themeKey`, `label`             |
-| `DESIGN_SYSTEM_THEME_DELETED`         | Suppression d'un thème importé                | `themeKey`, `label`             |
+| `DESIGN_SYSTEM_THEME_DELETED`         | Suppression d'un thème (livré ou importé, hors défaut) | `themeKey`, `label`    |
 | `DESIGN_SYSTEM_DEFAULT_THEME_CHANGED` | Changement effectif de thème par défaut       | `fromThemeKey`, `toThemeKey`    |
+| `DESIGN_SYSTEM_FONT_UPLOADED`         | Import réussi d'une police `.woff2`           | `fontKey`, `label`, `category`, `byteSize`, `sha256` |
+| `DESIGN_SYSTEM_FONT_DELETED`          | Suppression d'une police importée             | `fontKey`, `label`, `category`  |
 
-Un `PUT .../default` sur le thème déjà par défaut est idempotent et n'écrit aucun audit. Une
-opération refusée (`400`, `403`, `404`, `409`) n'écrit aucun événement de mutation. La sélection
-personnelle d'un thème n'est pas auditée.
+La contrainte `ck_audit_logs_event_type` est étendue par la migration V19 pour les deux
+événements de polices. Les écritures sont faites dans la même transaction que la mutation : un
+échec d'audit annule l'import ou la suppression. Un `PUT .../default` sur le thème déjà par défaut
+est idempotent et n'écrit aucun audit. Une opération refusée (`400`, `403`, `404`, `409`) n'écrit
+aucun événement de mutation ; les refus d'accès sont tracés par `ACCESS_DENIED`. La sélection
+personnelle d'un thème, la consultation et l'utilisation d'une police dans un thème ne sont pas
+auditées séparément.
 
 ### 4.4 Validation partagée Web / backend
 
-- **Validation complète dans le Web** : le formulaire d'import et le chargement du catalogue
-  réutilisent le validateur unique du §6 (structure, clés autorisées, polices du catalogue fermé,
-  bornes, contrastes WCAG AA sur la configuration fusionnée claire et sombre). En cas de problème,
-  le formulaire affiche les diagnostics (clé, code, ratio et seuil éventuels) et n'envoie rien ;
-  au chargement, `catalog.ts` ignore individuellement tout thème invalide et conserve les thèmes
-  valides.
+- **Validation complète dans le Web** : le formulaire d'import, l'écran d'administration et le
+  chargement du catalogue réutilisent le validateur unique du §6 (structure, clés autorisées,
+  polices du **registre fusionné** livrées + importées, bornes, contrastes WCAG AA sur la
+  configuration fusionnée claire et sombre). En cas de problème, le formulaire affiche les
+  diagnostics (clé, code, ratio et seuil éventuels) et n'envoie rien ; au chargement,
+  `catalog.ts` enregistre d'abord les polices dynamiques valides puis ignore individuellement
+  tout thème invalide et conserve les thèmes valides. La surcharge de déploiement
+  `design-system.json` reste validée contre les seules polices livrées (§5, §7.6).
 - **Enveloppe seule dans le backend** : après l'autorisation, le backend vérifie que la racine est
   un objet JSON non nul, que `label` est une chaîne (espaces retirés, 1 à 100 caractères, unique
   sans tenir compte de la casse), que `config` est un objet JSON non nul, que `schemaVersion`,
@@ -309,9 +342,12 @@ personnelle d'un thème n'est pas auditée.
 - **Bootstrap** (`web/src/main.tsx`, `bootstrapDesignSystem`) : le catalogue public
   (`GET /api/v1/design-system/catalog`) et la surcharge de déploiement (`design-system.json`) sont
   chargés **en parallèle** avant le montage React, chacun avec un délai borné de **1 500 ms**
-  (`AbortController`). Les thèmes valides du catalogue sont enregistrés en mémoire ; les échecs
-  réseau, timeouts, JSON invalides et thèmes invalides sont ignorés silencieusement (diagnostic en
-  développement uniquement).
+  (`AbortController`). Les polices dynamiques valides du catalogue sont d'abord enregistrées
+  (registre fusionné et feuille `@font-face`, §7.5), puis les thèmes sont validés contre ce
+  registre et les thèmes valides sont conservés en mémoire ; les échecs réseau, timeouts, JSON
+  invalides, entrées de polices invalides et thèmes invalides sont ignorés silencieusement
+  (diagnostic en développement uniquement). Un catalogue sans champ `fonts` reste valide et
+  n'offre que les polices livrées (§7.8).
 - **Priorité de résolution** (`selection.ts`), de la plus forte à la plus faible :
   1. choix personnel valide (`localStorage` `unify.designTheme`, clé présente dans le catalogue
      validé) ;
@@ -322,7 +358,11 @@ personnelle d'un thème n'est pas auditée.
 - **Persistance locale** : `unify.designTheme` contient la clé du thème choisi ; l'absence de clé
   (ou une valeur vide) signifie « suivre le thème par défaut ». Le choix n'est pas enregistré
   côté serveur et n'est pas synchronisé entre appareils. Une clé inconnue ou supprimée est ignorée
-  et effacée du stockage ; la configuration retombe sur le thème par défaut.
+  et effacée du stockage ; la configuration retombe sur le thème par défaut courant. Lorsqu'un
+  thème est supprimé dans l'écran d'administration, le catalogue actif est rechargé
+  immédiatement : `ThemeProvider` nettoie alors la clé locale obsolète et applique le thème par
+  défaut sans attendre le prochain rechargement ; les autres utilisateurs basculent au prochain
+  chargement de l'application.
 - **Application immédiate** : `ThemeProvider` étend son contexte avec `themes`,
   `selectedThemeKey`, `defaultThemeKey`, `defaultThemeLabel` et `setThemeKey` ; changer de thème
   réapplique les variables CSS sans rechargement. La bascule clair/sombre (`unify.theme`) et la
@@ -344,11 +384,15 @@ personnelle d'un thème n'est pas auditée.
   - la liste des thèmes avec libellé, clé, badges « Thème livré » / « Thème par défaut » et aperçu
     clair/sombre (trois pastilles fond, texte, primaire dérivées du thème résolu ; un thème
     invalide affiche « Thème invalide : aperçu indisponible ») ;
-  - bouton « Définir par défaut » sur les thèmes non par défaut et bouton « Supprimer » avec
-    dialogue de confirmation (`ConfirmDialog`) uniquement sur les thèmes importés non défaut ;
+  - boutons « Définir par défaut » et « Supprimer » sur **tout thème non par défaut**, qu'il soit
+    livré ou importé ; un thème par défaut n'affiche aucune de ces actions. « Supprimer » ouvre un
+    dialogue de confirmation (`ConfirmDialog`) rappelant que les utilisateurs qui l'avaient choisi
+    reviendront au thème par défaut ;
   - formulaire d'import : champ libellé (pré-rempli avec le nom du fichier sans extension quand il
     est vide), champ fichier `.json` ou zone de collage JSON, diagnostics en direct du validateur,
     bouton « Importer le thème » ;
+  - section « Polices » (ADR 0042, §7.7) : liste des polices livrées et importées, import `.woff2`
+    et suppression des seules polices importées avec confirmation ;
   - messages de succès et messages d'erreur localisés selon le code HTTP/stable (`400`, `401`,
     `403`, `404`, `409`), puis rechargement de la liste et du catalogue actif ; les autres
     utilisateurs voient les changements au prochain chargement de l'application. Tous les
@@ -356,16 +400,19 @@ personnelle d'un thème n'est pas auditée.
 
 ### 4.7 Limite : thème Keycloak inchangé
 
-Le catalogue administré, le thème par défaut et le choix local de l'utilisateur ne s'appliquent
-**jamais** au thème de connexion Keycloak, qui reste statique et aligné sur les défauts
-« Papier & Encre » (§11). Aucune synchronisation n'est introduite.
+Le catalogue administré de thèmes, les polices administrées, le thème par défaut et le choix
+local de l'utilisateur ne s'appliquent **jamais** au thème de connexion Keycloak, qui reste
+statique et aligné sur les défauts « Papier & Encre » (§11). Aucune synchronisation n'est
+introduite.
 
 ## 5. Surcharge JSON de déploiement (repli)
 
 Depuis l'ADR 0041, la surcharge `design-system.json` reste supportée comme **repli** : elle n'est
 retenue que lorsqu'aucun choix personnel valide ni thème par défaut valide du catalogue n'est
 disponible (catalogue absent, en échec, vide ou sans thème valide). Elle conserve le format et les
-règles ci-dessous.
+règles ci-dessous. Conformément à l'ADR 0042, sa validation utilise **uniquement les polices
+livrées** (`BUILT_IN_FONT_LOOKUP`) : une clé de police importée y est refusée comme `unknown-font`,
+afin que le repli reste indépendant de la disponibilité de la base.
 
 ### 5.1 Fichier et chargement
 
@@ -516,7 +563,7 @@ les défauts sont utilisés et le diagnostic est retourné (`DesignSystemIssue[]
 | Clés                 | Toute clé hors des listes autorisées est refusée (`unknown-key`) à tous les niveaux                  |
 | `schemaVersion`      | Facultatif ; s'il est présent, nombre strictement égal à `1` (`unsupported-schema-version` sinon)     |
 | Couleurs             | Chaîne respectant strictement `#RRGGBB` (six chiffres hexadécimaux, `#FFF` et les noms refusés) (`invalid-color`) |
-| Polices              | Clé du catalogue fermé (§7) et appartenant à la catégorie du champ (`latin`, `arabic`, `mono`) (`unknown-font`, `font-category-mismatch`) |
+| Polices              | Clé du registre fusionné (§7) — livrées et importées pour les thèmes, livrées seules pour la surcharge de déploiement — appartenant à la catégorie du champ (`latin`, `arabic`, `mono`) (`unknown-font`, `font-category-mismatch`) |
 | `typography.baseSize`| Nombre fini compris entre `12` et `24` inclus (pixels) (`out-of-range`)                                |
 | `typography.headingWeight` | Nombre fini parmi `400`, `500`, `600`, `700` (`unsupported-weight`)                            |
 | `shape.radius`       | Nombre fini compris entre `0` et `2` inclus (rem) (`out-of-range`)                                    |
@@ -564,11 +611,28 @@ Codes possibles : `malformed-json`, `invalid-root`, `unknown-key`, `unsupported-
 `unsupported-weight`, `insufficient-contrast`. Les champs `comparedWith`, `ratio` et `minimum`
 sont fournis pour les problèmes de contraste ; `key` indique le chemin de la clé fautive.
 
-## 7. Catalogue de polices
+## 7. Polices du design system
 
-Catalogue **fermé et auto-hébergé** : chaque police est installée avec l'application via un paquet
-`@fontsource*` importé dans `web/src/main.tsx` ; aucune requête CDN ni externe n'est effectuée.
-Seules les clés suivantes sont acceptées :
+Depuis l'ADR 0042, le catalogue de polices comprend deux origines, fusionnées dans un **registre
+unique** côté Web :
+
+1. les **polices livrées**, embarquées dans le build Web via les paquets `@fontsource*` déjà
+   installés ;
+2. les **polices importées**, stockées en base PostgreSQL et servies par le backend.
+
+Aucune requête CDN ni externe n'est effectuée : les polices livrées viennent du bundle Web et les
+polices importées uniquement du backend de l'application (souveraineté, ADR 0024). Les polices
+livrées gardent leurs piles et métadonnées statiques ; les polices importées reçoivent une famille
+CSS générée et une pile de repli par catégorie.
+
+### 7.1 Polices livrées
+
+Chacune est installée via un paquet `@fontsource*` importé dans `web/src/main.tsx` et déclarée
+dans `web/src/design-system/fonts.ts` (`FONT_CATALOG`). Le backend les expose avec
+`builtIn=true` et une version fixe (`1`) : le catalogue public les décrit sans `sha256` ni
+`byteSize`, tandis que la liste d'administration les expose avec `sha256` et `byteSize` à
+`null` (§7.4). Elles ne sont jamais stockées en base, ne sont pas servies par l'endpoint public
+de fichier et ne sont pas supprimables (`FONT_BUILT_IN`).
 
 | Clé                     | Libellé               | Catégorie | Graisses disponibles | Pile CSS (`stack`)                                                                                                |
 | ----------------------- | --------------------- | --------- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -581,14 +645,238 @@ Seules les clés suivantes sont acceptées :
 
 - Paire par défaut : **Geist** (latin) + **IBM Plex Sans Arabic** (arabe), **Geist Mono**
   (identifiants et données).
-- Alternatives acceptées : **Inter** pour le latin, **Noto Sans Arabic** ou **Cairo** pour l'arabe.
+- Alternatives livrées : **Inter** pour le latin, **Noto Sans Arabic** ou **Cairo** pour l'arabe ;
   `mono` n'accepte que `geist-mono`.
 - Chargement effectif : paquets variables (`geist`, `geist-mono`, `inter`, `cairo`) via
   `@fontsource-variable/*/index.css` ; `IBM Plex Sans Arabic` et `Noto Sans Arabic` limités aux
   sous-ensembles arabes et aux graisses 400/500/600/700. Les piles incluent des replis système.
-- Pour garantir la lisibilité arabe/RTL, la souveraineté (ADR 0024) et le poids de la page
-  (objectif d'affichage < 2 s, ADR 0026), seule la modification du code et du catalogue permet
-  d'ajouter une police ; une clé inconnue dans la surcharge JSON est refusée.
+
+### 7.2 Polices importées : format, stockage et limites
+
+Une police importée est un **fichier `.woff2` variable unique** (pas de police statique
+multi-fichiers par graisse, pas de sous-ensembles, pas de conversion). Elle est décrite par :
+
+| Champ            | Contrainte                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `key`            | Clé technique stable, `^[a-z0-9][a-z0-9-]*$`, 1 à 100 caractères ; unique parmi les polices livrées et importées |
+| `label`          | Libellé affiché, espaces de début et de fin retirés, 1 à 100 caractères ; unique sans tenir compte de la casse (y compris face aux libellés livrés) |
+| `category`       | `latin`, `arabic` ou `mono`                                                                      |
+| `file`           | Fichier `.woff2` non vide, **2 Mio maximum** (`2 097 152` octets), en-tête binaire ASCII `wOF2` |
+| `sha256`         | Empreinte SHA-256 du fichier, calculée par le serveur (`64` caractères hexadécimaux)             |
+| `byte_size`      | Taille réelle du fichier en octets, calculée par le serveur                                     |
+| `version`        | Préfixe de 12 caractères du `sha256`, utilisé pour versionner l'URL et invalider le cache        |
+
+Le backend calcule lui-même l'empreinte et la taille et ne fait pas confiance aux valeurs client.
+La requête `multipart/form-data` est limitée à **3 Mio** (`spring.servlet.multipart.max-file-size`
+et `max-request-size`), avec une résolution multipart différée pour vérifier l'autorisation avant
+toute lecture du corps. Aucune mise à jour en place n'est proposée : on supprime puis réimporte
+(cette réimportation produit une nouvelle URL versionnée et un nouvel `ETag`). Une clé ou un
+libellé déjà utilisé — livré ou importé — est refusé (`FONT_KEY_ALREADY_EXISTS`,
+`FONT_LABEL_ALREADY_EXISTS`).
+
+Les polices importées sont stockées dans la table PostgreSQL `design_system_fonts` (module
+`identity`, migration **V19** `V19__create_design_system_fonts.sql`) :
+
+| Colonne        | Type           | Contraintes et rôle                                              |
+| -------------- | -------------- | ---------------------------------------------------------------- |
+| `key`          | `varchar(100)` | Clé primaire ; format `^[a-z0-9][a-z0-9-]*$`                     |
+| `label`        | `varchar(100)` | Non vide ; index unique `uq_design_system_fonts_label_lower` sur `lower(label)` |
+| `category`     | `varchar(16)`  | `latin`, `arabic` ou `mono`                                      |
+| `file_content` | `bytea`        | Contenu binaire non vide du `.woff2`                             |
+| `sha256`       | `char(64)`     | 64 caractères hexadécimaux                                       |
+| `byte_size`    | `integer`      | Strictement positif                                              |
+| `created_at`   | `timestamptz`  | Date de création                                                 |
+
+La migration V19 accorde à `unify_app` les droits `SELECT`, `INSERT` et `DELETE` uniquement (le
+privilège `UPDATE` par défaut est retiré) et étend la contrainte `ck_audit_logs_event_type` avec
+`DESIGN_SYSTEM_FONT_UPLOADED` et `DESIGN_SYSTEM_FONT_DELETED`. La migration V18 n'est pas modifiée
+et **la migration V19 ne doit pas être modifiée après application** : toute évolution ultérieure
+de la table ou des événements passe par une nouvelle migration versionnée.
+
+### 7.3 Catégories, familles générées et piles de repli
+
+Chaque police importée reçoit une famille CSS générée `UnifyFont-<key>` (jamais une famille
+fournie par le client) et une pile de repli déterminée par sa catégorie, sans accepter de pile
+utilisateur ou serveur :
+
+| Catégorie | Pile de repli (`DYNAMIC_FONT_FALLBACKS`)                                                                         |
+| --------- | ---------------------------------------------------------------------------------------------------------------- |
+| `latin`   | `'Geist Variable', 'Geist', 'Segoe UI', system-ui, -apple-system, sans-serif`                                     |
+| `arabic`  | `'IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Segoe UI', Tahoma, Arial, sans-serif`                                |
+| `mono`    | `'Geist Mono Variable', 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`                    |
+
+La pile effective d'une police dynamique est `'UnifyFont-<key>', <pile de repli de la catégorie>`.
+La validation impose qu'une clé utilisée dans `typography.latin`, `typography.arabic` ou
+`typography.mono` appartienne à la catégorie correspondante (`font-category-mismatch` sinon) ;
+une police absente du registre fusionné produit `unknown-font`. Les variables
+`--font-family-latin`, `--font-family-arabic`, `--font-family-mono` et `--font-family-base`
+(selon `lang`) utilisent ces piles, en clair comme en sombre et en français comme en arabe ; si le
+fichier d'une police dynamique échoue à charger, la pile de repli système de sa catégorie prend
+le relais.
+
+### 7.4 API publique et d'administration
+
+Endpoints sous `/api/v1/design-system/fonts` (contrat versionné : [`docs/api/openapi.yaml`](api/openapi.yaml),
+balise « Design system ») :
+
+| Méthode et chemin                | Permission                      | Réponses principales                                                                                   |
+| -------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET /api/v1/design-system/catalog` | aucune (public)              | `200` `{ defaultThemeKey, themes, fonts }` ; `fonts` = livrées puis importées, triées par libellé puis clé |
+| `GET /api/v1/design-system/fonts`    | `identity/design-system/READ` | `200` liste d'administration ; `401` ; `403`                                                           |
+| `POST /api/v1/design-system/fonts`   | `identity/design-system/UPDATE` | `201` police créée ; `400` ; `401` ; `403` ; `409` (autorisation vérifiée avant tout contrôle de format) |
+| `DELETE /api/v1/design-system/fonts/{key}` | `identity/design-system/UPDATE` | `204` ; `401` ; `403` ; `404` ; `409`                                                            |
+| `GET /api/v1/design-system/fonts/{key}/file` | aucune (public)       | `200` fichier `.woff2` ; `404` (`DESIGN_SYSTEM_FONT_NOT_FOUND`)                                         |
+
+Formats et comportements :
+
+- **Catalogue public** (`GET /catalog`) : chaque entrée de `fonts` est
+  `{ "key": "manrope", "label": "Manrope", "category": "latin", "builtIn": false, "version": "3f2a9c1b7de4" }`.
+  Les polices livrées ont `builtIn=true` et `version="1"` ; les polices importées ont
+  `builtIn=false` et `version` = préfixe de 12 caractères du SHA-256. Le catalogue public n'expose
+  ni `sha256` ni `byteSize`. Les polices livrées et importées sont listées livrées d'abord puis
+  importées, chacune triée par libellé (insensible à la casse) puis par clé.
+- **Liste d'administration** (`GET /fonts`) : mêmes champs plus `sha256` (chaîne de 64 caractères)
+  et `byteSize` (entier) pour une police importée, `null` pour une police livrée. Exige la
+  permission `identity/design-system/READ`.
+- **Import** (`POST /fonts`, permission `identity/design-system/UPDATE`) : corps
+  `multipart/form-data` avec les champs `key`, `label`, `category` et `file`. La réponse `201`
+  porte les métadonnées d'administration de la police créée (`key`, `label` retiré des espaces,
+  `category`, `builtIn=false`, `version`, `sha256`, `byteSize`). Un corps non multipart, absent ou
+  malformé est traité comme une validation `400` (`details[].code=REQUIRED` sur les champs
+  manquants, dont `file`) ; un dépassement de la limite multipart produit
+  `details[].code=FILE_TOO_LARGE` sur `file`.
+- **Suppression** (`DELETE /fonts/{key}`, permission `identity/design-system/UPDATE`) : `204` pour
+  une police importée non référencée. `409` `FONT_BUILT_IN` pour une police livrée, `409`
+  `FONT_IN_USE` si au moins un thème stocké (y compris un thème invalide) référence la clé dans
+  `typography.latin`, `typography.arabic` ou `typography.mono`, `404` `FONT_NOT_FOUND` pour une
+  clé inconnue.
+- **Fichier public** (`GET /fonts/{key}/file`, sans authentification) : sert uniquement une police
+  importée stockée en base. Une clé inconnue ou une police livrée renvoie `404`
+  `DESIGN_SYSTEM_FONT_NOT_FOUND`. La réponse `200` porte :
+  - `Content-Type: font/woff2` ;
+  - `Content-Disposition: inline; filename="<key>.woff2"` ;
+  - `X-Content-Type-Options: nosniff` (en-têtes de sécurité existants conservés) ;
+  - `ETag: "<sha256>"` ;
+  - `Cache-Control: public, max-age=31536000, immutable`.
+
+  L'URL publique est versionnée par le Web en `?v=<version>` (préfixe du SHA-256) ; le serveur ne
+  dépend pas de ce paramètre pour servir le fichier courant, mais le cache navigateur et
+  intermédiaire reste immuable pour une version donnée et une réimportation change le SHA-256, le
+  `ETag` et l'URL.
+
+Codes d'erreur stables supplémentaires des polices (en plus de `VALIDATION_ERROR` / `ApiError` du
+§4.2) :
+
+| Code                          | Statut | Signification                                                                                       |
+| ----------------------------- | ------ | --------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR` (champs)   | `400`  | `details[].code` : `REQUIRED`, `TOO_LONG`, `INVALID_FONT_KEY`, `INVALID_CATEGORY`, `INVALID_FONT_FILE`, `FILE_TOO_LARGE` (`field` : `key`, `label`, `category`, `file`) |
+| `ACCESS_DENIED`               | `403`  | Permission absente, Compte utilisateur absent ou désactivé ; refus tracé dans le journal d'audit    |
+| `FONT_NOT_FOUND`              | `404`  | Clé de police inconnue en administration                                                            |
+| `DESIGN_SYSTEM_FONT_NOT_FOUND`| `404`  | Clé inconnue ou police livrée sur le téléchargement public                                          |
+| `FONT_KEY_ALREADY_EXISTS`     | `409`  | Clé déjà utilisée par une police livrée ou importée                                                 |
+| `FONT_LABEL_ALREADY_EXISTS`   | `409`  | Libellé déjà utilisé, sans tenir compte de la casse                                                 |
+| `FONT_BUILT_IN`               | `409`  | Suppression d'une police livrée refusée                                                             |
+| `FONT_IN_USE`                 | `409`  | Suppression d'une police référencée par au moins un thème refusée                                   |
+
+L'import et la suppression sont tracés dans le journal d'audit (`DESIGN_SYSTEM_FONT_UPLOADED` et
+`DESIGN_SYSTEM_FONT_DELETED`, §4.3) dans la même transaction que la mutation ; un refus d'accès
+est tracé par `ACCESS_DENIED` même lorsque le corps multipart est invalide ou hors limite.
+
+### 7.5 Chargement, règles `@font-face` et ordre de validation
+
+- **Ordre au bootstrap** : le Web charge le catalogue public (et la surcharge de déploiement en
+  parallèle, délai borné de 1 500 ms), valide et enregistre d'abord les **polices dynamiques**
+  valides du champ `fonts`, puis valide les **thèmes** contre le registre fusionné, puis résout la
+  sélection selon la priorité inchangée (§4.5). Les polices livrées restent chargées par les
+  imports `@fontsource*` de `web/src/main.tsx`.
+- **Registre dynamique** (`web/src/design-system/fonts.ts`) : `applyCatalogFonts` reconstruit les
+  polices importées à chaque chargement du catalogue. Une entrée dont la clé ne respecte pas
+  `^[a-z0-9][a-z0-9-]*$` (1 à 100 caractères), dont la catégorie est inconnue, dont la version est
+  vide, dont la clé est en double ou appartient aux polices livrées est ignorée. Le catalogue
+  actif est mis à jour après mutation dans l'écran d'administration (`setDesignSystemCatalog`),
+  ce qui réapplique immédiatement registre, feuille de style et variables CSS.
+- **Feuille `@font-face`** : au chargement, le Web crée ou met à jour dans `document.head` une
+  feuille de style dédiée d'identifiant `unify-design-system-font-faces`, avec une règle par
+  police importée :
+
+  ```css
+  @font-face {
+    font-family: 'UnifyFont-<key>';
+    src: url("<base API>/api/v1/design-system/fonts/<key>/file?v=<version>") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+  }
+  ```
+
+  La base API provient de la configuration du Web (`apiConfig.baseUrl`) et la clé comme la
+  version sont encodées (`encodeURIComponent`) : aucune URL fournie par le serveur n'est
+  interpolée brute. Les polices retirées du catalogue (suppression ou rechargement) disparaissent
+  de la feuille et du registre. Une police livrée n'apparaît jamais dans cette feuille.
+- **Repli** : en cas de catalogue indisponible, de timeout ou de catalogue vide/invalide, les
+  polices livrées et la surcharge `design-system.json` (validée contre les seules polices livrées)
+  suffisent au fonctionnement actuel ; aucune requête ne bloque le montage de l'application.
+
+### 7.6 Validation fusionnée
+
+- `validateDesignSystemOverride` et `resolveDesignSystemOverride` acceptent un `FontLookup` ; par
+  défaut ils utilisent `MERGED_FONT_LOOKUP` (polices livrées + polices dynamiques du catalogue).
+  Le formulaire d'import de thème, l'écran d'administration et le chargement du catalogue
+  (`catalog.ts`) utilisent ainsi le registre fusionné.
+- `unknown-font` indique la clé fautive et énumère les clés disponibles du registre (livrées et
+  importées) ; `font-category-mismatch` distingue une clé connue placée dans la mauvaise
+  catégorie. Les diagnostics d'une entrée `fonts` invalide du catalogue utilisent `invalid-type`
+  avec la clé `fonts[i]` et n'invalident ni les autres polices ni les thèmes valides.
+- Un thème du catalogue qui référence une police absente ou invalide est ignoré comme
+  auparavant ; le thème par défaut valide (ou la surcharge de repli) s'applique.
+- La validation de la surcharge de déploiement `design-system.json` utilise explicitement
+  `BUILT_IN_FONT_LOOKUP` (`loader.ts`) et refuse donc une police importée (`unknown-font`) pour
+  rester indépendante de la disponibilité de la base.
+
+### 7.7 Administration des polices dans l'écran `/administration/design-system`
+
+La section **« Polices »** (`web/src/pages/DesignSystemThemesPage.tsx`, libellés français et
+arabe RTL) présente :
+
+- **Liste** : libellé avec badge « Police livrée » ou « Police importée », clé, catégorie
+  (« Latin », « Arabe », « Monospace »), aperçu de rendu et actions. L'aperçu utilise la pile
+  effective de la police (celle du catalogue livré ou `UnifyFont-<key>, <repli>` pour une police
+  importée) avec un échantillon adapté à la catégorie (« Le design system Unify », texte arabe,
+  `const police = "Unify";`).
+- **Suppression** : proposée uniquement pour les polices importées (aucune action pour une police
+  livrée). Elle ouvre un dialogue de confirmation « Supprimer la police ? » rappelant que la
+  police sera définitivement supprimée et qu'aucun thème ne doit la référencer. En cas de succès,
+  la liste et le catalogue actif sont rechargés ; en cas de `FONT_IN_USE`, `FONT_BUILT_IN` ou
+  `FONT_NOT_FOUND`, le message localisé correspondant est affiché et les listes sont rechargées.
+- **Import** : formulaire avec libellé (obligatoire, 100 caractères maximum), clé (obligatoire,
+  100 caractères maximum, format `^[a-z0-9][a-z0-9-]*$`), catégorie (`latin`, `arabic`, `mono`,
+  choix obligatoire) et fichier `.woff2` (accepté `.woff2`/`font/woff2`, non vide, 2 Mio maximum).
+  La validation locale bloque l'envoi et affiche les messages par champ ; les erreurs serveur
+  `400` sont mappées par `field`/`code` (`key`, `label`, `category`, `file`), et les autres codes
+  (`401`, `403`, `404`, `409` dont `FONT_KEY_ALREADY_EXISTS`, `FONT_LABEL_ALREADY_EXISTS`) sont
+  affichés par message localisé. Après un import réussi, la liste et le catalogue actif sont
+  rechargés : la nouvelle police est immédiatement proposée par le validateur des thèmes et
+  appliquée au rendu (clair/sombre, fr/ar).
+- Toutes les chaînes existent en français et en arabe RTL (`designSystem.font*`,
+  `designSystem.error.font*`).
+
+### 7.8 Compatibilité, rétrocompatibilité et déploiement coordonné
+
+- **Schéma v1 inchangé** : les thèmes existants et les documents `design-system.json` restent au
+  schéma v1 ; aucune migration de thème n'est nécessaire.
+- **Champ `fonts` additif** : un ancien Web ignore le champ `fonts` du catalogue public ; il
+  continue de fonctionner avec ses polices livrées et refuse comme `unknown-font` un thème qui
+  référence une police importée. Un Web récent tolère un catalogue sans `fonts` (ou avec une
+  entrée invalide) en ne conservant que les polices livrées valides.
+- **Déploiement coordonné** : le backend peut être déployé avec un ancien Web sans casser
+  l'application, mais l'ancien Web ignore les polices importées et refuse les thèmes qui les
+  référencent ; exploiter l'administration des polices (import, catalogue enrichi, fichier
+  public) exige donc un déploiement coordonné du backend et du Web de même version.
+- **Migrations** : la migration V19 est appliquée une fois et n'est pas modifiée ensuite ; la V18
+  reste inchangée.
+- **Limite Keycloak inchangée** : le thème de connexion Keycloak reste statique et aligné sur les
+  défauts « Papier & Encre » ; ni les polices administrées, ni le catalogue de thèmes, ni le
+  thème par défaut, ni le choix utilisateur, ni la surcharge `design-system.json` ne s'y
+  appliquent ou ne sont synchronisés avec lui (§11).
 
 ## 8. Règles RTL, accessibilité et mouvement
 
@@ -636,11 +924,14 @@ se choisit, lui, dans l'écran d'administration (§4.6) :
 
 1. Modifier uniquement `web/src/design-system/defaults.ts` (palettes, typographie, forme) ;
    ne jamais coder de couleur ou de police dans un composant.
-2. Si la typographie par défaut change vers une police hors catalogue ou une nouvelle graisse,
-   ajouter d'abord le paquet `@fontsource*` et son import dans `web/src/main.tsx`, puis le
-   catalogue dans `web/src/design-system/fonts.ts` (§7).
+2. Si la typographie par défaut change vers une police hors catalogue livré ou une nouvelle
+   graisse, ajouter d'abord le paquet `@fontsource*` et son import dans `web/src/main.tsx`, puis le
+   catalogue dans `web/src/design-system/fonts.ts` (§7.1). Le défaut versionné et le repli
+   `design-system.json` restent servis par les polices livrées et ne peuvent pas dépendre d'une
+   police importée en base (ADR 0042).
 3. Mettre à jour ou compléter les tests de référence : `defaults.test.ts` (valeurs exactes et
-   contrastes), `validation.test.ts` (bornes, formats, contrastes), `resolve.test.ts`,
+   contrastes), `validation.test.ts` (bornes, formats, contrastes, registre fusionné),
+   `fonts.test.ts` (piles, `@font-face`, registre dynamique), `resolve.test.ts`,
    `variables.test.ts` (variables CSS clair/sombre FR/AR) et `preferences/keycloakTheme.test.ts`.
 4. Reporter les valeurs par défaut dans le thème de connexion statique
    `infra/keycloak/themes/unify/login/resources/css/unify.css` (palette claire/sombre, rayons,
@@ -649,13 +940,13 @@ se choisit, lui, dans l'écran d'administration (§4.6) :
    police auto-hébergés dans `infra/keycloak/themes/unify/login/resources/fonts/` si nécessaire.
    Le thème Keycloak n'est jamais synchronisé automatiquement (§11).
 5. Mettre à jour cette référence (`docs/design-system.md`) et, si nécessaire, la note de
-   validation manuelle, l'ADR 0039 et l'ADR 0041. Un changement de structure de surcharge
-   incrémente `DESIGN_SYSTEM_SCHEMA_VERSION` dans `defaults.ts`, la validation, les migrations de
-   seed du catalogue et le backend (`schemaVersion` attendu), puis documente la nouvelle version
-   et le rejet de l'ancienne.
+   validation manuelle, l'ADR 0039, l'ADR 0041 et l'ADR 0042. Un changement de structure de
+   surcharge incrémente `DESIGN_SYSTEM_SCHEMA_VERSION` dans `defaults.ts`, la validation, les
+   migrations de seed du catalogue et le backend (`schemaVersion` attendu), puis documente la
+   nouvelle version et le rejet de l'ancienne.
 6. Exécuter depuis `web/` : `npm ci`, `npm test`, `npm run test:coverage` (couverture ≥ 80 %),
-   `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build` ; puis rejouer la
-   note de validation manuelle. Aucun test Playwright ne doit être ajouté ou modifié
+   `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build` ; puis rejouer les
+   notes de validation manuelle. Aucun test Playwright ne doit être ajouté ou modifié
    (ADR 0039, décision 6).
 
 Pour une adaptation ponctuelle par déploiement (sans changer les défauts ni recompiler), utiliser
@@ -699,43 +990,53 @@ les ressources du thème, français/arabe RTL et mode sombre par préférence sy
 (`:root.pf-v5-theme-dark`). Les textes `on*` y suivent la règle noir/blanc par luminance
 (`#FFFFFF` ou `#000000`), d'où `#000000` en sombre.
 
-**Limite assumée** : ni la surcharge JSON `design-system.json`, ni le catalogue administré, ni le
-thème par défaut, ni le choix de thème de l'utilisateur ne s'appliquent au thème Keycloak, et
-aucune synchronisation réseau ou à distance n'existe (ADR 0039, ADR 0041). Un changement
-d'identité dans la SPA (surcharge de déploiement, import de thème ou sélection locale) ne modifie
-donc que l'espace applicatif ; pour aligner l'écran de connexion, modifier le thème Keycloak
-statiquement (procédure §9) ou accepter l'écart. Le garde-fou
-`web/src/preferences/keycloakTheme.test.ts` vérifie l'alignement sur les défauts, l'absence de
-ressource externe et les contrastes AA des palettes claire et sombre.
+**Limite assumée** : ni la surcharge JSON `design-system.json`, ni le catalogue administré de
+thèmes, ni les polices administrées (livrées et importées), ni le thème par défaut, ni le choix
+de thème de l'utilisateur ne s'appliquent au thème Keycloak, et aucune synchronisation réseau ou
+à distance n'existe (ADR 0039, ADR 0041, ADR 0042). Un changement d'identité dans la SPA
+(surcharge de déploiement, import de thème ou de police, sélection locale) ne modifie donc que
+l'espace applicatif ; pour aligner l'écran de connexion, modifier le thème Keycloak statiquement
+(procédure §9) ou accepter l'écart. Le garde-fou `web/src/preferences/keycloakTheme.test.ts`
+vérifie l'alignement sur les défauts, l'absence de ressource externe et les contrastes AA des
+palettes claire et sombre.
 
 ## 12. Fichiers de référence et garde-fous
 
-- Source Web : `web/src/design-system/*.ts` (`defaults.ts`, `validation.ts`, `resolve.ts`,
-  `loader.ts`, `catalog.ts`, `bootstrap.ts`, `selection.ts`, `active.ts`, `errors.ts`,
-  `variables.ts`), `web/src/styles.css`, `web/src/main.tsx`, `web/src/api/designSystem.ts`,
-  `web/src/preferences/theme.ts`, `web/src/preferences/ThemeProvider.tsx`,
-  `web/src/i18n/I18nProvider.tsx`, `web/src/routing.ts`.
+- Source Web : `web/src/design-system/*.ts` (`defaults.ts`, `fonts.ts`, `validation.ts`,
+  `resolve.ts`, `loader.ts`, `catalog.ts`, `bootstrap.ts`, `selection.ts`, `active.ts`,
+  `errors.ts`, `variables.ts`), `web/src/styles.css`, `web/src/main.tsx`,
+  `web/src/api/designSystem.ts`, `web/src/preferences/theme.ts`,
+  `web/src/preferences/ThemeProvider.tsx`, `web/src/i18n/I18nProvider.tsx`,
+  `web/src/routing.ts`.
 - Composants et motifs : `web/src/components/ui/`, `web/src/components/patterns/`,
   `web/src/components/ThemeSelector.tsx`, `web/src/components/AppShell.tsx`,
   `web/src/components/AuthenticatedSpace.tsx`, page d'administration
   `web/src/pages/DesignSystemThemesPage.tsx`, traductions `web/src/i18n/translations.ts`.
 - Backend du catalogue : `backend/identity/src/main/java/fr/unify/identity/` (domaine
-  `DesignSystemTheme`, cas d'usage `*DesignSystemTheme*`, contrôleur REST
-  `DesignSystemThemeController`, adaptateur `JdbcDesignSystemThemeRepositoryAdapter`, permissions
-  `IdentityPermissions`, événements `AuditEventType`) et migration
-  `backend/app/src/main/resources/db/migration/V18__create_design_system_themes.sql`.
+  `DesignSystemTheme`, `DesignSystemFont`, `BuiltInDesignSystemFonts`, cas d'usage
+  `*DesignSystemTheme*` et `*DesignSystemFont*`, contrôleurs REST
+  `DesignSystemThemeController` et `DesignSystemFontController`, adaptateurs
+  `JdbcDesignSystemThemeRepositoryAdapter` et `JdbcDesignSystemFontRepositoryAdapter`,
+  permissions `IdentityPermissions`, événements `AuditEventType`) et migrations
+  `backend/app/src/main/resources/db/migration/V18__create_design_system_themes.sql` et
+  `V19__create_design_system_fonts.sql`.
 - Vitrine : `web/src/showcase/`.
 - Thème de connexion : `infra/keycloak/themes/unify/login/` (`theme.properties`, `template.ftl`,
   `resources/css/unify.css`, `resources/fonts/`).
-- Tests automatisés Web : `web/src/design-system/*.test.ts`,
+- Tests automatisés Web : `web/src/design-system/*.test.ts` (dont `fonts.test.ts`,
+  `catalog.test.ts`, `validation.test.ts`, `bootstrap.test.ts`, `selection.test.ts`),
   `web/src/api/designSystem.test.ts`, `web/src/preferences/theme.test.tsx`,
   `web/src/preferences/designTheme.test.tsx`, `web/src/preferences/keycloakTheme.test.ts`,
   `web/src/pages/DesignSystemThemesPage.test.tsx`, `web/src/showcase/*.test.ts*`,
   `web/src/components/**/*.test.tsx`, `web/src/pages/*.test.tsx`, `web/src/App.test.tsx`.
-- Tests automatisés backend : `backend/app/src/test/java/fr/unify/app/DesignSystemThemeIntegrationTest.java`
-  et tests unitaires de `backend/identity`.
+- Tests automatisés backend :
+  `backend/app/src/test/java/fr/unify/app/DesignSystemThemeIntegrationTest.java`,
+  `backend/app/src/test/java/fr/unify/app/DesignSystemFontIntegrationTest.java` et tests
+  unitaires de `backend/identity`.
 - Contrat API : [`docs/api/openapi.yaml`](api/openapi.yaml) (balise « Design system »).
 - Décisions : [ADR 0039](adr/0039-design-system-web-configurable.md),
-  [ADR 0041](adr/0041-themes-design-system-administres.md).
+  [ADR 0041](adr/0041-themes-design-system-administres.md),
+  [ADR 0042](adr/0042-polices-design-system-et-suppression-elargie-des-themes.md).
 - Validation manuelle et résultats :
-  [`docs/operations/web-design-system-validation-manuelle.md`](operations/web-design-system-validation-manuelle.md).
+  [`docs/operations/web-design-system-validation-manuelle.md`](operations/web-design-system-validation-manuelle.md),
+  [`docs/operations/polices-design-system-validation-manuelle.md`](operations/polices-design-system-validation-manuelle.md).

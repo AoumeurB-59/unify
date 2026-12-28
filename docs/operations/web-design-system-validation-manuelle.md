@@ -1,5 +1,12 @@
 # Validation manuelle — design system Web (vitrine, surcharge et catalogue de thèmes)
 
+> **Évolution ultérieure (lot `polices-design-system`, ADR 0042)** : le catalogue de polices est
+> désormais administré (import `.woff2`, fichier public versionné, registre fusionné livrées +
+> importées) et tout thème non défaut est supprimable, y compris un thème livré (`THEME_BUILT_IN`
+> retiré, `THEME_DEFAULT` conservé). Les résultats historiques ci-dessous restent valables pour
+> le reste du design system ; la validation du comportement actuel est consignée dans
+> [`polices-design-system-validation-manuelle.md`](polices-design-system-validation-manuelle.md).
+
 Mode opératoire pour vérifier la référence du design system configurable (ADR 0039 et ADR 0041,
 `docs/design-system.md`) : catalogue administré et sélection de thème (§6), vitrine en
 français/arabe et clair/sombre (§2), surcharge JSON de déploiement valide puis invalide (§3),

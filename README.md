@@ -19,7 +19,7 @@ Unify est une application privée de gestion associative (adhérents, élèves, 
 | Infra locale  | Docker Compose                                                                                                                    |
 | CI            | GitHub Actions (bloquante, seuils qualité ADR 0025)                                                                               |
 
-Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0001 à 0041) et le vocabulaire métier dans `GLOSSARY.md`.
+Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0001 à 0042) et le vocabulaire métier dans `GLOSSARY.md`.
 
 ## Prérequis
 
@@ -111,13 +111,14 @@ Procédures détaillées : `docs/operations/runbook.md`.
   par `KEYCLOAK_BACKEND_CLIENT_SECRET`).
 - **Thème personnalisé** : `infra/keycloak/themes/unify/` (nom et logo Unify, français et arabe
   RTL pour connexion, MFA et mots de passe, e-mails techniques FR/AR), aligné statiquement sur
-  les défauts du design system Web ; la surcharge `design-system.json` de la SPA ne s'y applique
-  pas (voir `docs/design-system.md`).
+  les défauts du design system Web ; ni la surcharge `design-system.json`, ni les thèmes et
+  polices administrés de la SPA ne s'y appliquent (voir `docs/design-system.md`).
 - **API resource server** : Spring Security valide les JWT Keycloak (émetteur et clé publique via
   `KEYCLOAK_ISSUER_URI` et `KEYCLOAK_JWK_SET_URI`). Les endpoints publics sont `/api/v1/health`,
-  les sondes `/actuator/health/**` et la documentation OpenAPI ; tous les autres exigent un jeton
-  valide (401 sinon). Les origines CORS autorisées pour la SPA sont configurables par
-  `UNIFY_CORS_ALLOWED_ORIGINS` (défaut `WEB_BASE_URL`).
+  `/api/v1/design-system/catalog`, `/api/v1/design-system/fonts/*/file`,
+  `/api/v1/email-changes/confirm`, les sondes `/actuator/health/**` et la documentation OpenAPI ;
+  tous les autres exigent un jeton valide (401 sinon). Les origines CORS autorisées pour la SPA
+  sont configurables par `UNIFY_CORS_ALLOWED_ORIGINS` (défaut `WEB_BASE_URL`).
 - **E-mails techniques** : émis par Keycloak via un relais SMTP configuré uniquement par variables
   d'environnement (`SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_FROM_DISPLAY_NAME`, `SMTP_REPLY_TO`,
   `SMTP_AUTH`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `SMTP_SSL`) ; Mailpit capture tous les e-mails
@@ -649,10 +650,12 @@ auto-hébergées, rayon 0,75 rem) et surcharge facultative par déploiement via 
 à la racine du build Web (sans reconstruction, appliquée uniquement à la SPA). Les tokens shadcn
 (`--background`, `--primary`, `--border`…) dérivent de ces variables ; le thème clair/sombre, le
 choix français/arabe avec RTL et la persistance des préférences restent inchangés. Le catalogue
-de thèmes administré (quatre thèmes livrés, import JSON, thème par défaut, écran
-`/administration/design-system`) et la sélection locale par l'utilisateur complètent ce dispositif
-(ADR 0041) ; la surcharge `design-system.json` reste le repli. Référence complète :
-`docs/design-system.md` (ADR 0039 et ADR 0041).
+de thèmes administré (quatre thèmes livrés, import JSON, thème par défaut, suppression hors
+défaut, écran `/administration/design-system`), la sélection locale par l'utilisateur et le
+catalogue de polices administré (import `.woff2`, fichier public versionné, registre fusionné
+livrées + importées) complètent ce dispositif (ADR 0041 et ADR 0042) ; la surcharge
+`design-system.json` reste le repli. Référence complète : `docs/design-system.md` (ADR 0039,
+ADR 0041 et ADR 0042).
 
 La SPA utilise `oidc-client-ts` en Authorization Code + PKCE (client public `unify-web`). En
 développement elle cible `http://localhost:8180/realms/unify` ; surchargez au build avec
@@ -730,7 +733,7 @@ et les workflows manuels/planifiés (ADR 0038 : `e2e-complet.yml`, `performance.
 ├── config/checkstyle # règles Checkstyle partagées
 ├── perf/             # seed de performance (5 000 Personnes) et scripts k6 (warmup, charge)
 ├── docs/
-│   ├── adr/          # décisions d'architecture (ADR 0001 à 0041)
+│   ├── adr/          # décisions d'architecture (ADR 0001 à 0042)
 │   ├── specs/        # spécifications de lot
 │   ├── architecture/ # C4 initial (contexte + conteneurs)
 │   ├── api/          # contrat OpenAPI versionné
@@ -765,6 +768,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Contrat OpenAPI](docs/api/openapi.yaml)
 - [Runbook d'exploitation](docs/operations/runbook.md)
 - [Validation manuelle — design system Web](docs/operations/web-design-system-validation-manuelle.md)
+- [Validation manuelle — polices et thèmes du design system](docs/operations/polices-design-system-validation-manuelle.md)
 - [Validation manuelle du ticket 01](docs/operations/ticket-01-validation-manuelle.md)
 - [Validation manuelle du ticket 02 — observabilité](docs/operations/ticket-02-validation-manuelle.md)
 - [Validation manuelle du ticket 03 — authentification Keycloak](docs/operations/ticket-03-validation-manuelle.md)
@@ -779,7 +783,7 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 19 — Jeux de données de démonstration (dev/test)](docs/operations/ticket-19-validation-manuelle.md)
 - [Validation manuelle du ticket 20 — Parcours E2E sur pile réelle](docs/operations/ticket-20-validation-manuelle.md)
 - [Validation manuelle du ticket 21 — Sécurité, performance et documentation](docs/operations/ticket-21-validation-manuelle.md)
-- [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0026 (objectifs performance), 0031 (GitHub Actions), 0034 (authentification déléguée Keycloak), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1), 0038 (stratégie de tests : CI par PR rapide, validations à la demande), 0039 (design system Web configurable), 0040 (changement d'e-mail vérifié par l'application et le worker), 0041 (catalogue administré de thèmes du design system)
+- [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0026 (objectifs performance), 0031 (GitHub Actions), 0034 (authentification déléguée Keycloak), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1), 0038 (stratégie de tests : CI par PR rapide, validations à la demande), 0039 (design system Web configurable), 0040 (changement d'e-mail vérifié par l'application et le worker), 0041 (catalogue administré de thèmes du design system), 0042 (polices administrées du design system et suppression élargie des thèmes)
 
 ## Sauvegardes
 

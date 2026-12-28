@@ -9,6 +9,11 @@ Complète les ADR 0018 (socle monorepo), 0024 (hébergement auto-géré), 0025 (
 > (backend, API, base de données, permissions, audit) ; la surcharge `design-system.json` devient
 > une couche de repli derrière le catalogue et le choix local de l'utilisateur. Les autres
 > décisions, dont le thème Keycloak statique, restent en vigueur.
+>
+> **Amendée par l'[ADR 0042](0042-polices-design-system-et-suppression-elargie-des-themes.md)** :
+> le catalogue de polices n'est plus fermé pour les thèmes administrés (polices `.woff2`
+> importées par l'Administrateur), tandis que la surcharge `design-system.json` reste limitée aux
+> polices livrées ; tout thème non défaut devient supprimable, y compris un thème livré.
 
 ## Contexte
 
@@ -69,7 +74,9 @@ n'existe pas encore côté backend (ADR 0017) ; ouvrir un écran et une API de c
   et vérifiées.
 - **Polices personnalisées ou chargées depuis un CDN** : écartée — souveraineté et aucune requête
   externe (ADR 0024), maîtrise du poids de la page et de l'affichage < 2 s (ADR 0026), lisibilité
-  arabe/RTL garantie par un catalogue fermé.
+  arabe/RTL garantie par un catalogue fermé. **Amendée par l'ADR 0042** : les polices importées
+  sont autorisées dans les thèmes administrés, stockées en base et servies par le backend (aucun
+  CDN) ; la surcharge `design-system.json` reste limitée aux polices livrées.
 - **Synchronisation du thème Keycloak avec la surcharge JSON de la SPA** : écartée — complexité de
   distribution/sécurité hors périmètre ; le thème de connexion reste statique et aligné sur les
   défauts, la limite est documentée et testée.
