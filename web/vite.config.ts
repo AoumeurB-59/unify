@@ -1,7 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, loadEnv } from 'vite';
+import { loadEnv } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -24,6 +25,10 @@ export default defineConfig(({ command, mode }) => {
     },
     preview: {
       port: 4173,
+    },
+    test: {
+      testTimeout: 15_000,
+      maxWorkers: 2,
     },
   };
 });

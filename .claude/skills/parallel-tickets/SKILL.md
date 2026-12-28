@@ -74,6 +74,17 @@ Les sous-agents parallèles, la pile de développement et les suites de tests co
 
   Lance-le en arrière-plan avec `powershell -NoProfile -ExecutionPolicy Bypass -File utils/keep-awake.ps1` avant une longue vérification et arrête-le à la fin de la session ; il peut lui-même être arrêté par le gestionnaire de mémoire, ce n'est pas une garantie.
 
+## Stabilisation des tests Web volumineux (anti-flakiness)
+
+Un fichier de test Web est **à risque** s'il cumule au moins deux des critères suivants : plus de 25 tests ou 400 lignes, rendu de page ou de plusieurs composants complets, nombreuses séquences `userEvent.type`/`userEvent.click`, frappes de chaînes longues ou dans des boucles, test isolé de plus de 2,5 s (ou plus de la moitié du timeout par défaut), timeout ou échec non reproductible seul en suite complète.
+
+Pour ces fichiers :
+
+- **Sous-agents** : éviter les frappes longues via `userEvent.type` quand le clavier n'est pas ce qui est testé (préférer `fireEvent.change` pour remplir un champ) ; poser un timeout explicite (par exemple `15_000` ou `20_000` ms) sur les tests lourds ; ne jamais utiliser un timeout pour masquer un test anormalement lent (signaler un test > 10 s seul) ; éviter qu'un test annulé par timeout ne contamine le suivant (états et `userEvent` indépendants) ; au-delà d'environ 30 tests ou 500 lignes dans un même fichier, envisager un découpage par domaine ou signaler la dette dans le rapport.
+- **Intégration** : avant la suite Web complète, relancer seuls les fichiers de test Web touchés par le lot. La configuration Vitest du dépôt plafonne déjà les workers (`maxWorkers`) et relève le timeout global (`testTimeout`) ; en complément, la suite complète d'intégration peut être lancée avec `npm test -- --maxWorkers=2`. En cas d'échec en suite complète, relancer seuls les fichiers en échec : s'ils passent seuls et que l'échec était un timeout, le classer comme **flaky sous charge** ; s'il a été touché par le ticket, appliquer une stabilisation ciblée dans le commit unique du ticket ; sinon le signaler. Ne faire qu'**une seule relance complète** après stabilisation ou avec des workers réduits ; tout échec reproductible seul ou toute assertion fonctionnelle en échec reste bloquant.
+- **Interdits** : supprimer un test, le marquer `skip` ou ajouter un `retry` global pour faire passer la suite ; tout classement flaky doit être justifié dans le rapport et dans `notes`.
+- **Historique** : consigner dans `notes` le fichier/test flaky, le timeout et la stabilisation appliquée ; renseigner éventuellement la clé `flaky_tests` (tableau de chaînes).
+
 ## Itération
 
 ### 1. Préparation (critère : worktrees propres, base saine, pile de développement arrêtée)
@@ -102,6 +113,7 @@ Chaque ticket est confié à un sous-agent avec :
   - copier le `.env` du dépôt principal dans le worktree (`cp "<racine>/.env" .env`) ;
   - pour le web, `npm ci` dans `web/` avant les tests ;
   - **tests ciblés uniquement** : backend avec `./mvnw -B test -Dtest=<Classes>` (jamais `./mvnw -B verify`) ; web avec vérifications rapides (`npm test -- <fichiers>`, `npm run typecheck`, `npm run lint`), pas `npm run build` sauf besoin explicite du ticket ; ne pas lancer de suite Maven et Web en parallèle dans le même agent ; la vérification complète est laissée à l'orchestrateur ;
+  - **stabilisation des tests Web volumineux** : pour tout fichier de test créé ou modifié correspondant aux critères de la section « Stabilisation des tests Web volumineux », éviter les frappes longues via `userEvent.type` (préférer `fireEvent.change`), poser un timeout explicite sur les tests lourds, ne pas laisser un test annulé contaminer le suivant et signaler la dette de taille/découpage dans le rapport ;
   - interdiction de lancer `docker compose up` ou toute commande `docker compose` de démarrage (la pile est arrêtée par l'orchestrateur, ports fixes partagés) ;
   - pas de push, pas de commit sur `main`, commit sur la branche courante du worktree ;
   - rapport final : branche, commits, commandes de test ciblées et résultats, points de vigilance (dont toute contention/timeout constatée).
@@ -117,7 +129,9 @@ Attends la fin de tous les sous-agents du lot. Si l'un échoue, n'intègre rien 
   - ne jamais utiliser `git merge --no-ff` ni créer de commit de merge ;
   - en cas de conflit entre deux tickets du lot ou avec la base : résous-le en conservant les comportements des tickets concernés, `git add` les fichiers résolus, puis termine par l'unique `git commit` du ticket en cours ;
   - si une branche a malgré tout été créée depuis `main` (historique divergé), intègre uniquement ses changements sur la base d'intégration (`git merge --squash` ou `git cherry-pick`).
-- Relance la vérification complète selon les zones touchées : `./mvnw -B verify` si le backend/worker est touché, `npm test && npm run typecheck && npm run lint` dans `web/` si le web est touché. Vérifie que la pile de développement est arrêtée (`docker compose --env-file .env stop` si besoin), exécute les suites **séquentiellement** (une seule à la fois, de préférence au premier plan) et garde la machine éveillée avec `utils/keep-awake.ps1` pendant les longues vérifications.
+- Avant la suite Web complète, relance seuls les fichiers de test Web touchés par le lot pour distinguer un échec fonctionnel d'un aléa de charge.
+- Relance la vérification complète selon les zones touchées : `./mvnw -B verify` si le backend/worker est touché, `npm test && npm run typecheck && npm run lint` dans `web/` si le web est touché. Vérifie que la pile de développement est arrêtée (`docker compose --env-file .env stop` si besoin), exécute les suites **séquentiellement** (une seule à la fois, de préférence au premier plan) et garde la machine éveillée avec `utils/keep-awake.ps1` pendant les longues vérifications. La configuration Vitest du dépôt plafonne déjà les workers (`maxWorkers`) et le timeout global (`testTimeout`).
+- En cas d'échec de la suite Web complète : relance seuls les fichiers en échec. S'ils passent seuls et que l'échec était un timeout, classe-le comme flaky sous charge ; s'il a été touché par le ticket, applique une stabilisation ciblée (timeout explicite, `fireEvent.change` au lieu de `userEvent.type` long, etc.) dans le commit unique du ticket ; sinon signale-le. Ne fais qu'une seule relance complète (avec workers réduits, par exemple `npm test -- --maxWorkers=2`) après stabilisation ; tout échec reproductible seul ou toute assertion fonctionnelle en échec reste bloquant. Interdit de supprimer/skip un test ou d'ajouter un `retry` global pour masquer un échec.
 - Si l'intégration ou la vérification échoue : conserve les branches, ne passe pas au lot suivant, rapporte l'échec. En cas d'échec ou de timeout suspect (contention machine), vérifie que la pile est bien arrêtée et qu'aucune autre suite lourde ne tourne avant de relancer.
 
 ### 4. Nettoyage, clôture, avancement de develop et calibration (critère : plus qu'un worktree, tickets marqués, `develop` linéaire avancé, historique mis à jour)
@@ -130,7 +144,7 @@ Attends la fin de tous les sous-agents du lot. Si l'un échoue, n'intègre rien 
   - pour chaque ticket, `actual_agent_min` = `duration_ms` de la notification de fin du sous-agent divisé par 60 000 (arrondi à 0,1 ; `null` si indisponible, en le signalant dans `notes`) ;
   - `integration_min` = temps écoulé entre la fin du dernier sous-agent du lot et la fin de l'étape 3 (valeur approximative assumée, identique pour tous les tickets d'un même `lot`) ;
   - calcule les métriques Git du ticket entre la base du lot et la tête de la branche du sous-agent (avant squash) : `git diff --shortstat <base> <tête>` (fichiers, insertions, suppressions) et le nombre de fichiers de test modifiés ; relève le nombre de commits et de commits de correctifs de revue (commits après le premier commit d'implémentation) ;
-  - ajoute **une ligne JSON** par ticket à `.scratch/parallel-tickets/history.jsonl` (crée le dossier si besoin), avec les clés : `feature`, `ticket`, `title`, `kind`, `lot`, `estimated_min` (tableau `[min, max]` de l'estimation affichée au lot, ou `null`), `actual_agent_min`, `integration_min`, `parallel_agents` (1 ou 2), `files_changed`, `insertions`, `deletions`, `test_files_changed`, `commits`, `review_fix_commits`, `host_contention` (booléen : timeouts/forte charge constatés), `notes` ;
+  - ajoute **une ligne JSON** par ticket à `.scratch/parallel-tickets/history.jsonl` (crée le dossier si besoin), avec les clés : `feature`, `ticket`, `title`, `kind`, `lot`, `estimated_min` (tableau `[min, max]` de l'estimation affichée au lot, ou `null`), `actual_agent_min`, `integration_min`, `parallel_agents` (1 ou 2), `files_changed`, `insertions`, `deletions`, `test_files_changed`, `commits`, `review_fix_commits`, `host_contention` (booléen : timeouts/forte charge constatés), `flaky_tests` (tableau optionnel des fichiers/tests flaky constatés), `notes` (y compris fichier/test flaky, timeout et stabilisation appliquée le cas échéant) ;
   - ne modifie jamais une ligne passée ; ajoute uniquement ;
   - affiche l'écart estimation/réel pour chaque ticket estimé (`dans la fourchette` ou `hors fourchette de X min`) afin de calibrer le lot suivant.
 - La nouvelle base de l'itération suivante est `develop`.
@@ -150,6 +164,8 @@ Une fois tous les tickets demandés passés `done` :
 - Intégration toujours linéaire : jamais de `git merge --no-ff` ni de commit de merge ; un seul commit par ticket sur `develop`, qui avance par `--ff-only`.
 - Un seul `docker compose up` à la fois sur la machine ; la pile de développement est arrêtée (`docker compose --env-file .env stop`, volumes conservés) pendant les lots d'implémentation et les vérifications complètes, et n'est relancée que pour une validation manuelle qui en a besoin.
 - Un sous-agent ne lance jamais `./mvnw -B verify` ni `npm run build` : il s'arrête aux tests ciblés et aux vérifications Web rapides.
+- Un échec de test lié à un timeout ne doit jamais être masqué par suppression, `skip` ou `retry` global ; seul le classement « flaky sous charge » après vérification isolée et stabilisation ciblée est autorisé, avec justification dans le rapport et `notes`.
+- Les fichiers de test Web volumineux suivent les règles de stabilisation : timeout explicite sur les tests lourds, pas de frappe longue via `userEvent.type`, workers plafonnés par la configuration Vitest.
 - Ne jamais lancer deux suites lourdes en parallèle (Maven + Web, plusieurs `npm ci` pendant Maven) ; privilégier les commandes au premier plan pour les longues vérifications.
 - `utils/keep-awake.ps1` ne modifie pas les réglages d'alimentation Windows et doit être arrêté à la fin.
 - Ne supprime un worktree qu'après intégration réussie et vérification verte.
