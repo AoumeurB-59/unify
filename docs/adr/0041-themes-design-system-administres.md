@@ -6,6 +6,15 @@ inchangé, catalogue administré par l'Administrateur, sélection par l'utilisat
 les ADR 0021 (permissions et matrice des profils), 0030 (journal d'audit protégé), 0034
 (authentification déléguée Keycloak et thème statique) et 0035 (architecture hexagonale).
 
+> **Amendée et complétée par l'[ADR 0042](0042-polices-design-system-et-suppression-elargie-des-themes.md)**
+> (polices administrées du design system et suppression élargie des thèmes) : la décision 3 est
+> amendée (validation Web contre un registre de polices fusionné livrées + importées, la surcharge
+> `design-system.json` restant limitée aux polices livrées) et la décision 4 est amendée (tout
+> thème non défaut est supprimable, y compris un thème livré ; `THEME_BUILT_IN` disparaît et seul
+> `THEME_DEFAULT` protège le thème par défaut courant). La décision 8 est étendue à la section
+> « Polices » de l'écran d'administration ; les autres décisions, dont la limite Keycloak,
+> restent en vigueur.
+
 ## Contexte
 
 L'ADR 0039 a livré un design system configurable dont l'identité effective ne peut être adaptée
@@ -50,6 +59,9 @@ détenteurs des permissions dédiées, avec import de nouveaux thèmes au format
    compte de la casse. La configuration est stockée en JSONB telle que normalisée par Jackson.
    Un thème dont le document passerait l'enveloppe sans respecter les règles complètes est donc
    stocké mais jamais appliqué par le Web : un validateur unique évite deux règles divergentes.
+   **Amendé par l'ADR 0042** : le registre de polices est ouvert aux polices importées du
+   catalogue public (registre fusionné) pour les thèmes, la surcharge `design-system.json`
+   conservant le catalogue livré.
 
 4. **API REST dédiée et erreurs stables.** Le catalogue est exposé sous `/api/v1/design-system` :
    `GET /catalog` public (sans authentification), `GET /themes` (permission READ), `POST /themes`
@@ -60,6 +72,11 @@ détenteurs des permissions dédiées, avec import de nouveaux thèmes au format
    `THEME_LABEL_ALREADY_EXISTS`, `THEME_BUILT_IN`, `THEME_DEFAULT` (409) et `ACCESS_DENIED` (403).
    Un thème livré et le thème par défaut ne peuvent pas être supprimés. Le contrat versionné est
    tenu dans `docs/api/openapi.yaml`, cohérent avec le document d'exécution `/v3/api-docs`.
+   **Amendé par l'ADR 0042** : `THEME_BUILT_IN` est retiré du contrat ; tout thème non défaut
+   (livré ou importé) est supprimable, seul le thème par défaut reste refusé (`THEME_DEFAULT`).
+   Le contrat versionné `docs/api/openapi.yaml` fait foi ; `/v3/api-docs` expose les mêmes
+   chemins et `operationId`, ses annotations pouvant rester partielles sur les nouveaux codes
+   d'erreur.
 
 5. **Permissions dédiées, non protégées.** Deux permissions `identity/design-system/READ` et
    `identity/design-system/UPDATE` sont déclarées dans le catalogue du module `identity` et
@@ -102,7 +119,9 @@ détenteurs des permissions dédiées, avec import de nouveaux thèmes au format
    diagnostics, la désignation du thème par défaut, la suppression d'un thème importé après
    confirmation, et un message clair par code d'erreur (400/401/403/404/409). Après mutation, la
    liste et le catalogue actif sont rechargés ; les autres utilisateurs voient le changement au
-   prochain chargement de l'application.
+   prochain chargement de l'application. **Étendu par l'ADR 0042** : la suppression concerne tout
+   thème non défaut (livré ou importé) et l'écran comporte une section « Polices » (liste,
+   aperçu, import `.woff2`, suppression des seules polices importées).
 
 9. **Limite Keycloak inchangée.** Le thème de connexion Keycloak reste statique et aligné sur les
    défauts « Papier & Encre » (ADR 0039, ADR 0034) : ni le catalogue administré, ni le thème par
@@ -149,8 +168,9 @@ détenteurs des permissions dédiées, avec import de nouveaux thèmes au format
 
 - L'identité visuelle de la SPA peut évoluer à chaud sans redéploiement : quatre thèmes livrés dès
   l'installation, import de thèmes JSON, désignation du thème par défaut et suppression des thèmes
-  importés ; un thème supprimé ou invalide ne casse pas l'interface, les utilisateurs concernés
-  reviennent au thème par défaut.
+  importés (étendue depuis à tout thème non défaut, y compris livré, par l'ADR 0042) ; un thème
+  supprimé ou invalide ne casse pas l'interface, les utilisateurs concernés reviennent au thème
+  par défaut.
 - Le catalogue est un état administré, contraint par la base (unicité du libellé, unicité du
   défaut, configuration objet) et tracé dans le journal d'audit append-only ; la matrice des
   permissions gagne deux permissions non protégées attribuées à l'Administrateur.
@@ -163,4 +183,5 @@ détenteurs des permissions dédiées, avec import de nouveaux thèmes au format
   d'identité de référence ; le catalogue et le choix utilisateur ne le modifient jamais.
 - La référence technique `docs/design-system.md`, le contrat `docs/api/openapi.yaml` et la note de
   validation manuelle décrivent le catalogue, l'API, les permissions, l'audit, la priorité de
-  chargement et la limite Keycloak.
+  chargement et la limite Keycloak. L'ADR 0042 complète cette documentation pour les polices
+  administrées et la suppression élargie des thèmes.

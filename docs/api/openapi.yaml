@@ -7,8 +7,10 @@ info:
 
     Ce fichier est la référence versionnée du contrat, revue avec le code. La spécification
     générée à l'exécution par springdoc est exposée sur `/v3/api-docs` ; elle doit rester
-    cohérente avec ce document. L'interface Swagger UI n'est pas embarquée (son webjar 5.36.0
-    contient DOMPurify 3.4.17 vulnérable — CVE-2026-144292).
+    cohérente avec ce document pour les chemins et `operationId`, certaines annotations
+    springdoc historiques pouvant rester partielles (codes d'erreur, descriptions) ; ce contrat
+    versionné fait foi. L'interface Swagger UI n'est pas embarquée (son webjar 5.36.0 contient
+    DOMPurify 3.4.17 vulnérable — CVE-2026-144292).
 
     Les évolutions incompatibles donneront lieu à un nouveau préfixe de version (`/api/v2`).
 
@@ -38,7 +40,7 @@ tags:
   - name: Matrice des permissions
     description: Consultation et modification de la matrice Profil → permissions.
   - name: Design system
-    description: Catalogue public et administration des thèmes du design system.
+    description: Catalogue public, administration des thèmes et des polices du design system.
 paths:
   /api/v1/health:
     get:
@@ -2099,16 +2101,19 @@ paths:
       tags:
         - Design system
       operationId: getDesignSystemCatalog
-      summary: Consulter le catalogue public des thèmes du design system
+      summary: Consulter le catalogue public des thèmes et des polices du design system
       description: |
-        Endpoint public, sans authentification : retourne la clé du thème par défaut et la
-        liste des thèmes du catalogue (`key`, `label`, `builtIn`, `isDefault`, `config`), thèmes
-        livrés puis importés triés par libellé. Chaque `config` est un objet JSON de surcharge du
-        schéma v1, fusionné avec les défauts du code par le client.
+        Endpoint public, sans authentification : retourne la clé du thème par défaut, la liste
+        des thèmes du catalogue (`key`, `label`, `builtIn`, `isDefault`, `config`) et la liste
+        des polices (`key`, `label`, `category`, `builtIn`, `version`). Les thèmes comme les
+        polices sont triés livrés puis importés, chacun trié par libellé puis clé. Chaque `config`
+        est un objet JSON de surcharge du schéma v1, fusionné avec les défauts du code par le
+        client. Le champ `fonts` est additif : un client plus ancien l'ignore, et un client récent
+        tolère son absence en ne retenant que les polices livrées.
       security: []
       responses:
         '200':
-          description: Catalogue public des thèmes du design system
+          description: Catalogue public des thèmes et des polices du design system
           content:
             application/json:
               schema:
@@ -2139,6 +2144,42 @@ paths:
                     builtIn: true
                     isDefault: true
                     config: {}
+                fonts:
+                  - key: cairo
+                    label: Cairo
+                    category: arabic
+                    builtIn: true
+                    version: '1'
+                  - key: geist
+                    label: Geist
+                    category: latin
+                    builtIn: true
+                    version: '1'
+                  - key: geist-mono
+                    label: Geist Mono
+                    category: mono
+                    builtIn: true
+                    version: '1'
+                  - key: ibm-plex-sans-arabic
+                    label: IBM Plex Sans Arabic
+                    category: arabic
+                    builtIn: true
+                    version: '1'
+                  - key: inter
+                    label: Inter
+                    category: latin
+                    builtIn: true
+                    version: '1'
+                  - key: noto-sans-arabic
+                    label: Noto Sans Arabic
+                    category: arabic
+                    builtIn: true
+                    version: '1'
+                  - key: manrope
+                    label: Manrope
+                    category: latin
+                    builtIn: false
+                    version: 3f2a9c1b7de4
   /api/v1/design-system/themes:
     get:
       tags:
@@ -2323,12 +2364,13 @@ paths:
       tags:
         - Design system
       operationId: deleteDesignSystemTheme
-      summary: Supprimer un thème importé du design system
+      summary: Supprimer un thème du design system
       description: |
-        Supprime un thème importé non défaut et trace la suppression dans le journal d'audit
-        (`DESIGN_SYSTEM_THEME_DELETED` avec `themeKey` et `label`). Un thème livré est refusé
-        (`THEME_BUILT_IN`) et le thème par défaut est refusé (`THEME_DEFAULT`). Exige la
-        permission `identity/design-system/UPDATE`.
+        Supprime un thème non défaut, livré ou importé, et trace la suppression dans le journal
+        d'audit (`DESIGN_SYSTEM_THEME_DELETED` avec `themeKey` et `label`). Seul le thème par
+        défaut courant est refusé (`THEME_DEFAULT`) : pour le supprimer, désigner d'abord un autre
+        thème par défaut. Le refus spécifique aux thèmes livrés a disparu du contrat (ADR 0042).
+        Exige la permission `identity/design-system/UPDATE`.
       parameters:
         - name: key
           in: path
@@ -2336,7 +2378,7 @@ paths:
           description: Clé stable du thème.
           schema:
             type: string
-          example: 00000000-0000-7000-8000-000000000010
+          example: ocean
       responses:
         '204':
           description: Thème supprimé
@@ -2365,9 +2407,7 @@ paths:
                 message: Thème du design system introuvable.
                 details: []
         '409':
-          description: |
-            Thème livré (`THEME_BUILT_IN`) ou thème par défaut (`THEME_DEFAULT`) non
-            supprimable.
+          description: Thème par défaut (`THEME_DEFAULT`) non supprimable.
           content:
             application/json:
               schema:
@@ -2375,6 +2415,259 @@ paths:
               example:
                 code: THEME_DEFAULT
                 message: Le thème par défaut ne peut pas être supprimé.
+                details: []
+  /api/v1/design-system/fonts:
+    get:
+      tags:
+        - Design system
+      operationId: listDesignSystemFonts
+      summary: Consulter la liste d'administration des polices du design system
+      description: |
+        Retourne les polices livrées puis importées avec leurs métadonnées (`key`, `label`,
+        `category`, `builtIn`, `version`, `sha256`, `byteSize` ; `sha256` et `byteSize` valent
+        `null` pour une police livrée). Chaque liste est triée par libellé puis clé. Exige la
+        permission `identity/design-system/READ`.
+      responses:
+        '200':
+          description: Liste d'administration des polices du design system
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DesignSystemFontResponse'
+              example:
+                - key: geist
+                  label: Geist
+                  category: latin
+                  builtIn: true
+                  version: '1'
+                  sha256: null
+                  byteSize: null
+                - key: manrope
+                  label: Manrope
+                  category: latin
+                  builtIn: false
+                  version: 3f2a9c1b7de4
+                  sha256: 3f2a9c1b7de4a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6
+                  byteSize: 123456
+        '401':
+          description: Jeton d'accès absent ou invalide (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/design-system/READ` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+    post:
+      tags:
+        - Design system
+      operationId: importDesignSystemFont
+      summary: Importer une police .woff2 du design system
+      description: |
+        Importe une police `.woff2` variable (`key`, `label`, `category`, `file` en
+        `multipart/form-data`). Exige la permission `identity/design-system/UPDATE`, vérifiée
+        avant tout contrôle de format ou lecture du multipart. Le serveur contrôle la clé
+        (`^[a-z0-9][a-z0-9-]*$`, 1 à 100 caractères), le libellé (1 à 100 caractères, unique
+        sans tenir compte de la casse), la catégorie (`latin`, `arabic` ou `mono`), l'absence de
+        collision avec une police livrée ou importée, puis le fichier : non vide, au plus
+        2 Mio, en-tête binaire `wOF2`. La requête multipart est limitée à 3 Mio. Le serveur
+        calcule le SHA-256 et la taille réels, stocke le fichier et trace l'import dans le
+        journal d'audit (`DESIGN_SYSTEM_FONT_UPLOADED`) dans la même transaction.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DesignSystemFontImportRequest'
+      responses:
+        '201':
+          description: Police importée
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesignSystemFontResponse'
+              example:
+                key: manrope
+                label: Manrope
+                category: latin
+                builtIn: false
+                version: 3f2a9c1b7de4
+                sha256: 3f2a9c1b7de4a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6
+                byteSize: 123456
+        '400':
+          description: |
+            Requête invalide (`VALIDATION_ERROR`) : `details[].code` parmi `REQUIRED`, `TOO_LONG`,
+            `INVALID_FONT_KEY`, `INVALID_CATEGORY`, `INVALID_FONT_FILE`, `FILE_TOO_LARGE`
+            (`field` : `key`, `label`, `category`, `file`). Un corps non multipart, absent ou
+            malformé produit `REQUIRED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: file
+                    code: INVALID_FONT_FILE
+        '401':
+          description: Jeton d'accès absent ou invalide (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/design-system/UPDATE` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+        '409':
+          description: |
+            Clé déjà utilisée (`FONT_KEY_ALREADY_EXISTS`) ou libellé déjà utilisé
+            (`FONT_LABEL_ALREADY_EXISTS`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: FONT_KEY_ALREADY_EXISTS
+                message: Une police du catalogue utilise déjà cette clé.
+                details: []
+  /api/v1/design-system/fonts/{key}/file:
+    get:
+      tags:
+        - Design system
+      operationId: getDesignSystemFontFile
+      summary: Télécharger le fichier .woff2 d'une police importée du design system
+      description: |
+        Endpoint public, sans authentification : sert le fichier `.woff2` d'une police importée
+        stockée en base avec un type MIME `font/woff2`, un cache long et immuable, un `ETag` et
+        `X-Content-Type-Options: nosniff`. L'URL est versionnée côté Web par `?v=<version>`. Une
+        clé inconnue ou celle d'une police livrée renvoie `404` `DESIGN_SYSTEM_FONT_NOT_FOUND`.
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          description: Clé stable de la police importée.
+          schema:
+            type: string
+          example: manrope
+      responses:
+        '200':
+          description: Fichier `.woff2` de la police importée
+          headers:
+            Content-Disposition:
+              description: Téléchargement intégré avec le nom de fichier de la police.
+              schema:
+                type: string
+              example: inline; filename="manrope.woff2"
+            X-Content-Type-Options:
+              description: Empêche l'interprétation du contenu hors type déclaré.
+              schema:
+                type: string
+              example: nosniff
+            ETag:
+              description: Empreinte SHA-256 du fichier entre guillemets.
+              schema:
+                type: string
+              example: '"3f2a9c1b7de4a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6"'
+            Cache-Control:
+              description: Cache public immutable d'un an, versionné par l'URL.
+              schema:
+                type: string
+              example: public, max-age=31536000, immutable
+          content:
+            font/woff2:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Police inconnue ou livrée (`DESIGN_SYSTEM_FONT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: DESIGN_SYSTEM_FONT_NOT_FOUND
+                message: Police du design system introuvable.
+                details: []
+  /api/v1/design-system/fonts/{key}:
+    delete:
+      tags:
+        - Design system
+      operationId: deleteDesignSystemFont
+      summary: Supprimer une police importée du design system
+      description: |
+        Supprime une police importée non référencée par un thème et trace la suppression dans
+        le journal d'audit (`DESIGN_SYSTEM_FONT_DELETED` avec `fontKey`, `label` et `category`).
+        Une police livrée est refusée (`FONT_BUILT_IN`), une police référencée par au moins un
+        thème, même invalide, est refusée (`FONT_IN_USE`) et une clé inconnue renvoie
+        `FONT_NOT_FOUND`. Exige la permission `identity/design-system/UPDATE`.
+      parameters:
+        - name: key
+          in: path
+          required: true
+          description: Clé stable de la police.
+          schema:
+            type: string
+          example: manrope
+      responses:
+        '204':
+          description: Police supprimée
+        '401':
+          description: Jeton d'accès absent ou invalide (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/design-system/UPDATE` absente, Compte utilisateur absent ou
+            désactivé (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Police inconnue (`FONT_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: FONT_NOT_FOUND
+                message: Police du design system introuvable.
+                details: []
+        '409':
+          description: |
+            Police livrée (`FONT_BUILT_IN`) ou police référencée par un thème (`FONT_IN_USE`)
+            non supprimable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: FONT_IN_USE
+                message: Cette police est utilisée par au moins un thème et ne peut pas être supprimée.
                 details: []
 components:
   securitySchemes:
@@ -3057,6 +3350,8 @@ components:
         - DESIGN_SYSTEM_THEME_IMPORTED
         - DESIGN_SYSTEM_THEME_DELETED
         - DESIGN_SYSTEM_DEFAULT_THEME_CHANGED
+        - DESIGN_SYSTEM_FONT_UPLOADED
+        - DESIGN_SYSTEM_FONT_DELETED
     AuditEntryResponse:
       type: object
       description: Écriture du journal d'audit append-only.
@@ -3214,7 +3509,9 @@ components:
             - Papier & Encre
         builtIn:
           type: boolean
-          description: Indique un thème livré avec l'application (non supprimable).
+          description: |
+            Indique un thème livré avec l'application (badge d'origine et tri ; supprimable
+            lorsqu'il n'est pas le thème par défaut depuis l'ADR 0042).
         isDefault:
           type: boolean
           description: Indique le thème désigné par défaut du catalogue.
@@ -3222,9 +3519,134 @@ components:
           type: object
           additionalProperties: true
           description: Document JSON de surcharge du schéma v1 (objet JSON).
+    DesignSystemFontCategory:
+      type: string
+      description: Catégorie typographique d'une police du design system.
+      enum:
+        - latin
+        - arabic
+        - mono
+    DesignSystemFontCatalogResponse:
+      type: object
+      description: Police du catalogue public du design system.
+      required:
+        - key
+        - label
+        - category
+        - builtIn
+        - version
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]*$'
+          minLength: 1
+          maxLength: 100
+          description: Clé stable de la police.
+          examples:
+            - manrope
+        label:
+          type: string
+          description: Libellé affiché de la police.
+          examples:
+            - Manrope
+        category:
+          $ref: '#/components/schemas/DesignSystemFontCategory'
+        builtIn:
+          type: boolean
+          description: Indique une police livrée avec le build Web (non stockée en base).
+        version:
+          type: string
+          description: |
+            Version de cache : préfixe de 12 caractères du SHA-256 du fichier importé, ou version
+            fixe (`1`) pour une police livrée.
+          examples:
+            - 3f2a9c1b7de4
+    DesignSystemFontResponse:
+      type: object
+      description: Police du catalogue d'administration du design system.
+      required:
+        - key
+        - label
+        - category
+        - builtIn
+        - version
+        - sha256
+        - byteSize
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]*$'
+          minLength: 1
+          maxLength: 100
+          description: Clé stable de la police.
+          examples:
+            - manrope
+        label:
+          type: string
+          description: Libellé affiché de la police.
+          examples:
+            - Manrope
+        category:
+          $ref: '#/components/schemas/DesignSystemFontCategory'
+        builtIn:
+          type: boolean
+          description: Indique une police livrée avec le build Web (non stockée en base).
+        version:
+          type: string
+          description: |
+            Version de cache : préfixe de 12 caractères du SHA-256 du fichier importé, ou version
+            fixe (`1`) pour une police livrée.
+          examples:
+            - 3f2a9c1b7de4
+        sha256:
+          type:
+            - string
+            - 'null'
+          pattern: '^[0-9a-f]{64}$'
+          description: Empreinte SHA-256 du fichier importé (`null` pour une police livrée).
+        byteSize:
+          type:
+            - integer
+            - 'null'
+          format: int32
+          minimum: 1
+          maximum: 2097152
+          description: Taille réelle du fichier importé en octets (`null` pour une police livrée).
+    DesignSystemFontImportRequest:
+      type: object
+      description: |
+        Demande d'import multipart d'une police `.woff2` variable (2 Mio maximum pour le fichier,
+        3 Mio maximum pour la requête multipart ; en-tête binaire `wOF2` requis).
+      required:
+        - key
+        - label
+        - category
+        - file
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]*$'
+          minLength: 1
+          maxLength: 100
+          description: Clé technique stable, unique parmi les polices livrées et importées.
+          examples:
+            - manrope
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Libellé unique sans tenir compte de la casse (espaces de début et de fin retirés).
+          examples:
+            - Manrope
+        category:
+          $ref: '#/components/schemas/DesignSystemFontCategory'
+        file:
+          type: string
+          format: binary
+          description: Fichier `.woff2` variable non vide, 2 Mio maximum, signature `wOF2`.
     DesignSystemCatalogResponse:
       type: object
-      description: Catalogue public des thèmes du design system.
+      description: Catalogue public des thèmes et des polices du design system.
       required:
         - defaultThemeKey
         - themes
@@ -3241,6 +3663,15 @@ components:
           description: Thèmes livrés puis importés, triés par libellé.
           items:
             $ref: '#/components/schemas/DesignSystemThemeResponse'
+        fonts:
+          type: array
+          description: |
+            Polices livrées puis importées, chacune triée par libellé puis clé. Présent dans les
+            réponses du backend courant ; champ additif optionnel pour la rétrocompatibilité :
+            un client plus ancien l'ignore et un client récent tolère son absence (polices
+            livrées seules).
+          items:
+            $ref: '#/components/schemas/DesignSystemFontCatalogResponse'
     ApiError:
       type: object
       description: |
@@ -3278,8 +3709,13 @@ components:
             - INVALID_EMAIL_CHANGE_TOKEN
             - THEME_LABEL_ALREADY_EXISTS
             - DESIGN_SYSTEM_THEME_NOT_FOUND
-            - THEME_BUILT_IN
             - THEME_DEFAULT
+            - FONT_KEY_ALREADY_EXISTS
+            - FONT_LABEL_ALREADY_EXISTS
+            - FONT_BUILT_IN
+            - FONT_IN_USE
+            - FONT_NOT_FOUND
+            - DESIGN_SYSTEM_FONT_NOT_FOUND
         message:
           type: string
           description: Message descriptif non localisé (journalisation, débogage).
@@ -3315,3 +3751,7 @@ components:
             - INVALID_PROFILE
             - INVALID_THEME_CONFIG
             - UNSUPPORTED_SCHEMA_VERSION
+            - INVALID_FONT_KEY
+            - INVALID_CATEGORY
+            - INVALID_FONT_FILE
+            - FILE_TOO_LARGE

@@ -1,5 +1,13 @@
 # Validation manuelle — thèmes du design system (tickets 01 à 04)
 
+> **Évolution ultérieure (lot `polices-design-system`, ADR 0042)** : les résultats ci-dessous
+> datent du lot `themes-design-system` (2026-12-27). Depuis l'ADR 0042, la suppression est élargie
+> à tout thème non défaut, y compris un thème livré, et le code `THEME_BUILT_IN` a disparu du
+> contrat et de l'interface. La validation du comportement actuel, y compris le refus du thème
+> par défaut, la suppression d'un thème livré hors défaut et les polices administrées, est
+> consignée dans
+> [`polices-design-system-validation-manuelle.md`](polices-design-system-validation-manuelle.md).
+
 Mode opératoire pour vérifier le lot `themes-design-system` (Option B, ADR 0041) : catalogue
 administré de thèmes, sélection utilisateur, import JSON par l'Administrateur, suppression et thème
 par défaut. Toutes les commandes sont à lancer depuis **Git Bash** à la racine du dépôt (`unify`).
