@@ -39,5 +39,17 @@ describe('libellés des types d’événements d’audit', () => {
     expect(auditEventLabel((key) => translate('ar', key), 'PERSON_EMAIL_CHANGE_CANCELLED')).toBe(
       'إلغاء تغيير البريد الإلكتروني',
     );
+    expect(auditEventLabel((key) => translate('fr', key), 'DESIGN_SYSTEM_FONT_UPLOADED')).toBe(
+      'Police du design system importée',
+    );
+    expect(auditEventLabel((key) => translate('ar', key), 'DESIGN_SYSTEM_FONT_UPLOADED')).toBe(
+      'استيراد خط نظام التصميم',
+    );
+    expect(auditEventLabel((key) => translate('fr', key), 'DESIGN_SYSTEM_FONT_DELETED')).toBe(
+      'Police du design system supprimée',
+    );
+    expect(auditEventLabel((key) => translate('ar', key), 'DESIGN_SYSTEM_FONT_DELETED')).toBe(
+      'حذف خط نظام التصميم',
+    );
   });
 });
