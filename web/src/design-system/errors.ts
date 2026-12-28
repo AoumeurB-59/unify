@@ -67,12 +67,7 @@ export function designSystemImportErrorKey(reason: DesignSystemImportErrorReason
 }
 
 export type DesignSystemActionErrorReason =
-  | 'accessDenied'
-  | 'sessionExpired'
-  | 'themeNotFound'
-  | 'themeBuiltIn'
-  | 'themeDefault'
-  | 'retryable';
+  'accessDenied' | 'sessionExpired' | 'themeNotFound' | 'themeDefault' | 'retryable';
 
 export type DesignSystemActionKind = 'delete' | 'setDefault';
 
@@ -86,9 +81,6 @@ export function classifyDesignSystemActionError(error: unknown): DesignSystemAct
     }
     if (error.status === 404 || error.code === 'DESIGN_SYSTEM_THEME_NOT_FOUND') {
       return 'themeNotFound';
-    }
-    if (error.code === 'THEME_BUILT_IN') {
-      return 'themeBuiltIn';
     }
     if (error.code === 'THEME_DEFAULT') {
       return 'themeDefault';
@@ -108,8 +100,6 @@ export function designSystemActionErrorKey(
       return 'auth.sessionExpired';
     case 'themeNotFound':
       return 'designSystem.error.themeNotFound';
-    case 'themeBuiltIn':
-      return 'designSystem.error.themeBuiltIn';
     case 'themeDefault':
       return 'designSystem.error.themeDefault';
     case 'retryable':

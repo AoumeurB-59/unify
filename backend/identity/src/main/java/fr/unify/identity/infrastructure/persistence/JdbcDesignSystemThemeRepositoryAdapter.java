@@ -130,9 +130,7 @@ public class JdbcDesignSystemThemeRepositoryAdapter implements DesignSystemTheme
   public boolean deleteByKey(String key) {
     Objects.requireNonNull(key, "key");
     return jdbcTemplate.update(
-            "delete from design_system_themes"
-                + " where key = ? and built_in = false and is_default = false",
-            key)
+            "delete from design_system_themes where key = ? and is_default = false", key)
         > 0;
   }
 }

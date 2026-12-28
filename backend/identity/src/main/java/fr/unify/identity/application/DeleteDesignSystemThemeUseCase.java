@@ -9,10 +9,10 @@ import java.util.Objects;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Cas d'usage de suppression d'un thème importé du catalogue (ADR 0041), réservé aux détenteurs de
- * la permission {@code identity/design-system/UPDATE}. Les thèmes livrés et le thème par défaut ne
- * peuvent pas être supprimés. La suppression et sa trace d'audit {@code
- * DESIGN_SYSTEM_THEME_DELETED} sont écrites dans la même transaction.
+ * Cas d'usage de suppression d'un thème du catalogue (ADR 0041), réservé aux détenteurs de la
+ * permission {@code identity/design-system/UPDATE}. Tout thème non défaut peut être supprimé, y
+ * compris un thème livré ; le thème par défaut ne peut pas être supprimé. La suppression et sa
+ * trace d'audit {@code DESIGN_SYSTEM_THEME_DELETED} sont écrites dans la même transaction.
  */
 public class DeleteDesignSystemThemeUseCase {
 
@@ -41,9 +41,6 @@ public class DeleteDesignSystemThemeUseCase {
     authorization.require(IdentityPermissions.DESIGN_SYSTEM_UPDATE);
     DesignSystemTheme theme =
         themes.findByKey(key).orElseThrow(() -> new DesignSystemThemeNotFoundException(key));
-    if (theme.builtIn()) {
-      throw new ThemeBuiltInException(theme.key());
-    }
     if (theme.isDefault()) {
       throw new ThemeDefaultException(theme.key());
     }

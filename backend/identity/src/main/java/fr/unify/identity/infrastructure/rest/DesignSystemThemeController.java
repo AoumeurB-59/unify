@@ -194,12 +194,12 @@ public class DesignSystemThemeController {
 
   @Operation(
       operationId = "deleteDesignSystemTheme",
-      summary = "Supprimer un thème importé du design system",
+      summary = "Supprimer un thème du design system",
       description =
-          "Supprime un thème importé non défaut et trace la suppression dans le journal d'audit"
-              + " (`DESIGN_SYSTEM_THEME_DELETED` avec `themeKey` et `label`). Un thème livré est"
-              + " refusé (`THEME_BUILT_IN`) et le thème par défaut est refusé (`THEME_DEFAULT`)."
-              + " Exige la permission `identity/design-system/UPDATE`.")
+          "Supprime un thème non défaut, livré ou importé, et trace la suppression dans le journal"
+              + " d'audit (`DESIGN_SYSTEM_THEME_DELETED` avec `themeKey` et `label`). Le thème"
+              + " par défaut est refusé (`THEME_DEFAULT`). Exige la permission"
+              + " `identity/design-system/UPDATE`.")
   @ApiResponses({
     @ApiResponse(responseCode = "204", description = "Thème supprimé"),
     @ApiResponse(
@@ -218,8 +218,7 @@ public class DesignSystemThemeController {
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
-        description =
-            "Thème livré (`THEME_BUILT_IN`) ou thème par défaut (`THEME_DEFAULT`) non supprimable",
+        description = "Thème par défaut non supprimable (`THEME_DEFAULT`)",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
   })
   @DeleteMapping("/themes/{key}")

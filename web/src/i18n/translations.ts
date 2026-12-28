@@ -508,7 +508,6 @@ const french = {
   'designSystem.error.duplicate': 'Un thème du catalogue porte déjà ce libellé.',
   'designSystem.error.validation': 'Le libellé ou la configuration du thème est invalide.',
   'designSystem.error.themeNotFound': 'Ce thème n’existe plus dans le catalogue.',
-  'designSystem.error.themeBuiltIn': 'Un thème livré ne peut pas être supprimé.',
   'designSystem.error.themeDefault': 'Le thème par défaut ne peut pas être supprimé.',
   'designSystem.error.delete': 'Impossible de supprimer le thème. Réessayez plus tard.',
   'designSystem.error.setDefault':
@@ -1057,7 +1056,6 @@ const arabic: Record<TranslationKey, string> = {
   'designSystem.error.duplicate': 'يوجد مظهر في الفهرس يحمل هذا العنوان بالفعل.',
   'designSystem.error.validation': 'عنوان المظهر أو إعداداته غير صالحة.',
   'designSystem.error.themeNotFound': 'هذا المظهر لم يعد موجودًا في الفهرس.',
-  'designSystem.error.themeBuiltIn': 'لا يمكن حذف مظهر مضمّن.',
   'designSystem.error.themeDefault': 'لا يمكن حذف المظهر الافتراضي.',
   'designSystem.error.delete': 'تعذّر حذف المظهر. أعد المحاولة لاحقًا.',
   'designSystem.error.setDefault': 'تعذّر تغيير المظهر الافتراضي. أعد المحاولة لاحقًا.',

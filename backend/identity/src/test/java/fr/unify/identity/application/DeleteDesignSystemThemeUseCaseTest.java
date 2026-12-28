@@ -130,21 +130,28 @@ class DeleteDesignSystemThemeUseCaseTest {
   }
 
   @Test
-  void rejectsABuiltInThemeEvenWhenItIsDefault() {
+  void deletesABuiltInNonDefaultThemeAndAuditsIt() {
+    useCase.deleteTheme("ocean");
+
+    assertThat(stored).doesNotContainKey("ocean");
+    assertThat(stored).containsKey("papier-encre");
+    assertThat(auditLog.events()).hasSize(1);
+    AuditEvent event = auditLog.events().getFirst();
+    assertThat(event.eventType()).isEqualTo(AuditEventType.DESIGN_SYSTEM_THEME_DELETED);
+    assertThat(event.details()).containsEntry("themeKey", "ocean").containsEntry("label", "Océan");
+  }
+
+  @Test
+  void rejectsTheDefaultThemeEvenWhenItIsBuiltIn() {
     stored.put(
         "papier-encre", new DesignSystemTheme("papier-encre", "Papier & Encre", true, true, "{}"));
     stored.replaceAll((key, theme) -> key.equals("importe-defaut") ? withoutDefault(theme) : theme);
 
     assertThatThrownBy(() -> useCase.deleteTheme("papier-encre"))
-        .isInstanceOf(ThemeBuiltInException.class)
+        .isInstanceOf(ThemeDefaultException.class)
         .hasMessageContaining("papier-encre");
 
     assertThat(stored).containsKey("papier-encre");
-    assertThat(auditLog.events()).isEmpty();
-
-    assertThatThrownBy(() -> useCase.deleteTheme("ocean"))
-        .isInstanceOf(ThemeBuiltInException.class);
-    assertThat(stored).containsKey("ocean");
     assertThat(auditLog.events()).isEmpty();
   }
 

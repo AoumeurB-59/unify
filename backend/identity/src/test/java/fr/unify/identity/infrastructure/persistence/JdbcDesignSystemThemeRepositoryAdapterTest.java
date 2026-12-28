@@ -150,7 +150,7 @@ class JdbcDesignSystemThemeRepositoryAdapterTest {
   }
 
   @Test
-  void deletesAThemeByKeyAndReportsWhetherARowWasRemoved() {
+  void deletesAnyNonDefaultThemeByKeyAndReportsWhetherARowWasRemoved() {
     jdbcTemplate.update(
         """
         insert into design_system_themes (key, label, built_in, is_default, config)
@@ -158,15 +158,26 @@ class JdbcDesignSystemThemeRepositoryAdapterTest {
         """,
         "00000000-0000-7000-8000-000000000005",
         "Thème à supprimer");
-
-    assertThat(adapter.deleteByKey("00000000-0000-7000-8000-000000000005")).isTrue();
-    assertThat(adapter.findByKey("00000000-0000-7000-8000-000000000005")).isEmpty();
-    assertThat(adapter.deleteByKey("00000000-0000-7000-8000-000000000005")).isFalse();
+    jdbcTemplate.update(
+        """
+        insert into design_system_themes (key, label, built_in, is_default, config)
+        values (?, ?, true, false, '{}'::jsonb)
+        """,
+        "livre-temporaire",
+        "Livré temporaire");
+    try {
+      assertThat(adapter.deleteByKey("00000000-0000-7000-8000-000000000005")).isTrue();
+      assertThat(adapter.findByKey("00000000-0000-7000-8000-000000000005")).isEmpty();
+      assertThat(adapter.deleteByKey("00000000-0000-7000-8000-000000000005")).isFalse();
+      assertThat(adapter.deleteByKey("livre-temporaire")).isTrue();
+      assertThat(adapter.findByKey("livre-temporaire")).isEmpty();
+    } finally {
+      jdbcTemplate.update("delete from design_system_themes where key = ?", "livre-temporaire");
+    }
     assertThat(adapter.deleteByKey("inconnu")).isFalse();
-    assertThat(adapter.deleteByKey("ocean")).isFalse();
     assertThat(adapter.deleteByKey("papier-encre")).isFalse();
-    assertThat(adapter.findByKey("ocean")).isPresent();
     assertThat(adapter.findByKey("papier-encre")).isPresent();
+    assertThat(adapter.findByKey("ocean")).isPresent();
   }
 
   @Test

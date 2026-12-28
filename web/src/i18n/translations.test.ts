@@ -47,5 +47,11 @@ describe('traductions', () => {
     expect(translate('ar', 'designSystem.error.themeDefault')).toBe(
       'لا يمكن حذف المظهر الافتراضي.',
     );
+    expect(translate('fr', 'designSystem.deleteConfirmMessage', { label: 'Océan' })).toBe(
+      'Le thème « Océan » sera définitivement supprimé. Les utilisateurs qui l’avaient choisi reviendront au thème par défaut.',
+    );
+    expect(translate('ar', 'designSystem.deleteConfirmMessage', { label: 'Océan' })).toBe(
+      'سيُحذف المظهر «Océan» نهائيًا. سيعود المستخدمون الذين اختاروه إلى المظهر الافتراضي.',
+    );
   });
 });

@@ -39,8 +39,9 @@ public interface DesignSystemThemeRepository {
   void setDefault(String key);
 
   /**
-   * Supprime un thème par sa clé. Retourne {@code true} si une ligne a été supprimée, {@code false}
-   * si aucun thème ne porte cette clé.
+   * Supprime un thème non défaut par sa clé, qu'il soit livré ou importé. Retourne {@code true} si
+   * une ligne a été supprimée, {@code false} si aucun thème ne porte cette clé ou si le thème est
+   * le thème par défaut.
    */
   boolean deleteByKey(String key);
 }
