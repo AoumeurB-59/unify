@@ -111,6 +111,12 @@ public class JdbcDesignSystemFontRepositoryAdapter implements DesignSystemFontRe
     }
   }
 
+  @Override
+  public boolean deleteByKey(String key) {
+    Objects.requireNonNull(key, "key");
+    return jdbcTemplate.update("delete from design_system_fonts where key = ?", key) > 0;
+  }
+
   private static boolean violatesLabelConstraint(DuplicateKeyException exception) {
     String message = exception.getMessage();
     return message != null && message.contains("uq_design_system_fonts_label_lower");

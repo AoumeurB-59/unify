@@ -68,6 +68,11 @@ class ImportDesignSystemFontUseCaseTest {
           stored.add(font);
           storedContent = content.clone();
         }
+
+        @Override
+        public boolean deleteByKey(String key) {
+          return stored.removeIf(font -> font.key().equals(key));
+        }
       };
 
   private final ImportDesignSystemFontUseCase useCase =
