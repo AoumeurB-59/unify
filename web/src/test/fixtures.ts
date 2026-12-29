@@ -24,6 +24,7 @@ import type {
   ProfileDetails,
   UserProfile,
 } from '../api/profile';
+
 import type { AuthClient, AuthenticatedUser } from '../auth/authClient';
 
 export function makeProfileDetails(overrides: Partial<ProfileDetails> = {}): ProfileDetails {
@@ -123,6 +124,9 @@ export const TEST_EFFECTIVE_PERMISSIONS: EffectivePermission[] = [
   { module: 'identity', feature: 'account', action: 'READ' },
   { module: 'identity', feature: 'permission-matrix', action: 'READ' },
   { module: 'identity', feature: 'profile', action: 'READ' },
+  { module: 'identity', feature: 'profile', action: 'CREATE' },
+  { module: 'identity', feature: 'profile', action: 'UPDATE' },
+  { module: 'identity', feature: 'profile', action: 'DELETE' },
   { module: 'person', feature: 'person', action: 'READ' },
 ];
 
@@ -177,6 +181,19 @@ export function makeAuth(overrides: Partial<AuthClient> = {}): AuthClient {
   };
 }
 
+export function makeProfileCatalogEntry(
+  overrides: Partial<ProfileCatalogEntry> = {},
+): ProfileCatalogEntry {
+  return {
+    ...makeProfileDetails(),
+    mfaRequired: true,
+    builtIn: false,
+    immutable: false,
+    accountCount: 0,
+    ...overrides,
+  };
+}
+
 export function makeProfileApi(profile: UserProfile = TEST_PROFILE): ProfileApi {
   return {
     getMyProfile: vi.fn(() => Promise.resolve(profile)),
@@ -194,6 +211,25 @@ export function makeProfileApi(profile: UserProfile = TEST_PROFILE): ProfileApi 
     cancelEmailChange: vi.fn(() => Promise.resolve()),
     confirmEmailChange: vi.fn(() => Promise.resolve()),
     listProfiles: vi.fn<ProfileApi['listProfiles']>().mockResolvedValue(TEST_PROFILE_CATALOG),
+    createProfile: vi.fn<ProfileApi['createProfile']>().mockImplementation((_accessToken, input) =>
+      Promise.resolve(
+        makeProfileCatalogEntry({
+          code: 'PROFIL_CREE',
+          ...input,
+        }),
+      ),
+    ),
+    updateProfile: vi
+      .fn<ProfileApi['updateProfile']>()
+      .mockImplementation((_accessToken, code, input) =>
+        Promise.resolve(
+          makeProfileCatalogEntry({
+            code,
+            ...input,
+          }),
+        ),
+      ),
+    deleteProfile: vi.fn<ProfileApi['deleteProfile']>().mockResolvedValue(undefined),
   };
 }
 

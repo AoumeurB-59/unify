@@ -39,6 +39,7 @@ const MUTATION_ERROR_KEYS: Record<string, TranslationKey> = {
   INVITATION_ALREADY_ACCEPTED: 'accounts.error.invitationAlreadyAccepted',
   PROFILE_ALREADY_ASSIGNED: 'accounts.error.profileAlreadyAssigned',
   PROFILE_NOT_ASSIGNED: 'accounts.error.profileNotAssigned',
+  PROFILE_NOT_FOUND: 'accounts.error.profileNotFound',
   SELF_SERVICE_PROFILE_REQUIRED: 'accounts.error.selfServiceProfileRequired',
   ACCOUNT_ALREADY_DISABLED: 'accounts.error.accountAlreadyDisabled',
   ACCOUNT_ALREADY_ACTIVE: 'accounts.error.accountAlreadyActive',

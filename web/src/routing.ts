@@ -8,6 +8,7 @@ export type AppRoute =
   | { name: 'person-create' }
   | { name: 'person-detail'; personId: string }
   | { name: 'permissions' }
+  | { name: 'profiles' }
   | { name: 'audit' }
   | { name: 'design-system' }
   | { name: 'showcase' }
@@ -30,6 +31,7 @@ const FIXED_ROUTES: Record<string, AppRoute> = {
   '/personnes': { name: 'persons' },
   '/personnes/nouvelle': { name: 'person-create' },
   '/permissions': { name: 'permissions' },
+  '/profils': { name: 'profiles' },
   '/audit': { name: 'audit' },
   '/administration/design-system': { name: 'design-system' },
   '/confirmer-email': { name: 'email-change-confirm' },
@@ -62,6 +64,10 @@ export function isPermissionsRoute(route: AppRoute): boolean {
   return route.name === 'permissions';
 }
 
+export function isProfilesRoute(route: AppRoute): boolean {
+  return route.name === 'profiles';
+}
+
 export function isAuditRoute(route: AppRoute): boolean {
   return route.name === 'audit';
 }
@@ -85,6 +91,7 @@ const FIXED_PATHS: Record<Exclude<AppRoute['name'], 'person-detail'>, string> = 
   persons: '/personnes',
   'person-create': '/personnes/nouvelle',
   permissions: '/permissions',
+  profiles: '/profils',
   audit: '/audit',
   'design-system': '/administration/design-system',
   showcase: '/design-system',

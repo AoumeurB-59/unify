@@ -81,6 +81,17 @@ export interface PendingEmailChange {
   pendingEmailExpiresAt: string;
 }
 
+export interface ProfileInput {
+  nameFr: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionFr: string | null;
+  descriptionAr: string | null;
+  descriptionEn: string | null;
+  color: ProfileColor;
+  mfaRequired: boolean;
+}
+
 export interface ProfileApi {
   getMyProfile: (accessToken: string) => Promise<UserProfile>;
   updateMyPerson: (accessToken: string, input: UpdateMyPersonInput) => Promise<UserProfile>;
@@ -91,6 +102,13 @@ export interface ProfileApi {
   cancelEmailChange: (accessToken: string) => Promise<void>;
   confirmEmailChange: (token: string) => Promise<void>;
   listProfiles: (accessToken: string) => Promise<ProfileCatalogEntry[]>;
+  createProfile: (accessToken: string, input: ProfileInput) => Promise<ProfileCatalogEntry>;
+  updateProfile: (
+    accessToken: string,
+    code: ProfileCode,
+    input: ProfileInput,
+  ) => Promise<ProfileCatalogEntry>;
+  deleteProfile: (accessToken: string, code: ProfileCode) => Promise<void>;
 }
 
 export class ProfileApiError extends Error {
@@ -393,6 +411,63 @@ export class HttpProfileApi implements ProfileApi {
     const body: unknown = await response.json();
     return parseProfileCatalog(body);
   }
+
+  async createProfile(accessToken: string, input: ProfileInput): Promise<ProfileCatalogEntry> {
+    const response = await this.fetchImpl(`${this.baseUrl}/api/v1/profiles`, {
+      method: 'POST',
+      headers: jsonHeaders(accessToken),
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    const body: unknown = await response.json();
+    return parseProfileCatalogEntry(body);
+  }
+
+  async updateProfile(
+    accessToken: string,
+    code: ProfileCode,
+    input: ProfileInput,
+  ): Promise<ProfileCatalogEntry> {
+    const response = await this.fetchImpl(
+      `${this.baseUrl}/api/v1/profiles/${encodeURIComponent(code)}`,
+      {
+        method: 'PUT',
+        headers: jsonHeaders(accessToken),
+        body: JSON.stringify(input),
+      },
+    );
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    const body: unknown = await response.json();
+    return parseProfileCatalogEntry(body);
+  }
+
+  async deleteProfile(accessToken: string, code: ProfileCode): Promise<void> {
+    const response = await this.fetchImpl(
+      `${this.baseUrl}/api/v1/profiles/${encodeURIComponent(code)}`,
+      {
+        method: 'DELETE',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
+    );
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+  }
+}
+
+function jsonHeaders(accessToken: string): Record<string, string> {
+  return {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${accessToken}`,
+  };
 }
 
 export const httpProfileApi: ProfileApi = new HttpProfileApi();

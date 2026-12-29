@@ -9,6 +9,7 @@ const MODULE_LABEL_KEYS: Record<string, TranslationKey> = {
 const FEATURE_LABEL_KEYS: Record<string, TranslationKey> = {
   'identity/account': 'permissions.feature.identity.account',
   'identity/audit': 'permissions.feature.identity.audit',
+  'identity/profile': 'permissions.feature.identity.profile',
   'identity/permission-matrix': 'permissions.feature.identity.permission-matrix',
   'identity/design-system': 'permissions.feature.identity.design-system',
   'person/person': 'permissions.feature.person.person',

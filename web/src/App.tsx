@@ -26,6 +26,7 @@ import { AuthenticatedSpace } from './components/AuthenticatedSpace';
 import { useI18n } from './i18n/I18nProvider';
 import type { TranslationKey } from './i18n/translations';
 import { PreferencesProvider } from './preferences/PreferencesProvider';
+import { hasEffectivePermission } from './permissions/effective';
 import { EmailChangeConfirmationPage } from './pages/EmailChangeConfirmationPage';
 import { isPublicRoute, useRoute, type AppRoute } from './routing';
 import { isShowcaseEnabled } from './showcase/enabled';
@@ -267,6 +268,12 @@ function AppContent({
         onLogout={handleLogout}
         canManagePersons={isAdmin}
         canManagePermissions={isAdmin}
+        canViewProfiles={hasEffectivePermission(
+          profile?.effectivePermissions ?? [],
+          'identity',
+          'profile',
+          'READ',
+        )}
         canViewAudit={isAdmin}
         canManageDesignSystem={isAdmin}
       >

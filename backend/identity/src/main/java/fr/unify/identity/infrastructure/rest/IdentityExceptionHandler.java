@@ -23,8 +23,12 @@ import fr.unify.identity.application.PersonNotFoundException;
 import fr.unify.identity.application.PersonProfileAnonymizedException;
 import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.ProfileAlreadyAssignedException;
+import fr.unify.identity.application.ProfileAssignedException;
+import fr.unify.identity.application.ProfileImmutableException;
 import fr.unify.identity.application.ProfileNotAssignedException;
 import fr.unify.identity.application.ProfileNotFoundException;
+import fr.unify.identity.application.ProfileUndeletableException;
+import fr.unify.identity.application.ProfileValidationException;
 import fr.unify.identity.application.SelfServiceProfileRequiredException;
 import fr.unify.identity.application.ThemeDefaultException;
 import fr.unify.identity.application.ThemeLabelAlreadyExistsException;
@@ -54,6 +58,9 @@ public class IdentityExceptionHandler {
   public static final String PROFILE_ALREADY_ASSIGNED = "PROFILE_ALREADY_ASSIGNED";
   public static final String PROFILE_NOT_ASSIGNED = "PROFILE_NOT_ASSIGNED";
   public static final String PROFILE_NOT_FOUND = "PROFILE_NOT_FOUND";
+  public static final String PROFILE_IMMUTABLE = "PROFILE_IMMUTABLE";
+  public static final String PROFILE_UNDELETABLE = "PROFILE_UNDELETABLE";
+  public static final String PROFILE_ASSIGNED = "PROFILE_ASSIGNED";
   public static final String SELF_SERVICE_PROFILE_REQUIRED = "SELF_SERVICE_PROFILE_REQUIRED";
   public static final String ACCOUNT_ALREADY_DISABLED = "ACCOUNT_ALREADY_DISABLED";
   public static final String ACCOUNT_ALREADY_ACTIVE = "ACCOUNT_ALREADY_ACTIVE";
@@ -134,6 +141,40 @@ public class IdentityExceptionHandler {
   ResponseEntity<ApiError> handleProfileNotFound(ProfileNotFoundException exception) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .body(ApiError.of(PROFILE_NOT_FOUND, "Profil introuvable."));
+  }
+
+  @ExceptionHandler(ProfileValidationException.class)
+  ResponseEntity<ApiError> handleProfileValidation(ProfileValidationException exception) {
+    return validationError(
+        exception.errors().stream()
+            .map(error -> new ApiError.FieldError(error.field(), error.code()))
+            .toList());
+  }
+
+  @ExceptionHandler(ProfileImmutableException.class)
+  ResponseEntity<ApiError> handleProfileImmutable(ProfileImmutableException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                PROFILE_IMMUTABLE,
+                "Le Profil Administrateur est entièrement figé et ne peut pas être modifié."));
+  }
+
+  @ExceptionHandler(ProfileUndeletableException.class)
+  ResponseEntity<ApiError> handleProfileUndeletable(ProfileUndeletableException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(ApiError.of(PROFILE_UNDELETABLE, "Un Profil intégré ne peut pas être supprimé."));
+  }
+
+  @ExceptionHandler(ProfileAssignedException.class)
+  ResponseEntity<ApiError> handleProfileAssigned(ProfileAssignedException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(
+            ApiError.of(
+                PROFILE_ASSIGNED,
+                "Ce Profil est porté par "
+                    + exception.accountCount()
+                    + " Compte(s) utilisateur et ne peut pas être supprimé."));
   }
 
   @ExceptionHandler(ProfileAlreadyAssignedException.class)

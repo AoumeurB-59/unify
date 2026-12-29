@@ -9,11 +9,13 @@ import fr.unify.identity.application.CancelAdministrativeEmailChangeUseCase;
 import fr.unify.identity.application.CancelEmailChangeUseCase;
 import fr.unify.identity.application.ConfirmEmailChangeUseCase;
 import fr.unify.identity.application.CorrelationIdPort;
+import fr.unify.identity.application.CreateProfileUseCase;
 import fr.unify.identity.application.CreateUserAccountUseCase;
 import fr.unify.identity.application.CurrentSubjectPort;
 import fr.unify.identity.application.DeactivateAccountUseCase;
 import fr.unify.identity.application.DeleteDesignSystemFontUseCase;
 import fr.unify.identity.application.DeleteDesignSystemThemeUseCase;
+import fr.unify.identity.application.DeleteProfileUseCase;
 import fr.unify.identity.application.DeleteUserAccountUseCase;
 import fr.unify.identity.application.DesignSystemFontRepository;
 import fr.unify.identity.application.DesignSystemThemeImportParser;
@@ -61,6 +63,7 @@ import fr.unify.identity.application.RevokeAccountSessionsUseCase;
 import fr.unify.identity.application.SetDefaultDesignSystemThemeUseCase;
 import fr.unify.identity.application.UpdateMyPersonUseCase;
 import fr.unify.identity.application.UpdatePermissionMatrixUseCase;
+import fr.unify.identity.application.UpdateProfileUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.application.VerifyAuditChainUseCase;
 import fr.unify.identity.infrastructure.audit.AuditProperties;
@@ -464,6 +467,40 @@ public class IdentityConfiguration {
   GetProfileUseCase getProfileUseCase(
       ProfileRepository profiles, UserAccountRepository accounts, AuthorizationPort authorization) {
     return new GetProfileUseCase(profiles, accounts, authorization);
+  }
+
+  @Bean
+  CreateProfileUseCase createProfileUseCase(
+      ProfileRepository profiles,
+      UserAccountRepository accounts,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog,
+      Clock auditClock) {
+    return new CreateProfileUseCase(
+        profiles, accounts, authorization, currentSubject, auditLog, auditClock);
+  }
+
+  @Bean
+  UpdateProfileUseCase updateProfileUseCase(
+      ProfileRepository profiles,
+      UserAccountRepository accounts,
+      IdentityProviderPort identityProvider,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new UpdateProfileUseCase(
+        profiles, accounts, identityProvider, authorization, currentSubject, auditLog);
+  }
+
+  @Bean
+  DeleteProfileUseCase deleteProfileUseCase(
+      ProfileRepository profiles,
+      UserAccountRepository accounts,
+      AuthorizationPort authorization,
+      CurrentSubjectPort currentSubject,
+      AuditLogRecorder auditLog) {
+    return new DeleteProfileUseCase(profiles, accounts, authorization, currentSubject, auditLog);
   }
 
   @Bean

@@ -88,6 +88,11 @@ final class FakeUserAccountRepository implements UserAccountRepository {
   }
 
   @Override
+  public List<UserAccount> findAllByProfile(String profile) {
+    return accounts.values().stream().filter(account -> account.hasProfile(profile)).toList();
+  }
+
+  @Override
   public Map<String, Long> countAccountsByProfile() {
     Map<String, Long> counts = new LinkedHashMap<>();
     for (UserAccount account : accounts.values()) {

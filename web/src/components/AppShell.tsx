@@ -13,6 +13,7 @@ import {
   LayoutDashboardIcon,
   LogOutIcon,
   MenuIcon,
+  IdCardIcon,
   PaletteIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
@@ -44,6 +45,7 @@ const DASHBOARD_ROUTE: AppRoute = { name: 'dashboard' };
 const PROFILE_ROUTE: AppRoute = { name: 'profile' };
 const PERSONS_ROUTE: AppRoute = { name: 'persons' };
 const PERMISSIONS_ROUTE: AppRoute = { name: 'permissions' };
+const PROFILES_ROUTE: AppRoute = { name: 'profiles' };
 const AUDIT_ROUTE: AppRoute = { name: 'audit' };
 const DESIGN_SYSTEM_ROUTE: AppRoute = { name: 'design-system' };
 
@@ -54,6 +56,7 @@ const PAGE_TITLE_KEYS: Partial<Record<AppRoute['name'], TranslationKey>> = {
   'person-create': 'persons.createTitle',
   'person-detail': 'persons.detailTitle',
   permissions: 'permissions.title',
+  profiles: 'profiles.title',
   audit: 'audit.title',
   'design-system': 'designSystem.title',
 };
@@ -89,6 +92,7 @@ function isPlainLeftClick(event: MouseEvent<HTMLAnchorElement>): boolean {
 interface RoutePermissions {
   canManagePersons: boolean;
   canManagePermissions: boolean;
+  canViewProfiles?: boolean;
   canViewAudit: boolean;
   canManageDesignSystem: boolean;
 }
@@ -169,13 +173,19 @@ function SidebarNavigation({
   onNavigate,
   canManagePersons,
   canManagePermissions,
+  canViewProfiles,
   canViewAudit,
   canManageDesignSystem,
 }: SidebarNavigationProps) {
   const { t } = useI18n();
   const idPrefix = useId();
-  const hasAdminLinks =
-    canManagePersons || canManagePermissions || canViewAudit || canManageDesignSystem;
+  const hasAdminLinks = [
+    canManagePersons,
+    canManagePermissions,
+    canViewProfiles,
+    canViewAudit,
+    canManageDesignSystem,
+  ].some(Boolean);
 
   return (
     <nav aria-label={t('nav.main')} data-slot="app-navigation" className="space-y-4">
@@ -220,6 +230,16 @@ function SidebarNavigation({
               collapsed={collapsed}
               icon={ShieldCheckIcon}
               label={t('nav.permissions')}
+              onNavigate={onNavigate}
+            />
+          )}
+          {canViewProfiles && (
+            <NavItem
+              route={PROFILES_ROUTE}
+              current={route.name === 'profiles'}
+              collapsed={collapsed}
+              icon={IdCardIcon}
+              label={t('nav.profiles')}
               onNavigate={onNavigate}
             />
           )}
@@ -317,6 +337,7 @@ export function AppShell({
   onLogout,
   canManagePersons,
   canManagePermissions,
+  canViewProfiles,
   canViewAudit,
   canManageDesignSystem,
 }: AppShellProps) {
@@ -326,6 +347,7 @@ export function AppShell({
   const permissions: RoutePermissions = {
     canManagePersons,
     canManagePermissions,
+    canViewProfiles,
     canViewAudit,
     canManageDesignSystem,
   };
