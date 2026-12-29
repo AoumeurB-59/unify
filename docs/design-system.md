@@ -986,7 +986,8 @@ Le thème Keycloak (`infra/keycloak/themes/unify/login/`) est **statique** et h�
 `keycloak.v2` (`styles=css/styles.css css/unify.css`, `locales=fr,ar,en`). Il reprend les valeurs
 par défaut « Papier & Encre » : fond papier/encre, surfaces, texte, primaire indigo, secondaire
 teal, accent cuivre, rayons 0,75 rem, polices Geist et IBM Plex Sans Arabic auto-hébergées dans
-les ressources du thème, français/arabe RTL et mode sombre par préférence système
+les ressources du thème, français, arabe RTL et anglais LTR (messages personnalisés des thèmes de
+connexion et d'e-mail dans `messages/messages_{fr,ar,en}.properties`) et mode sombre par préférence système
 (`:root.pf-v5-theme-dark`). Les textes `on*` y suivent la règle noir/blanc par luminance
 (`#FFFFFF` ou `#000000`), d'où `#000000` en sombre.
 
@@ -1022,7 +1023,10 @@ palettes claire et sombre.
   `V19__create_design_system_fonts.sql`.
 - Vitrine : `web/src/showcase/`.
 - Thème de connexion : `infra/keycloak/themes/unify/login/` (`theme.properties`, `template.ftl`,
-  `resources/css/unify.css`, `resources/fonts/`).
+  `info.ftl`, `messages/messages_{fr,ar,en}.properties`, `resources/css/unify.css`,
+  `resources/fonts/`).
+- Thème d'e-mail : `infra/keycloak/themes/unify/email/` (`theme.properties`, `html/*.ftl`,
+  `messages/messages_{fr,ar,en}.properties`).
 - Tests automatisés Web : `web/src/design-system/*.test.ts` (dont `fonts.test.ts`,
   `catalog.test.ts`, `validation.test.ts`, `bootstrap.test.ts`, `selection.test.ts`),
   `web/src/api/designSystem.test.ts`, `web/src/preferences/theme.test.tsx`,

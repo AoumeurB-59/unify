@@ -193,8 +193,8 @@ Keycloak (`start-dev --import-realm`) lorsque le realm n'existe pas dans la base
 | Anti-force brute | `bruteForceProtected=true`, verrouillage temporaire après 5 échecs (4 s min, paliers 60 s, max 900 s), pas de verrouillage permanent |
 | Mot de passe | `length(12)`, `hashAlgorithm(argon2)` (Argon2id, paramètres par défaut Keycloak équivalents OWASP : m=7168 Kio, t=5, p=1), `passwordBlacklist(compromised-passwords.txt)` local, pas d'expiration périodique |
 | MFA | TOTP (6 chiffres, 30 s, HmacSHA1), codes de secours générés par l'action `CONFIGURE_TOTP` (`add-recovery-codes=true`) ; flux `unify-browser` acceptant TOTP **ou** code de secours |
-| Thèmes | `loginTheme=unify`, `emailTheme=unify` (nom/logo Unify, français et arabe RTL ; e-mails FR/AR selon la langue de l'utilisateur) |
-| Langues | `fr` (défaut) et `ar` |
+| Thèmes | `loginTheme=unify`, `emailTheme=unify` (nom/logo Unify, français, arabe RTL et anglais LTR ; e-mails FR/AR/EN selon la langue de l'utilisateur ; `locales=fr,ar,en` et messages personnalisés FR/AR/EN) |
+| Langues | `fr` (défaut), `ar` (RTL) et `en` (LTR) |
 | Événements | `eventsEnabled=true`, `adminEventsEnabled=true`, listeners `jboss-logging` (secours) et `unify-auth-events` (SPI `backend/keycloak-spi` qui transmet les événements à l'endpoint interne) |
 | Clients | `unify-web` (public, Authorization Code + PKCE S256, redirection `<WEB_BASE_URL>/*`), `unify-mobile` (public, PKCE S256, redirection `<MOBILE_REDIRECT_URI>`), `unify-backend` (confidentiel, service account, rôles `realm-management` `manage-users`, `view-users`, `query-users`, portée `kc-admin-api`) |
 
@@ -215,8 +215,34 @@ KC_ADMIN_TOKEN=$(curl -fsS -X POST http://localhost:8180/realms/master/protocol/
   -d username=admin -d password=change-me-local-dev \
   | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
 curl -fsS -H "Authorization: Bearer $KC_ADMIN_TOKEN" http://localhost:8180/admin/realms/unify \
-  | python -c "import sys,json; r=json.load(sys.stdin); print({k:r[k] for k in ['realm','passwordPolicy','accessTokenLifespan','ssoSessionIdleTimeout','ssoSessionMaxLifespan','revokeRefreshToken','actionTokenGeneratedByUserLifespan','bruteForceProtected','eventsEnabled','loginTheme','emailTheme','supportedLocales']})"
+  | python -c "import sys,json; r=json.load(sys.stdin); print({k:r[k] for k in ['realm','passwordPolicy','accessTokenLifespan','ssoSessionIdleTimeout','ssoSessionMaxLifespan','revokeRefreshToken','actionTokenGeneratedByUserLifespan','bruteForceProtected','eventsEnabled','loginTheme','emailTheme','supportedLocales','defaultLocale']})"
 ```
+
+### Mise à jour d'un realm existant
+
+`--import-realm` n'importe un realm que s'il est absent : modifier `infra/keycloak/realm-unify.json`
+ne met pas à jour un realm déjà présent dans la base `keycloak`. Pour activer l'anglais
+(`supportedLocales` = `fr`, `ar`, `en`, `defaultLocale` = `fr`) sur un environnement existant sans
+perdre les comptes ni les données, mettre à jour le realm via l'API Admin puis redémarrer Keycloak
+pour recharger les messages du thème montés en lecture seule :
+
+```bash
+curl -fsS -H "Authorization: Bearer $KC_ADMIN_TOKEN" http://localhost:8180/admin/realms/unify \
+  | python -c "import sys,json; r=json.load(sys.stdin); r['internationalizationEnabled']=True; r['supportedLocales']=['fr','ar','en']; r['defaultLocale']='fr'; r['loginTheme']='unify'; r['emailTheme']='unify'; print(json.dumps(r))" \
+  | curl -fsS -X PUT -H "Authorization: Bearer $KC_ADMIN_TOKEN" \
+      -H "Content-Type: application/json" --data-binary @- \
+      http://localhost:8180/admin/realms/unify
+docker compose restart keycloak
+```
+
+Vérifier ensuite que `supportedLocales` contient `en` et que `defaultLocale` vaut `fr` (commande
+ci-dessus), puis ouvrir la page de connexion avec `ui_locales=en` pour contrôler `lang="en"`,
+`dir="ltr"` et les libellés anglais (`Sign in to Unify`), ainsi qu'un e-mail technique (activation,
+réinitialisation ou action requise) en anglais. Sur une pile de développement sans données à
+conserver, l'alternative destructrice est `docker compose down -v` puis
+`docker compose up -d --build`, qui réimporte le realm depuis le code. Les messages personnalisés
+anglais proviennent des fichiers `messages_en.properties` des thèmes montés dans
+`/opt/keycloak/themes/unify` : ils doivent être déployés avec le thème avant le redémarrage.
 
 E-mails techniques : en développement, Keycloak envoie vers `mailpit:1025` et tous les e-mails
 sont consultables sur http://localhost:8025 (aucun envoi réel). En production, renseigner les

@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR RTL, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée et modification par l'Administrateur via `/api/v1/persons`, changement d'e-mail administré `PUT`/`DELETE /api/v1/persons/{id}/email` avec cas direct sans Compte utilisateur et cas différé vérifié), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`, édition self-service du profil `PUT /api/v1/me/person` et demande de changement d'e-mail vérifiée `PUT`/`DELETE /api/v1/me/email` avec envoi SMTP par le worker), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR/EN avec arabe RTL et anglais LTR, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée et modification par l'Administrateur via `/api/v1/persons`, changement d'e-mail administré `PUT`/`DELETE /api/v1/persons/{id}/email` avec cas direct sans Compte utilisateur et cas différé vérifié), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`, édition self-service du profil `PUT /api/v1/me/person` et demande de changement d'e-mail vérifiée `PUT`/`DELETE /api/v1/me/email` avec envoi SMTP par le worker), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 > Un `UNIFY_AUDIT_PSEUDONYM_KEY`, un `APP_DB_PASSWORD` et un `UNIFY_AUTH_EVENTS_SECRET` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
@@ -38,7 +38,7 @@ docker compose up -d --build
 
 Au premier démarrage, Keycloak importe automatiquement le realm `unify` défini en code dans
 `infra/keycloak/realm-unify.json` (durées de session, politique de mots de passe, MFA TOTP,
-codes de secours, thème français/arabe RTL, clients OIDC et relais SMTP par variables
+codes de secours, thème français, arabe RTL et anglais LTR, clients OIDC et relais SMTP par variables
 d'environnement). Le compte administrateur initial de la console Keycloak est
 `KEYCLOAK_ADMIN_USERNAME` / `KEYCLOAK_ADMIN_PASSWORD` ; les comptes applicatifs sont créés via
 l'API Admin (tickets suivants).
@@ -109,10 +109,10 @@ Procédures détaillées : `docs/operations/runbook.md`.
   `unify-mobile` (squelette React Native, Authorization Code + PKCE S256), sans secret embarqué.
   `unify-backend` est un client confidentiel de service pour l'API Admin Keycloak (secret fourni
   par `KEYCLOAK_BACKEND_CLIENT_SECRET`).
-- **Thème personnalisé** : `infra/keycloak/themes/unify/` (nom et logo Unify, français et arabe
-  RTL pour connexion, MFA et mots de passe, e-mails techniques FR/AR), aligné statiquement sur
-  les défauts du design system Web ; ni la surcharge `design-system.json`, ni les thèmes et
-  polices administrés de la SPA ne s'y appliquent (voir `docs/design-system.md`).
+- **Thème personnalisé** : `infra/keycloak/themes/unify/` (nom et logo Unify, français, arabe
+  RTL et anglais LTR pour connexion, MFA et mots de passe, e-mails techniques FR/AR/EN), aligné
+  statiquement sur les défauts du design system Web ; ni la surcharge `design-system.json`, ni les
+  thèmes et polices administrés de la SPA ne s'y appliquent (voir `docs/design-system.md`).
 - **API resource server** : Spring Security valide les JWT Keycloak (émetteur et clé publique via
   `KEYCLOAK_ISSUER_URI` et `KEYCLOAK_JWK_SET_URI`). Les endpoints publics sont `/api/v1/health`,
   `/api/v1/design-system/catalog`, `/api/v1/design-system/fonts/*/file`,
@@ -726,7 +726,7 @@ et les workflows manuels/planifiés (ADR 0038 : `e2e-complet.yml`, `performance.
 ├── web/              # SPA React + TypeScript (Vite)
 ├── mobile/           # squelette React Native + TypeScript
 ├── infra/
-│   ├── keycloak/     # realm unify en code, thème FR/AR RTL, blacklist de mots de passe
+│   ├── keycloak/     # realm unify en code, thèmes FR/AR/EN (arabe RTL, anglais LTR), blacklist de mots de passe
 │   ├── observability/ # configs OTel Collector, Tempo, Loki, Prometheus, provisioning Grafana
 │   ├── postgres/     # scripts d'initialisation PostgreSQL (base Keycloak)
 │   └── web/          # configuration nginx (SPA, en-têtes de sécurité, /healthz)
