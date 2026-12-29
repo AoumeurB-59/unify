@@ -19,7 +19,7 @@ Unify est une application privée de gestion associative (adhérents, élèves, 
 | Infra locale  | Docker Compose                                                                                                                    |
 | CI            | GitHub Actions (bloquante, seuils qualité ADR 0025)                                                                               |
 
-Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0001 à 0042) et le vocabulaire métier dans `GLOSSARY.md`.
+Les décisions structurantes sont consignées dans les ADR `docs/adr/` (0001 à 0044) et le vocabulaire métier dans `GLOSSARY.md`.
 
 ## Prérequis
 
@@ -733,7 +733,7 @@ et les workflows manuels/planifiés (ADR 0038 : `e2e-complet.yml`, `performance.
 ├── config/checkstyle # règles Checkstyle partagées
 ├── perf/             # seed de performance (5 000 Personnes) et scripts k6 (warmup, charge)
 ├── docs/
-│   ├── adr/          # décisions d'architecture (ADR 0001 à 0042)
+│   ├── adr/          # décisions d'architecture (ADR 0001 à 0044)
 │   ├── specs/        # spécifications de lot
 │   ├── architecture/ # C4 initial (contexte + conteneurs)
 │   ├── api/          # contrat OpenAPI versionné

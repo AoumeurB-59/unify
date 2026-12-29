@@ -33,8 +33,16 @@ Accès authentifié rattaché à une **Personne**, créé par invitation de l'ad
 _Avoid_: Utilisateur (seul), Login, Compte
 
 **Profil**:
-Rôle applicatif attribué à un **Compte utilisateur**, qui détermine ses permissions et son espace par défaut. Un même **Compte utilisateur** peut cumuler plusieurs **Profils** simultanément ; les droits effectifs sont l'union des permissions de chaque **Profil**, chacune bornée à son périmètre. Le profil « Élève / Adhérent » est le profil self-service attribué à toute **Personne** dotée d'un **Compte utilisateur**, quelles que soient ses qualités.
+Rôle applicatif attribué à un **Compte utilisateur**, qui détermine ses permissions et son espace par défaut. Un même **Compte utilisateur** peut cumuler plusieurs **Profils** simultanément ; les droits effectifs sont l'union des permissions de chaque **Profil**, chacune bornée à son périmètre. Le nombre de **Profils** n'est pas figé : s'ajoutent aux **Profils intégrés** les **Profils personnalisés** créés par l'Administration. Le **Profil intégré** « Élève / Adhérent » est le profil self-service attribué à toute **Personne** dotée d'un **Compte utilisateur**, quelles que soient ses qualités. Le caractère obligatoire du MFA est porté par le **Profil**.
 _Avoid_: Rôle utilisateur, Type de compte, Statut
+
+**Profil intégré**:
+**Profil** livré avec l'application : Administrateur, Personnel administratif, Intervenant, Élève / Adhérent et Parent / Responsable légal. Les cinq **Profils intégrés** sont indestructibles et conservent leur code ; « Administrateur » est entièrement immuable, les quatre autres restent modifiables (nom, description, couleur, MFA obligatoire). « Élève / Adhérent » ne peut jamais être retiré d'un **Compte utilisateur**.
+_Avoid_: Profil système, Rôle par défaut
+
+**Profil personnalisé**:
+**Profil** créé par l'Administration en plus des **Profils intégrés**, doté d'un nom, d'une description facultative et d'une couleur ; ses permissions se règlent dans la même matrice que celles des **Profils intégrés**. Il ne peut être supprimé tant qu'un **Compte utilisateur** le porte.
+_Avoid_: Rôle personnalisé, Rôle utilisateur
 
 ## Cycle de vie de l'Inscription
 
