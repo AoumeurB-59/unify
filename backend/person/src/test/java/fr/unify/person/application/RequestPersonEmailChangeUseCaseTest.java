@@ -183,7 +183,7 @@ class RequestPersonEmailChangeUseCaseTest {
     Person person = existingPerson("marie@example.test");
 
     assertThatThrownBy(
-            () -> useCase.request(person.id(), new RequestPersonEmailChange("pas-un-email", "en")))
+            () -> useCase.request(person.id(), new RequestPersonEmailChange("pas-un-email", "de")))
         .isInstanceOfSatisfying(
             PersonValidationException.class,
             exception ->

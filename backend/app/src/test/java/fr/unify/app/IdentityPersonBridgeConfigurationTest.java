@@ -340,7 +340,9 @@ class IdentityPersonBridgeConfigurationTest {
 
     assertThat(port.validateEmailChange("  Nouvelle.Adresse@Example.TEST ", "ar"))
         .isEqualTo(new ValidatedEmailChange("nouvelle.adresse@example.test", "ar"));
-    assertThatThrownBy(() -> port.validateEmailChange("", "en"))
+    assertThat(port.validateEmailChange("  nouvelle.en@example.test ", "en"))
+        .isEqualTo(new ValidatedEmailChange("nouvelle.en@example.test", "en"));
+    assertThatThrownBy(() -> port.validateEmailChange("", "de"))
         .isInstanceOfSatisfying(
             PersonValidationException.class,
             exception ->

@@ -35,9 +35,11 @@ class EmailChangeTokenTest {
   void mapsLanguageCodesAndRejectsUnknown() {
     assertThat(EmailChangeLanguage.fromCode("fr")).isEqualTo(EmailChangeLanguage.FR);
     assertThat(EmailChangeLanguage.fromCode("ar")).isEqualTo(EmailChangeLanguage.AR);
+    assertThat(EmailChangeLanguage.fromCode("en")).isEqualTo(EmailChangeLanguage.EN);
     assertThat(EmailChangeLanguage.FR.code()).isEqualTo("fr");
     assertThat(EmailChangeLanguage.AR.code()).isEqualTo("ar");
-    assertThatThrownBy(() -> EmailChangeLanguage.fromCode("en"))
+    assertThat(EmailChangeLanguage.EN.code()).isEqualTo("en");
+    assertThatThrownBy(() -> EmailChangeLanguage.fromCode("de"))
         .isInstanceOf(IllegalStateException.class);
   }
 

@@ -135,6 +135,36 @@ class EmailChangeJobHandlersTest {
   }
 
   @Test
+  void forwardsEnglishLanguageToVerificationAndNotificationSenders() {
+    repository.request =
+        new EmailChangeRequest(
+            REQUEST_ID,
+            PERSON_ID,
+            "nouvelle.en@example.test",
+            EmailChangeLanguage.EN,
+            NOW.plusSeconds(3600),
+            null);
+    repository.personEmail = "ancienne.en@example.test";
+    EmailChangeVerificationJobHandler verification =
+        new EmailChangeVerificationJobHandler(repository, sender, CLOCK, LOG);
+    EmailChangeNotificationJobHandler notification =
+        new EmailChangeNotificationJobHandler(repository, sender, CLOCK, LOG);
+    Job job = job(Map.of("requestId", REQUEST_ID.toString()));
+
+    verification.handle(job);
+    notification.handle(job);
+
+    assertThat(sender.verifications)
+        .singleElement()
+        .satisfies(sent -> {
+          assertThat(sent.recipient()).isEqualTo("nouvelle.en@example.test");
+          assertThat(sent.language()).isEqualTo(EmailChangeLanguage.EN);
+        });
+    assertThat(sender.notifications)
+        .containsExactly(new SentNotification("ancienne.en@example.test", EmailChangeLanguage.EN));
+  }
+
+  @Test
   void rejectsMissingOrMalformedRequestId() {
     EmailChangeVerificationJobHandler handler =
         new EmailChangeVerificationJobHandler(repository, sender, CLOCK, LOG);

@@ -86,6 +86,70 @@ class SmtpEmailChangeMailSenderTest {
   }
 
   @Test
+  void sendsEnglishVerificationWithLinkAndNoFrenchOrArabicResidue() throws Exception {
+    JavaMailSender javaMailSender = mock(JavaMailSender.class);
+    when(javaMailSender.createMimeMessage())
+        .thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+    SmtpEmailChangeMailSender sender =
+        new SmtpEmailChangeMailSender(
+            javaMailSender,
+            "no-reply@unify.test",
+            "Unify",
+            "support@unify.test",
+            "https://web.unify.test/");
+
+    sender.sendVerification("nouvelle.en@example.test", EmailChangeLanguage.EN, "jeton-en");
+
+    MimeMessage message = capturedMessage(javaMailSender);
+    assertThat(message.getAllRecipients()[0].toString()).isEqualTo("nouvelle.en@example.test");
+    assertThat(message.getSubject()).isEqualTo("Verify your new email address");
+    assertThat(message.getHeader("Reply-To")[0]).isEqualTo("support@unify.test");
+    String content = contentOf(message);
+    assertThat(content)
+        .contains("lang=\"en\"")
+        .contains("dir=\"ltr\"")
+        .contains("Confirm my email address")
+        .contains("https://web.unify.test/confirmer-email?token=jeton-en")
+        .doesNotContain("lang=\"fr\"")
+        .doesNotContain("lang=\"ar\"")
+        .doesNotContain("dir=\"rtl\"")
+        .doesNotContain("Bonjour")
+        .doesNotContain("Vérifiez")
+        .doesNotContain("Confirmer mon adresse");
+    assertThat(content).matches("(?s)\\A[\\x00-\\x7F]*\\z");
+  }
+
+  @Test
+  void sendsEnglishNotificationWithoutLinkOrTokenAndNoFrenchOrArabicResidue() throws Exception {
+    JavaMailSender javaMailSender = mock(JavaMailSender.class);
+    when(javaMailSender.createMimeMessage())
+        .thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+    SmtpEmailChangeMailSender sender =
+        new SmtpEmailChangeMailSender(
+            javaMailSender, "no-reply@unify.test", "Unify", "", "https://web.unify.test");
+
+    sender.sendNotification("ancienne.en@example.test", EmailChangeLanguage.EN);
+
+    MimeMessage message = capturedMessage(javaMailSender);
+    assertThat(message.getAllRecipients()[0].toString()).isEqualTo("ancienne.en@example.test");
+    assertThat(message.getSubject()).isEqualTo("Email address change request");
+    assertThat(message.getHeader("Reply-To")).isNull();
+    String content = contentOf(message);
+    assertThat(content)
+        .contains("lang=\"en\"")
+        .contains("dir=\"ltr\"")
+        .contains("A request to change the email address")
+        .doesNotContain("lang=\"fr\"")
+        .doesNotContain("lang=\"ar\"")
+        .doesNotContain("dir=\"rtl\"")
+        .doesNotContain("/confirmer-email")
+        .doesNotContain("Bonjour")
+        .doesNotContain("Demande")
+        .doesNotContain("adresse");
+    assertThat(content).matches("(?s)\\A[\\x00-\\x7F]*\\z");
+  }
+
+  @Test
   void rejectsBlankConfiguration() {
     JavaMailSender javaMailSender = mock(JavaMailSender.class);
 

@@ -56,8 +56,8 @@ public final class EmailChangeRequest {
 
   /**
    * Crée une nouvelle demande après validation de l'adresse cible (normalisée : espaces retirés,
-   * minuscules) et de la langue (`fr` par défaut, `ar` ; toute autre valeur est refusée). La langue
-   * absente (`null`) vaut `fr`. L'expiration est fixée à création + 24 h.
+   * minuscules) et de la langue (`fr` par défaut, `ar` ou `en` ; toute autre valeur est refusée).
+   * La langue absente (`null`) vaut `fr`. L'expiration est fixée à création + 24 h.
    */
   public static EmailChangeRequest create(
       UUID personId,
@@ -89,7 +89,7 @@ public final class EmailChangeRequest {
 
   /**
    * Valide et normalise l'adresse cible (espaces retirés, minuscules, format et longueur) ainsi que
-   * la langue (`fr` par défaut, `ar`), sans créer de demande.
+   * la langue (`fr` par défaut, `ar` ou `en`), sans créer de demande.
    */
   public static EmailChangeTarget validateTarget(String rawEmail, String rawLanguage) {
     List<EmailChangeRequestFieldError> errors = new ArrayList<>();

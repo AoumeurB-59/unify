@@ -1,6 +1,7 @@
 package fr.unify.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import fr.unify.shared.application.DomainEvent;
 import fr.unify.shared.application.DomainEventPublisher;
@@ -32,6 +33,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -194,6 +196,83 @@ class EmailChangeWorkerIntegrationTest {
         jdbcTemplate.queryForObject(
             "select token_hash from email_change_requests where id = ?", String.class, requestId);
     assertThat(EmailChangeToken.hash(token)).isEqualTo(storedHash);
+  }
+
+  @Test
+  void sendsEnglishVerificationEmailWithLinkAndNoFrenchOrArabicResidue() throws Exception {
+    UUID personId = insertPerson("ancienne.en@example.test");
+    UUID requestId =
+        insertRequest(personId, "nouvelle.en@example.test", "en", NOW.plus(Duration.ofHours(24)));
+
+    publish(EmailChangeJobs.verification(requestId));
+    scheduledJobPoller.pollJobs();
+
+    assertThat(jobByKey(requestId.toString()).get("status")).isEqualTo("SUCCEEDED");
+    ReceivedEmail email = waitForEmail("nouvelle.en@example.test");
+    assertThat(email.subject()).isEqualTo("Verify your new email address");
+    assertThat(email.html())
+        .contains("lang=\"en\"")
+        .contains("dir=\"ltr\"")
+        .contains("Confirm my email address")
+        .contains("http://web.example.test/confirmer-email?token=")
+        .doesNotContain("lang=\"fr\"")
+        .doesNotContain("lang=\"ar\"")
+        .doesNotContain("Bonjour")
+        .doesNotContain("Vérifiez");
+    assertThat(email.html()).matches("(?s)\\A[\\x00-\\x7F]*\\z");
+    String token = extractToken(email.html());
+    String storedHash =
+        jdbcTemplate.queryForObject(
+            "select token_hash from email_change_requests where id = ?", String.class, requestId);
+    assertThat(EmailChangeToken.hash(token)).isEqualTo(storedHash);
+  }
+
+  @Test
+  void sendsEnglishNotificationToPreviousAddressWithoutLinkOrToken() throws Exception {
+    UUID personId = insertPerson("ancienne.en@example.test");
+    UUID requestId =
+        insertRequest(personId, "nouvelle.en@example.test", "en", NOW.plus(Duration.ofHours(24)));
+
+    publish(EmailChangeJobs.notification(requestId));
+    scheduledJobPoller.pollJobs();
+
+    assertThat(jobByKey(requestId.toString()).get("status")).isEqualTo("SUCCEEDED");
+    ReceivedEmail email = waitForEmail("ancienne.en@example.test");
+    assertThat(email.subject()).isEqualTo("Email address change request");
+    assertThat(email.html())
+        .contains("lang=\"en\"")
+        .contains("dir=\"ltr\"")
+        .contains("A request to change the email address")
+        .doesNotContain("/confirmer-email")
+        .doesNotContain("token=")
+        .doesNotContain("lang=\"fr\"")
+        .doesNotContain("lang=\"ar\"")
+        .doesNotContain("Bonjour")
+        .doesNotContain("Demande")
+        .doesNotContain("adresse");
+    assertThat(email.html()).matches("(?s)\\A[\\x00-\\x7F]*\\z");
+    assertThat(countEmails()).isEqualTo(1);
+  }
+
+  @Test
+  void migratesLanguageConstraintToAcceptEnglishAndRejectUnknownValues() {
+    Integer migration =
+        OWNER_JDBC.queryForObject(
+            "select count(*) from flyway_schema_history where version = '21' and success = true",
+            Integer.class);
+    assertThat(migration).isEqualTo(1);
+
+    UUID englishPerson = insertPerson("personne.en@example.test");
+    assertThat(
+            insertRequest(
+                englishPerson, "nouvelle.en@example.test", "en", NOW.plus(Duration.ofHours(24))))
+        .isNotNull();
+
+    UUID invalidPerson = insertPerson("personne.invalide@example.test");
+    assertThatThrownBy(() ->
+            insertRequest(
+                invalidPerson, "nouvelle.de@example.test", "de", NOW.plus(Duration.ofHours(24))))
+        .isInstanceOf(DataIntegrityViolationException.class);
   }
 
   @Test

@@ -44,6 +44,7 @@
 | `V15`   | `V15__add_person_anonymization_marker_and_update_audit_event.sql` | Colonne `anonymized` sur `persons` (marqueur d'anonymisation persistant, avec reprise des Personnes déjà anonymisées) et ajout du type d'événement d'audit `PERSON_UPDATED` (modification self-service du profil). |
 | `V16`   | `V16__seed_person_update_permission.sql` | Ajout de la permission `person/person/UPDATE` (modification des informations d'une Personne par l'Administrateur) au seul Profil Administrateur. |
 | `V17`   | `V17__create_email_change_requests_and_audit_events.sql` | Table `email_change_requests` (demandes de changement d'e-mail en attente de vérification, au plus une par Personne, adresse cible unique, empreinte SHA-256 du jeton nullable, expiration à 24 h) et ajout des types d'événements d'audit `PERSON_EMAIL_CHANGE_REQUESTED` et `PERSON_EMAIL_CHANGE_CANCELLED`. Aucune nouvelle permission. |
+| `V21`   | `V21__extend_email_change_requests_language_to_english.sql` | Extension de la contrainte `ck_email_change_requests_language` de `email_change_requests` à la langue `en` (`fr`, `ar`, `en`) pour les e-mails techniques du changement d'e-mail (ADR 0044). |
 
 ### Table technique `flyway_schema_history`
 
@@ -173,7 +174,7 @@ pour ce flux (et aucune n'est ajoutée à `profile_permissions`).
 | `id`           | `uuid`         | `pk_email_change_requests`, défaut `gen_random_uuid()`   | Identifiant de la demande (nouveau à chaque remplacement) |
 | `person_id`    | `uuid`         | `not null`, `fk_email_change_requests_person` (`ON DELETE CASCADE`), `uq_email_change_requests_person_id` | Personne cible (au plus une demande en attente par Personne) |
 | `new_email`    | `varchar(320)` | `not null`, `uq_email_change_requests_new_email`, `ck_email_change_requests_new_email_normalized` | Nouvelle adresse normalisée (minuscules, espaces retirés), unique parmi les demandes |
-| `language`     | `varchar(5)`   | `not null`, `ck_email_change_requests_language` (`fr`, `ar`) | Langue des e-mails techniques (`fr` par défaut, `ar` RTL) |
+| `language`     | `varchar(5)`   | `not null`, `ck_email_change_requests_language` (`fr`, `ar`, `en`) | Langue des e-mails techniques (`fr` par défaut, `ar` RTL ou `en`) |
 | `requested_by` | `varchar(255)` | `not null`, `ck_email_change_requests_requested_by_not_blank` | Sujet Keycloak demandeur d'origine (acteur de l'audit de la demande) |
 | `channel`      | `varchar(20)`  | `not null`, `ck_email_change_requests_channel` (`SELF_SERVICE`, `ADMINISTRATION`) | Canal à l'origine de la demande |
 | `token_hash`   | `char(64)`     | nullable, `ck_email_change_requests_token_hash_format` (`^[0-9a-f]{64}$`) | Empreinte SHA-256 du jeton généré par le worker ; jamais le jeton en clair |

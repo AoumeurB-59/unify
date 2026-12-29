@@ -89,6 +89,22 @@ class RequestAdministrativeEmailChangeUseCaseTest {
   }
 
   @Test
+  void createsEnglishAdministrativeRequestStoresLanguageAndPublishesSameMinimalJobs() {
+    Optional<PendingEmailChange> result =
+        useCase.request(PERSON_ID, "nouvelle.en@example.test", "en", ADMIN_SUBJECT);
+
+    assertThat(result).isPresent();
+    EmailChangeRequest saved = requests.findByPersonId(PERSON_ID).orElseThrow();
+    assertThat(saved.language().code()).isEqualTo("en");
+    assertThat(saved.channel()).isEqualTo(EmailChangeChannel.ADMINISTRATION);
+    assertThat(events.events())
+        .containsExactly(
+            EmailChangeJobs.verification(saved.id()), EmailChangeJobs.notification(saved.id()));
+    assertThat(events.events())
+        .allSatisfy(event -> assertThat(event.payload()).containsOnlyKeys("requestId"));
+  }
+
+  @Test
   void ignoresAddressEqualToCurrentAsNoOpWithoutWriteAuditOrJobs() {
     Optional<PendingEmailChange> result =
         useCase.request(PERSON_ID, "  MARIE.DUPONT@Example.TEST ", null, ADMIN_SUBJECT);
@@ -189,7 +205,7 @@ class RequestAdministrativeEmailChangeUseCaseTest {
             () -> useCase.request(OTHER_PERSON_ID, "nouvelle@example.test", null, ADMIN_SUBJECT))
         .isInstanceOf(PersonProfileAnonymizedException.class);
 
-    assertThatThrownBy(() -> useCase.request(PERSON_ID, "pas-un-email", "en", ADMIN_SUBJECT))
+    assertThatThrownBy(() -> useCase.request(PERSON_ID, "pas-un-email", "de", ADMIN_SUBJECT))
         .isInstanceOf(fr.unify.identity.domain.EmailChangeRequestValidationException.class);
   }
 }

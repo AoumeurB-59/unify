@@ -69,6 +69,19 @@ class EmailChangeRequestIntegrationTest extends SharedIntegrationTest {
         jdbcTemplate.queryForObject(
             "select count(*) from flyway_schema_history where version = '17' and success = true",
             Integer.class);
+    Integer languageMigration =
+        jdbcTemplate.queryForObject(
+            "select count(*) from flyway_schema_history where version = '21' and success = true",
+            Integer.class);
+    String languageConstraint =
+        jdbcTemplate.queryForObject(
+            """
+            select pg_get_constraintdef(c.oid)
+            from pg_constraint c join pg_class t on t.oid = c.conrelid
+            where t.relname = 'email_change_requests'
+              and c.conname = 'ck_email_change_requests_language'
+            """,
+            String.class);
     List<String> columns =
         jdbcTemplate.queryForList(
             """
@@ -108,6 +121,8 @@ class EmailChangeRequestIntegrationTest extends SharedIntegrationTest {
         jdbcTemplate.queryForObject("select count(*) from profile_permissions", Integer.class);
 
     assertThat(migration).isEqualTo(1);
+    assertThat(languageMigration).isEqualTo(1);
+    assertThat(languageConstraint).contains("'fr'", "'ar'", "'en'");
     assertThat(columns)
         .containsExactly(
             "id",
@@ -256,6 +271,52 @@ class EmailChangeRequestIntegrationTest extends SharedIntegrationTest {
                 String.class,
                 marie.id()))
         .isEqualTo("ar");
+  }
+
+  @Test
+  void acceptsEnglishLanguagePersistsItAndPublishesExistingMinimalOutboxJobs() {
+    Person marie = createPerson("marie.profil@example.test");
+    createActiveAccount(marie.id(), "subject-marie", Profile.INTERVENANT);
+    long beforeAudit = maxAuditSequence();
+
+    EntityExchangeResult<String> response =
+        requestEmail(
+            """
+            {"email":"nouvelle.en@example.test","language":"en"}
+            """,
+            IDENTITY.tokenFor("subject-marie"));
+
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.ACCEPTED);
+    Map<String, Object> stored =
+        jdbcTemplate.queryForMap(
+            "select id, language, channel from email_change_requests where person_id = ?",
+            marie.id());
+    assertThat(stored.get("language")).isEqualTo("en");
+    assertThat(stored.get("channel")).isEqualTo("SELF_SERVICE");
+    UUID requestId = (UUID) stored.get("id");
+
+    List<Map<String, Object>> jobs =
+        jdbcTemplate.queryForList(
+            "select type, idempotency_key, payload::text as payload from jobs order by type");
+    assertThat(jobs)
+        .extracting(row -> row.get("type"), row -> row.get("idempotency_key"))
+        .containsExactlyInAnyOrder(
+            tuple("EMAIL_CHANGE_NOTIFICATION", requestId.toString()),
+            tuple("EMAIL_CHANGE_VERIFICATION", requestId.toString()));
+    for (Map<String, Object> job : jobs) {
+      String payload = (String) job.get("payload");
+      assertThat(json.readTree(payload).path("requestId").asString())
+          .isEqualTo(requestId.toString());
+      assertThat(json.readTree(payload).size()).isEqualTo(1);
+      assertThat(payload)
+          .doesNotContain("nouvelle.en@example.test")
+          .doesNotContain("marie.profil@example.test")
+          .doesNotContain("en");
+    }
+
+    assertThat(auditEntriesAfter(beforeAudit))
+        .extracting(row -> row.get("event_type"), row -> row.get("details_channel"))
+        .containsExactly(tuple("PERSON_EMAIL_CHANGE_REQUESTED", "SELF_SERVICE"));
   }
 
   @Test
@@ -422,7 +483,7 @@ class EmailChangeRequestIntegrationTest extends SharedIntegrationTest {
     assertThat(fieldErrorCodes(body(invalid))).containsExactly(tuple("email", "INVALID_EMAIL"));
 
     EntityExchangeResult<String> language =
-        requestEmail("{\"email\":\"valide@example.test\",\"language\":\"en\"}", token);
+        requestEmail("{\"email\":\"valide@example.test\",\"language\":\"de\"}", token);
     assertThat(language.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(fieldErrorCodes(body(language)))
         .containsExactly(tuple("language", "INVALID_LANGUAGE"));
@@ -672,6 +733,8 @@ class EmailChangeRequestIntegrationTest extends SharedIntegrationTest {
     JsonNode requestSchema = schemas.path("UpdateMyEmailRequest");
     assertThat(requestSchema.path("properties").has("email")).isTrue();
     assertThat(requestSchema.path("properties").has("language")).isTrue();
+    assertThat(requestSchema.path("properties").path("language").path("enum").toString())
+        .contains("\"fr\"", "\"ar\"", "\"en\"");
     assertThat(requestSchema.path("required").toString()).contains("\"email\"");
     JsonNode pendingSchema = schemas.path("PendingEmailChangeResponse");
     assertThat(pendingSchema.path("properties").has("pendingEmail")).isTrue();
