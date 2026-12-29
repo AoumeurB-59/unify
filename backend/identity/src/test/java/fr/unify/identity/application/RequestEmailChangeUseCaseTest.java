@@ -93,6 +93,22 @@ class RequestEmailChangeUseCaseTest {
   }
 
   @Test
+  void createsEnglishRequestStoresLanguageAndPublishesSameMinimalJobs() {
+    Optional<PendingEmailChange> result =
+        useCase.request(new RequestEmailChange("nouvelle.en@example.test", "en"));
+
+    assertThat(result).isPresent();
+    EmailChangeRequest saved = requests.findByPersonId(PERSON_ID).orElseThrow();
+    assertThat(saved.language().code()).isEqualTo("en");
+    assertThat(saved.newEmail()).isEqualTo("nouvelle.en@example.test");
+    assertThat(events.events())
+        .containsExactly(
+            EmailChangeJobs.verification(saved.id()), EmailChangeJobs.notification(saved.id()));
+    assertThat(events.events())
+        .allSatisfy(event -> assertThat(event.payload()).containsOnlyKeys("requestId"));
+  }
+
+  @Test
   void ignoresAddressEqualToCurrentAsNoOpWithoutWriteAuditOrJobs() {
     Optional<PendingEmailChange> result =
         useCase.request(new RequestEmailChange("  MARIE.DUPONT@Example.TEST ", null));
@@ -271,7 +287,7 @@ class RequestEmailChangeUseCaseTest {
 
   @Test
   void propagatesValidationErrorsWithoutWriteAuditOrJobs() {
-    assertThatThrownBy(() -> useCase.request(new RequestEmailChange("", "en")))
+    assertThatThrownBy(() -> useCase.request(new RequestEmailChange("", "de")))
         .isInstanceOf(EmailChangeRequestValidationException.class)
         .satisfies(exception -> {
           EmailChangeRequestValidationException invalid =

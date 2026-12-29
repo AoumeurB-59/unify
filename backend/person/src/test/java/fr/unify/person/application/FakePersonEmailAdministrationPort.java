@@ -111,7 +111,7 @@ final class FakePersonEmailAdministrationPort implements PersonEmailAdministrati
       return "fr";
     }
     String normalized = raw.trim().toLowerCase(Locale.ROOT);
-    if (!normalized.equals("fr") && !normalized.equals("ar")) {
+    if (!normalized.equals("fr") && !normalized.equals("ar") && !normalized.equals("en")) {
       errors.add(new PersonFieldError("language", "INVALID_LANGUAGE"));
       return null;
     }

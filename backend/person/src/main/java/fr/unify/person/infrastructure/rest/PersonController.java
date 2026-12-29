@@ -293,7 +293,8 @@ public class PersonController {
       summary = "Demander le changement de l'e-mail d'une Personne",
       description =
           "Permet à un détenteur de `person/person/UPDATE` de changer l'e-mail d'une Personne. Le"
-              + " corps `{email, language?}` est validé et normalisé comme pour le self-service"
+              + " corps `{email, language?}` (`fr` par défaut, `ar` ou `en`) est validé et"
+              + " normalisé comme pour le self-service"
               + " (`REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`, `INVALID_LANGUAGE`). Pour une Personne"
               + " dotée d'un Compte utilisateur (actif, désactivé ou invitation en attente), la"
               + " demande suit le flux différé vérifié avec le canal `ADMINISTRATION` : `202` avec"

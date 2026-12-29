@@ -3,10 +3,11 @@ package fr.unify.identity.domain;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Langue des e-mails techniques du changement d'e-mail (français ou arabe RTL). */
+/** Langue des e-mails techniques du changement d'e-mail (français, arabe RTL ou anglais). */
 public enum EmailChangeLanguage {
   FR("fr"),
-  AR("ar");
+  AR("ar"),
+  EN("en");
 
   private final String code;
 

@@ -166,6 +166,56 @@ class PersonEmailChangeAdministrationIntegrationTest extends SharedIntegrationTe
   }
 
   @Test
+  void administratorRequestsEnglishEmailChangeWithMinimalOutboxJobs() {
+    Person target = createPerson("marie.ancienne@example.test");
+    UserAccount account = createAccount(target.id(), Profile.INTERVENANT);
+    long beforeAudit = maxAuditSequence();
+
+    EntityExchangeResult<String> response =
+        putPersonEmail(
+            target.id(),
+            """
+            {"email":"nouvelle.en@example.test","language":"en"}
+            """,
+            IDENTITY.validToken());
+
+    assertThat(response.getStatus()).isEqualTo(HttpStatus.ACCEPTED);
+    Map<String, Object> stored =
+        jdbcTemplate.queryForMap(
+            """
+            select id, language, channel, requested_by
+            from email_change_requests where person_id = ?
+            """,
+            target.id());
+    assertThat(stored.get("language")).isEqualTo("en");
+    assertThat(stored.get("channel")).isEqualTo("ADMINISTRATION");
+    assertThat(stored.get("requested_by")).isEqualTo(ADMIN_SUBJECT);
+    UUID requestId = (UUID) stored.get("id");
+
+    List<Map<String, Object>> jobs =
+        jdbcTemplate.queryForList(
+            "select type, idempotency_key, payload::text as payload from jobs order by type");
+    assertThat(jobs)
+        .extracting(row -> row.get("type"), row -> row.get("idempotency_key"))
+        .containsExactlyInAnyOrder(
+            tuple("EMAIL_CHANGE_NOTIFICATION", requestId.toString()),
+            tuple("EMAIL_CHANGE_VERIFICATION", requestId.toString()));
+    for (Map<String, Object> job : jobs) {
+      String payload = (String) job.get("payload");
+      assertThat(json.readTree(payload).path("requestId").asString())
+          .isEqualTo(requestId.toString());
+      assertThat(json.readTree(payload).size()).isEqualTo(1);
+      assertThat(payload)
+          .doesNotContain("nouvelle.en@example.test")
+          .doesNotContain("marie.ancienne@example.test");
+    }
+    assertThat(KEYCLOAK.emailOf(account.subject())).isEqualTo("marie.ancienne@example.test");
+    assertThat(auditEntriesAfter(beforeAudit))
+        .extracting(row -> row.get("event_type"), row -> row.get("details_channel"))
+        .containsExactly(tuple("PERSON_EMAIL_CHANGE_REQUESTED", "ADMINISTRATION"));
+  }
+
+  @Test
   void administratorDeferredRequestIsNoOpForCurrentAddressAndReplacesPendingRequestWhenResent() {
     Person target = createPerson("marie.ancienne@example.test");
     createAccount(target.id(), Profile.INTERVENANT);
@@ -371,7 +421,7 @@ class PersonEmailChangeAdministrationIntegrationTest extends SharedIntegrationTe
         putPersonEmail(
             target.id(),
             """
-            {"email":"valide@example.test","language":"en"}
+            {"email":"valide@example.test","language":"de"}
             """,
             IDENTITY.validToken()),
         tuple("language", "INVALID_LANGUAGE"));
@@ -716,7 +766,7 @@ class PersonEmailChangeAdministrationIntegrationTest extends SharedIntegrationTe
         putPersonEmail(
             target.id(),
             """
-            {"email":"pas-un-email","language":"en"}
+            {"email":"pas-un-email","language":"de"}
             """,
             IDENTITY.validToken()),
         tuple("email", "INVALID_EMAIL"),
@@ -823,6 +873,8 @@ class PersonEmailChangeAdministrationIntegrationTest extends SharedIntegrationTe
     JsonNode requestSchema = schemas.path("UpdatePersonEmailRequest");
     assertThat(requestSchema.path("properties").has("email")).isTrue();
     assertThat(requestSchema.path("properties").has("language")).isTrue();
+    assertThat(requestSchema.path("properties").path("language").path("enum").toString())
+        .contains("\"fr\"", "\"ar\"", "\"en\"");
     assertThat(requestSchema.path("required").toString()).contains("\"email\"");
     JsonNode personSchema = schemas.path("PersonResponse");
     assertThat(personSchema.path("properties").has("pendingEmail")).isTrue();

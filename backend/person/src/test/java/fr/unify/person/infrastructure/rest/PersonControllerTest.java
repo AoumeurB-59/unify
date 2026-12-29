@@ -820,7 +820,7 @@ class PersonControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 """
-                {"email":"pas-un-email","language":"en"}
+                {"email":"pas-un-email","language":"de"}
                 """)
             .exchange()
             .expectStatus()
@@ -986,7 +986,7 @@ class PersonControllerTest {
         return "fr";
       }
       String normalized = language.trim().toLowerCase(Locale.ROOT);
-      if (!normalized.equals("fr") && !normalized.equals("ar")) {
+      if (!normalized.equals("fr") && !normalized.equals("ar") && !normalized.equals("en")) {
         errors.add(new PersonFieldError("language", "INVALID_LANGUAGE"));
         return null;
       }

@@ -1,9 +1,10 @@
 package fr.unify.worker.domain;
 
-/** Langue des e-mails techniques du changement d'e-mail (français ou arabe RTL). */
+/** Langue des e-mails techniques du changement d'e-mail (français, arabe RTL ou anglais). */
 public enum EmailChangeLanguage {
   FR("fr"),
-  AR("ar");
+  AR("ar"),
+  EN("en");
 
   private final String code;
 
@@ -21,6 +22,9 @@ public enum EmailChangeLanguage {
     }
     if ("ar".equals(code)) {
       return AR;
+    }
+    if ("en".equals(code)) {
+      return EN;
     }
     throw new IllegalStateException("Langue d'e-mail inconnue : " + code);
   }

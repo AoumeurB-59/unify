@@ -312,7 +312,7 @@ class MyProfileControllerTest {
     RequestEmailChangeUseCase request = mock(RequestEmailChangeUseCase.class);
     CancelEmailChangeUseCase cancel = mock(CancelEmailChangeUseCase.class);
     RestTestClient client = emailClient(request, cancel);
-    when(request.request(new RequestEmailChange("", "en")))
+    when(request.request(new RequestEmailChange("", "de")))
         .thenThrow(
             new EmailChangeRequestValidationException(
                 List.of(
@@ -324,7 +324,7 @@ class MyProfileControllerTest {
             .put()
             .uri("/api/v1/me/email")
             .contentType(MediaType.APPLICATION_JSON)
-            .body("{\"email\":\"\",\"language\":\"en\"}")
+            .body("{\"email\":\"\",\"language\":\"de\"}")
             .exchange()
             .expectStatus()
             .isBadRequest()

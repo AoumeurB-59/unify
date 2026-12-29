@@ -53,6 +53,22 @@ class EmailChangeRequestTest {
   }
 
   @Test
+  void acceptsEnglishLanguage() {
+    EmailChangeRequest request =
+        EmailChangeRequest.create(
+            PERSON_ID,
+            "nouvelle.adresse@example.test",
+            " EN ",
+            "subject-marie",
+            EmailChangeChannel.SELF_SERVICE,
+            NOW);
+
+    assertThat(request.language()).isEqualTo(EmailChangeLanguage.EN);
+    assertThat(EmailChangeLanguage.fromCode("en")).contains(EmailChangeLanguage.EN);
+    assertThat(EmailChangeLanguage.fromCode("EN")).contains(EmailChangeLanguage.EN);
+  }
+
+  @Test
   void rejectsMissingTooLongInvalidEmailAndInvalidLanguageWithStableCodes() {
     assertInvalid(
         () ->
@@ -77,7 +93,7 @@ class EmailChangeRequestTest {
             EmailChangeRequest.create(
                 PERSON_ID,
                 "valide@example.test",
-                "en",
+                "de",
                 "subject",
                 EmailChangeChannel.SELF_SERVICE,
                 NOW),
@@ -102,7 +118,7 @@ class EmailChangeRequestTest {
     assertThat(target.email()).isEqualTo("nouvelle.adresse@example.test");
     assertThat(target.language()).isEqualTo(EmailChangeLanguage.AR);
 
-    assertThatThrownBy(() -> EmailChangeRequest.validateTarget("", "en"))
+    assertThatThrownBy(() -> EmailChangeRequest.validateTarget("", "de"))
         .isInstanceOfSatisfying(
             EmailChangeRequestValidationException.class,
             exception ->
