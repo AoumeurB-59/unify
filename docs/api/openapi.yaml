@@ -20,8 +20,8 @@ info:
     sessions de son sujet est également refusé en `401` (`UNAUTHENTICATED`).
 
     Les erreurs exposent des **codes stables** (`code` et, pour les erreurs de validation,
-    `details[].code`). Les messages à afficher sont localisés côté client (français / arabe) à
-    partir de ces codes.
+    `details[].code`). Les messages à afficher sont localisés côté client (français / arabe /
+    anglais) à partir de ces codes ; les champs techniques `message` restent en français.
 security:
   - bearerAuth: []
 tags:
@@ -39,6 +39,8 @@ tags:
     description: Consultation du journal d'audit append-only.
   - name: Matrice des permissions
     description: Consultation et modification de la matrice Profil → permissions.
+  - name: Profils
+    description: Catalogue administrable des Profils intégrés et personnalisés.
   - name: Design system
     description: Catalogue public, administration des thèmes et des polices du design system.
 paths:
@@ -68,9 +70,11 @@ paths:
       summary: Consulter mon profil
       description: |
         Retourne l'identité, l'e-mail, le téléphone facultatif, l'éventuelle demande de
-        changement d'e-mail en attente (`pendingEmail`, `pendingEmailExpiresAt`, nullables) et les
-        Profils cumulés de l'utilisateur authentifié. Endpoint self-service : un jeton valide et
-        un Compte utilisateur actif suffisent.
+        changement d'e-mail en attente (`pendingEmail`, `pendingEmailExpiresAt`, nullables), les
+        codes des Profils cumulés (`profiles`, compatibilité), les permissions effectives du compte
+        (`effectivePermissions`, union triée des permissions de ses Profils) et les métadonnées
+        d'affichage trilingues et couleur de ses Profils (`profileDetails`). Endpoint self-service :
+        un jeton valide et un Compte utilisateur actif suffisent.
       responses:
         '200':
           description: Profil de l'utilisateur authentifié
@@ -90,6 +94,30 @@ paths:
                 profiles:
                   - ADMINISTRATEUR
                   - ELEVE_ADHERENT
+                effectivePermissions:
+                  - module: identity
+                    feature: account
+                    action: READ
+                  - module: person
+                    feature: person
+                    action: READ
+                profileDetails:
+                  - code: ADMINISTRATEUR
+                    nameFr: Administrateur
+                    nameAr: مسؤول
+                    nameEn: Administrator
+                    descriptionFr: null
+                    descriptionAr: null
+                    descriptionEn: null
+                    color: primary
+                  - code: ELEVE_ADHERENT
+                    nameFr: Élève / Adhérent
+                    nameAr: تلميذ / منخرط
+                    nameEn: Student / Member
+                    descriptionFr: null
+                    descriptionAr: null
+                    descriptionEn: null
+                    color: success
         '401':
           description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
           content:
@@ -167,6 +195,30 @@ paths:
                 profiles:
                   - ADMINISTRATEUR
                   - ELEVE_ADHERENT
+                effectivePermissions:
+                  - module: identity
+                    feature: account
+                    action: READ
+                  - module: person
+                    feature: person
+                    action: READ
+                profileDetails:
+                  - code: ADMINISTRATEUR
+                    nameFr: Administrateur
+                    nameAr: مسؤول
+                    nameEn: Administrator
+                    descriptionFr: null
+                    descriptionAr: null
+                    descriptionEn: null
+                    color: primary
+                  - code: ELEVE_ADHERENT
+                    nameFr: Élève / Adhérent
+                    nameAr: تلميذ / منخرط
+                    nameEn: Student / Member
+                    descriptionFr: null
+                    descriptionAr: null
+                    descriptionEn: null
+                    color: success
         '400':
           description: |
             Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
@@ -227,7 +279,7 @@ paths:
         Enregistre une demande de changement d'e-mail à vérifier depuis la nouvelle adresse
         (ADR 0040). L'adresse est normalisée (espaces de début et de fin retirés, minuscules) et
         validée comme à la création (`REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`) ; la langue des
-        e-mails techniques est `fr` par défaut ou `ar` (`INVALID_LANGUAGE` sinon). Une adresse
+        e-mails techniques est `fr` par défaut, `ar` (RTL) ou `en` (`INVALID_LANGUAGE` sinon). Une adresse
         égale à l'adresse actuelle est un no-op (`204`) sans écriture ni audit. Une adresse
         différente valide remplace une éventuelle demande en attente (nouvel identifiant, ancien
         jeton invalidé, expiration recalculée à 24 h), publie dans l'outbox les jobs de
@@ -818,8 +870,9 @@ paths:
       summary: Demander le changement de l'e-mail d'une Personne
       description: |
         Permet à un détenteur de `person/person/UPDATE` de changer l'e-mail d'une Personne
-        (ADR 0040). Le corps `{email, language?}` est validé et normalisé comme pour le
-        self-service (`REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`, `INVALID_LANGUAGE`). Pour une
+        (ADR 0040). Le corps `{email, language?}` (`fr` par défaut, `ar` ou `en`) est validé et
+        normalisé comme pour le self-service (`REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`,
+        `INVALID_LANGUAGE`). Pour une
         Personne dotée d'un Compte utilisateur (actif, désactivé ou invitation en attente), la
         demande suit le flux différé vérifié avec le canal `ADMINISTRATION` : `202` avec
         `pendingEmail` et `pendingEmailExpiresAt` (24 h) après publication des jobs outbox
@@ -1092,13 +1145,14 @@ paths:
       summary: Inviter un Compte utilisateur depuis une Personne
       description: |
         Crée l'utilisateur dans Keycloak via l'API Admin (sans mot de passe), impose le MFA TOTP
-        aux Profils à privilèges (Administrateur, Personnel administratif), déclenche l'e-mail
-        d'action à usage unique et à durée limitée (définir le mot de passe, vérifier l'e-mail),
-        puis enregistre le Compte utilisateur lié par `sub` avec le Profil self-service
-        Élève / Adhérent et trace l'invitation dans le journal d'audit (`INVITATION_SENT`).
-        Si l'API Admin Keycloak est indisponible, aucun compte n'est enregistré en base et
-        l'erreur `503 IDENTITY_PROVIDER_UNAVAILABLE` est retournée. Exige la permission
-        `identity/account/CREATE` (détenue par le seul Profil Administrateur au lot 1).
+        lorsque l'un des Profils demandés porte `mfaRequired=true` dans ses métadonnées,
+        déclenche l'e-mail d'action à usage unique et à durée limitée (définir le mot de passe,
+        vérifier l'e-mail), puis enregistre le Compte utilisateur lié par `sub` avec le Profil
+        self-service Élève / Adhérent et trace l'invitation dans le journal d'audit
+        (`INVITATION_SENT`). Un code de Profil inconnu renvoie `404 PROFILE_NOT_FOUND`. Si l'API
+        Admin Keycloak est indisponible, aucun compte n'est enregistré en base et l'erreur `503
+        IDENTITY_PROVIDER_UNAVAILABLE` est retournée. Exige la permission
+        `identity/account/CREATE` (attribuée par défaut au seul Profil Administrateur).
       parameters:
         - name: personId
           in: path
@@ -1165,7 +1219,9 @@ paths:
                 message: Accès refusé.
                 details: []
         '404':
-          description: Personne introuvable (`PERSON_NOT_FOUND`).
+          description: |
+            Personne introuvable (`PERSON_NOT_FOUND`) ou code de Profil inconnu
+            (`PROFILE_NOT_FOUND`).
           content:
             application/json:
               schema:
@@ -1370,11 +1426,12 @@ paths:
       operationId: assignProfile
       summary: Attribuer un Profil supplémentaire à un Compte utilisateur
       description: |
-        Attribue un Profil supplémentaire au Compte utilisateur ; le Profil self-service
-        Élève / Adhérent est toujours détenu et ne peut pas être attribué à nouveau
-        (`409 PROFILE_ALREADY_ASSIGNED`). Si l'attribution rend le Compte utilisateur porteur d'un
-        Profil à privilèges (Administrateur, Personnel administratif), le MFA TOTP obligatoire est
-        exigé dans Keycloak et les sessions actives sont révoquées afin que le MFA s'applique dès la
+        Attribue un Profil supplémentaire du catalogue (intégré ou personnalisé) au Compte
+        utilisateur ; le Profil self-service Élève / Adhérent est toujours détenu et ne peut pas
+        être attribué à nouveau (`409 PROFILE_ALREADY_ASSIGNED`). Un code de Profil inconnu renvoie
+        `404 PROFILE_NOT_FOUND`. Si l'union des Profils du Compte utilisateur exige le MFA
+        (`mfaRequired=true` sur un Profil nouvellement porté), le MFA TOTP obligatoire est exigé
+        dans Keycloak et les sessions actives sont révoquées afin que le MFA s'applique dès la
         connexion suivante. Les droits effectifs du Compte utilisateur suivent immédiatement et le
         changement est tracé dans le journal d'audit (`ACCOUNT_PROFILES_CHANGED`). Exige la
         permission `identity/account/UPDATE`.
@@ -1424,7 +1481,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
         '404':
-          description: Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`).
+          description: |
+            Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`) ou code de Profil
+            inconnu (`PROFILE_NOT_FOUND`).
           content:
             application/json:
               schema:
@@ -1450,10 +1509,12 @@ paths:
       operationId: removeProfile
       summary: Retirer un Profil à un Compte utilisateur
       description: |
-        Retire un Profil au Compte utilisateur. Le Profil self-service Élève / Adhérent ne peut
-        jamais être retiré (`409 SELF_SERVICE_PROFILE_REQUIRED`). Les droits effectifs du Compte
-        utilisateur suivent immédiatement et le changement est tracé dans le journal d'audit
-        (`ACCOUNT_PROFILES_CHANGED`). Exige la permission `identity/account/UPDATE`.
+        Retire un Profil du catalogue au Compte utilisateur. Le Profil self-service Élève / Adhérent
+        ne peut jamais être retiré (`409 SELF_SERVICE_PROFILE_REQUIRED`) ; un Profil non attribué
+        est refusé (`409 PROFILE_NOT_ASSIGNED`) et un code de Profil inconnu renvoie `404
+        PROFILE_NOT_FOUND`. Les droits effectifs du Compte utilisateur suivent immédiatement et le
+        changement est tracé dans le journal d'audit (`ACCOUNT_PROFILES_CHANGED`). Exige la
+        permission `identity/account/UPDATE`.
       parameters:
         - name: personId
           in: path
@@ -1465,9 +1526,9 @@ paths:
         - name: profile
           in: path
           required: true
-          description: Profil à retirer.
+          description: Code technique du Profil à retirer.
           schema:
-            $ref: '#/components/schemas/Profile'
+            $ref: '#/components/schemas/ProfileCode'
       responses:
         '200':
           description: Profil retiré ; Compte utilisateur mis à jour
@@ -1476,7 +1537,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserAccountResponse'
         '400':
-          description: Profil inconnu (`INVALID_REQUEST`).
+          description: Paramètres mal formés (`INVALID_REQUEST`).
           content:
             application/json:
               schema:
@@ -1490,7 +1551,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
         '404':
-          description: Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`).
+          description: |
+            Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`) ou code de Profil
+            inconnu (`PROFILE_NOT_FOUND`).
           content:
             application/json:
               schema:
@@ -1779,6 +1842,368 @@ paths:
                 code: ACCESS_DENIED
                 message: Accès refusé.
                 details: []
+  /api/v1/profiles:
+    get:
+      tags:
+        - Profils
+      operationId: listProfiles
+      summary: Lister les Profils
+      description: |
+        Retourne tous les Profils du catalogue : les cinq Profils intégrés dans l'ordre canonique
+        (`ADMINISTRATEUR`, `PERSONNEL_ADMINISTRATIF`, `INTERVENANT`, `ELEVE_ADHERENT`,
+        `PARENT_RESPONSABLE_LEGAL`), puis les Profils personnalisés par date de création, avec
+        noms et descriptions trilingues, couleur, `mfaRequired`, `builtIn`, `immutable` et
+        `accountCount` (nombre de Comptes utilisateur porteurs). Exige la permission
+        `identity/profile/READ` (attribuée par défaut au seul Profil Administrateur).
+      responses:
+        '200':
+          description: Catalogue complet des Profils
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProfileResponse'
+              example:
+                - code: ADMINISTRATEUR
+                  nameFr: Administrateur
+                  nameAr: مسؤول
+                  nameEn: Administrator
+                  descriptionFr: null
+                  descriptionAr: null
+                  descriptionEn: null
+                  color: primary
+                  mfaRequired: true
+                  builtIn: true
+                  immutable: true
+                  accountCount: 1
+                - code: DELEGUE_DESIGN
+                  nameFr: Délégué design
+                  nameAr: مندوب التصميم
+                  nameEn: Design delegate
+                  descriptionFr: Gestion du design system
+                  descriptionAr: إدارة نظام التصميم
+                  descriptionEn: Design system management
+                  color: info
+                  mfaRequired: true
+                  builtIn: false
+                  immutable: false
+                  accountCount: 1
+        '401':
+          description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/profile/READ` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+    post:
+      tags:
+        - Profils
+      operationId: createProfile
+      summary: Créer un Profil personnalisé
+      description: |
+        Crée un Profil personnalisé à partir des champs mutables : noms FR/AR/EN obligatoires
+        (1 à 80 caractères après retrait des espaces, uniques par langue sans distinction de casse),
+        descriptions FR/AR/EN facultatives (500 caractères maximum), couleur parmi les six
+        variantes de badge (`neutral` par défaut) et `mfaRequired` (`true` par défaut). Le code
+        technique est généré à partir du nom français et reste immuable ; le Profil naît sans
+        aucune permission (à accorder ensuite via la matrice). Exige la permission
+        `identity/profile/CREATE`, vérifiée avant toute validation de corps. La mutation est
+        tracée dans le journal d'audit (`PROFILE_CREATED`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileRequest'
+            example:
+              nameFr: Délégué design
+              nameAr: مندوب التصميم
+              nameEn: Design delegate
+              descriptionFr: Gestion du design system
+              descriptionAr: إدارة نظام التصميم
+              descriptionEn: Design system management
+              color: info
+              mfaRequired: true
+      responses:
+        '201':
+          description: Profil personnalisé créé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+              example:
+                code: DELEGUE_DESIGN
+                nameFr: Délégué design
+                nameAr: مندوب التصميم
+                nameEn: Design delegate
+                descriptionFr: Gestion du design system
+                descriptionAr: إدارة نظام التصميم
+                descriptionEn: Design system management
+                color: info
+                mfaRequired: true
+                builtIn: false
+                immutable: false
+                accountCount: 0
+        '400':
+          description: |
+            Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
+            `TOO_LONG`, `INVALID_COLOR`, `NAME_ALREADY_EXISTS` et `details[].field` parmi
+            `nameFr`, `nameAr`, `nameEn`, `descriptionFr`, `descriptionAr`, `descriptionEn`,
+            `color`) ou requête mal formée (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: nameFr
+                    code: REQUIRED
+        '401':
+          description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/profile/CREATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: ACCESS_DENIED
+                message: Accès refusé.
+                details: []
+  /api/v1/profiles/{code}:
+    get:
+      tags:
+        - Profils
+      operationId: getProfile
+      summary: Consulter le détail d'un Profil
+      description: |
+        Retourne le détail du Profil identifié par son code technique, avec ses métadonnées
+        trilingues, sa couleur, la règle MFA, les indicateurs `builtIn` et `immutable` et son
+        nombre de Comptes utilisateur porteurs. Exige la permission `identity/profile/READ` ; un
+        code inconnu renvoie `404 PROFILE_NOT_FOUND`.
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Code technique immuable du Profil.
+          schema:
+            $ref: '#/components/schemas/ProfileCode'
+      responses:
+        '200':
+          description: Détail du Profil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '401':
+          description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/profile/READ` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Code de Profil inconnu (`PROFILE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PROFILE_NOT_FOUND
+                message: Profil introuvable.
+                details: []
+    put:
+      tags:
+        - Profils
+      operationId: updateProfile
+      summary: Modifier un Profil
+      description: |
+        Modifie les champs mutables d'un Profil (noms et descriptions FR/AR/EN, couleur,
+        `mfaRequired`) ; le code reste inchangé. Le Profil Administrateur est entièrement figé
+        (`409 PROFILE_IMMUTABLE`) ; les quatre autres Profils intégrés et les Profils
+        personnalisés sont modifiables. Les mêmes règles de validation que la création
+        s'appliquent (`400 VALIDATION_ERROR`). Passer `mfaRequired` de `false` à `true` exige
+        immédiatement le TOTP dans Keycloak pour les Comptes utilisateur actifs porteurs du Profil
+        et révoque les sessions de ceux qui n'étaient pas déjà soumis au MFA ; passer à `false` ne
+        retire pas un TOTP déjà configuré. La mutation est tracée (`PROFILE_UPDATED`). Exige la
+        permission `identity/profile/UPDATE`. Si l'API Admin Keycloak est indisponible lors de
+        l'application de la règle MFA, la modification échoue en `503
+        IDENTITY_PROVIDER_UNAVAILABLE`.
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Code technique immuable du Profil.
+          schema:
+            $ref: '#/components/schemas/ProfileCode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileRequest'
+            example:
+              nameFr: Délégué design
+              nameAr: مندوب التصميم
+              nameEn: Design delegate
+              descriptionFr: Gestion du design system
+              descriptionAr: إدارة نظام التصميم
+              descriptionEn: Design system management
+              color: info
+              mfaRequired: true
+      responses:
+        '200':
+          description: Profil mis à jour
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '400':
+          description: |
+            Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
+            `TOO_LONG`, `INVALID_COLOR`, `NAME_ALREADY_EXISTS`) ou requête mal formée
+            (`INVALID_REQUEST`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: VALIDATION_ERROR
+                message: La requête contient des champs invalides.
+                details:
+                  - field: color
+                    code: INVALID_COLOR
+        '401':
+          description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/profile/UPDATE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Code de Profil inconnu (`PROFILE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PROFILE_NOT_FOUND
+                message: Profil introuvable.
+                details: []
+        '409':
+          description: Profil Administrateur immuable (`PROFILE_IMMUTABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PROFILE_IMMUTABLE
+                message: Le Profil Administrateur est entièrement figé et ne peut pas être modifié.
+                details: []
+        '503':
+          description: |
+            API Admin Keycloak indisponible lors de l'application du MFA TOTP
+            (`IDENTITY_PROVIDER_UNAVAILABLE`) ; aucune modification n'est appliquée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: IDENTITY_PROVIDER_UNAVAILABLE
+                message: Le fournisseur d'identité est indisponible ; la demande n'a pas pu être traitée.
+                details: []
+    delete:
+      tags:
+        - Profils
+      operationId: deleteProfile
+      summary: Supprimer un Profil personnalisé
+      description: |
+        Supprime un Profil personnalisé non porté par un Compte utilisateur ; ses permissions
+        sont retirées en cascade et l'historique de la matrice est conservé (l'API et l'écran
+        d'historique affichent alors le code du Profil). Refuse tout Profil intégré
+        (`409 PROFILE_UNDELETABLE`) et tout Profil personnalisé encore attribué
+        (`409 PROFILE_ASSIGNED`). La suppression effective est tracée (`PROFILE_DELETED`). Exige
+        la permission `identity/profile/DELETE`.
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Code technique immuable du Profil.
+          schema:
+            $ref: '#/components/schemas/ProfileCode'
+      responses:
+        '204':
+          description: Profil supprimé
+        '401':
+          description: Jeton absent, invalide ou expiré (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '403':
+          description: |
+            Permission `identity/profile/DELETE` absente, Compte utilisateur absent ou désactivé
+            (`ACCESS_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Code de Profil inconnu (`PROFILE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PROFILE_NOT_FOUND
+                message: Profil introuvable.
+                details: []
+        '409':
+          description: |
+            Profil intégré indestructible (`PROFILE_UNDELETABLE`) ou Profil personnalisé encore
+            porté par au moins un Compte utilisateur (`PROFILE_ASSIGNED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PROFILE_ASSIGNED
+                message: Ce Profil est porté par 1 Compte(s) utilisateur et ne peut pas être supprimé.
+                details: []
   /api/v1/permission-matrix:
     get:
       tags:
@@ -1786,11 +2211,12 @@ paths:
       operationId: getPermissionMatrix
       summary: Consulter la matrice des permissions
       description: |
-        Retourne les permissions accordées à chacun des cinq Profils, leurs droits effectifs et
-        le catalogue complet des permissions déclarées (avec l'indication `removable` : `false`
-        pour une permission nécessaire au fonctionnement du module identité, non retirable).
-        Exige la permission `identity/permission-matrix/READ` (détenue par le seul Profil
-        Administrateur au lot 1).
+        Retourne les permissions accordées à tous les Profils du catalogue (Profils intégrés dans
+        l'ordre canonique puis Profils personnalisés par date de création), leurs droits
+        effectifs et le catalogue complet des permissions déclarées (avec l'indication
+        `removable` : `false` pour une permission nécessaire au fonctionnement du module
+        identité, non retirable, dont `identity/profile/*`). Exige la permission
+        `identity/permission-matrix/READ` (attribuée par défaut au seul Profil Administrateur).
       responses:
         '200':
           description: Matrice et catalogue des permissions
@@ -1806,6 +2232,10 @@ paths:
                         feature: account
                         action: READ
                         removable: false
+                      - module: identity
+                        feature: profile
+                        action: READ
+                        removable: false
                       - module: person
                         feature: person
                         action: READ
@@ -1815,6 +2245,10 @@ paths:
                         feature: account
                         action: READ
                         removable: false
+                      - module: identity
+                        feature: profile
+                        action: READ
+                        removable: false
                       - module: person
                         feature: person
                         action: READ
@@ -1822,9 +2256,24 @@ paths:
                   - profile: ELEVE_ADHERENT
                     permissions: []
                     effectivePermissions: []
+                  - profile: DELEGUE_DESIGN
+                    permissions:
+                      - module: identity
+                        feature: profile
+                        action: READ
+                        removable: false
+                    effectivePermissions:
+                      - module: identity
+                        feature: profile
+                        action: READ
+                        removable: false
                 catalog:
                   - module: identity
                     feature: account
+                    action: READ
+                    removable: false
+                  - module: identity
+                    feature: profile
                     action: READ
                     removable: false
                   - module: person
@@ -1850,15 +2299,16 @@ paths:
       operationId: getProfileEffectivePermissions
       summary: Consulter les droits effectifs d'un Profil
       description: |
-        Retourne les droits effectifs d'un Profil (union des permissions qui lui sont accordées
-        par la matrice). Exige la permission `identity/permission-matrix/READ`.
+        Retourne les droits effectifs d'un Profil du catalogue (union des permissions qui lui
+        sont accordées par la matrice). Exige la permission `identity/permission-matrix/READ`.
+        Un code de Profil inconnu renvoie `404 PROFILE_NOT_FOUND`.
       parameters:
         - name: profile
           in: path
           required: true
-          description: Profil applicatif.
+          description: Code technique immuable du Profil.
           schema:
-            $ref: '#/components/schemas/Profile'
+            $ref: '#/components/schemas/ProfileCode'
       responses:
         '200':
           description: Droits effectifs du Profil
@@ -1873,12 +2323,6 @@ paths:
                     feature: person
                     action: READ
                     removable: true
-        '400':
-          description: Profil inconnu (`INVALID_REQUEST`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiError'
         '403':
           description: |
             Permission `identity/permission-matrix/READ` absente, Compte utilisateur absent ou
@@ -1887,6 +2331,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Code de Profil inconnu (`PROFILE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PROFILE_NOT_FOUND
+                message: Profil introuvable.
+                details: []
   /api/v1/permission-matrix/profiles/{profile}/permissions:
     post:
       tags:
@@ -1894,17 +2348,18 @@ paths:
       operationId: grantProfilePermission
       summary: Attribuer une permission à un Profil
       description: |
-        Attribue une permission du catalogue à un Profil. La modification est historisée
-        (avant/après, auteur, date) et tracée dans le journal d'audit (`PERMISSION_MATRIX_UPDATED`)
-        dans la même transaction ; elle prend effet sur le contrôle d'accès des appels suivants.
-        Exige la permission `identity/permission-matrix/UPDATE`.
+        Attribue une permission du catalogue à un Profil du catalogue (intégré ou personnalisé).
+        La modification est historisée (avant/après, auteur, date) et tracée dans le journal
+        d'audit (`PERMISSION_MATRIX_UPDATED`) dans la même transaction ; elle prend effet sur le
+        contrôle d'accès des appels suivants. Un code de Profil inconnu renvoie `404
+        PROFILE_NOT_FOUND`. Exige la permission `identity/permission-matrix/UPDATE`.
       parameters:
         - name: profile
           in: path
           required: true
-          description: Profil bénéficiaire.
+          description: Code technique immuable du Profil bénéficiaire.
           schema:
-            $ref: '#/components/schemas/Profile'
+            $ref: '#/components/schemas/ProfileCode'
       requestBody:
         required: true
         content:
@@ -1944,6 +2399,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Code de Profil inconnu (`PROFILE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PROFILE_NOT_FOUND
+                message: Profil introuvable.
+                details: []
         '409':
           description: Permission déjà accordée (`PERMISSION_ALREADY_GRANTED`).
           content:
@@ -1961,18 +2426,19 @@ paths:
       operationId: revokeProfilePermission
       summary: Retirer une permission à un Profil
       description: |
-        Retire une permission du catalogue à un Profil. Une permission nécessaire au
-        fonctionnement du module identité (`removable=false`) ne peut pas être retirée. La
-        modification est historisée et tracée dans le journal d'audit dans la même transaction ;
-        elle prend effet sur le contrôle d'accès des appels suivants. Exige la permission
+        Retire une permission du catalogue à un Profil du catalogue (intégré ou personnalisé). Une
+        permission nécessaire au fonctionnement du module identité (`removable=false`) ne peut pas
+        être retirée. La modification est historisée et tracée dans le journal d'audit dans la
+        même transaction ; elle prend effet sur le contrôle d'accès des appels suivants. Un code
+        de Profil inconnu renvoie `404 PROFILE_NOT_FOUND`. Exige la permission
         `identity/permission-matrix/UPDATE`.
       parameters:
         - name: profile
           in: path
           required: true
-          description: Profil concerné.
+          description: Code technique immuable du Profil concerné.
           schema:
-            $ref: '#/components/schemas/Profile'
+            $ref: '#/components/schemas/ProfileCode'
         - name: module
           in: path
           required: true
@@ -2014,6 +2480,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Code de Profil inconnu (`PROFILE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PROFILE_NOT_FOUND
+                message: Profil introuvable.
+                details: []
         '409':
           description: |
             Permission protégée (`PROTECTED_PERMISSION`) ou non accordée
@@ -2034,8 +2510,9 @@ paths:
       summary: Consulter l'historique des modifications de la matrice
       description: |
         Retourne les modifications de la matrice triées de la plus récente à la plus ancienne,
-        avec l'état avant/après, l'auteur et la date. Exige la permission
-        `identity/permission-matrix/READ`.
+        avec l'état avant/après, l'auteur et la date. L'historique est conservé après suppression
+        d'un Profil personnalisé : `profile` porte alors le code technique du Profil. Exige la
+        permission `identity/permission-matrix/READ`.
       parameters:
         - name: page
           in: query
@@ -2732,15 +3209,226 @@ components:
           description: Téléphone facultatif (chaîne vide ou absente équivaut à absent).
           examples:
             - '+33 6 12 34 56 78'
-    Profile:
+    ProfileCode:
       type: string
-      description: Profil applicatif cumulable sur un Compte utilisateur.
-      enum:
+      description: |
+        Code technique immuable d'un Profil du catalogue (`GET /api/v1/profiles`). Les cinq Profils
+        intégrés ont les codes réservés `ADMINISTRATEUR`, `PERSONNEL_ADMINISTRATIF`,
+        `INTERVENANT`, `ELEVE_ADHERENT` et `PARENT_RESPONSABLE_LEGAL` ; chaque Profil personnalisé
+        reçoit à sa création un code généré (slug ASCII en majuscules `A-Z0-9_`, 50 caractères
+        maximum, suffixé en cas de collision). Un code inconnu renvoie `404 PROFILE_NOT_FOUND`.
+      examples:
         - ADMINISTRATEUR
-        - PERSONNEL_ADMINISTRATIF
-        - INTERVENANT
         - ELEVE_ADHERENT
-        - PARENT_RESPONSABLE_LEGAL
+        - DELEGUE_DESIGN
+    ProfileColor:
+      type: string
+      description: Variante de badge du design system.
+      enum:
+        - neutral
+        - primary
+        - info
+        - success
+        - warning
+        - danger
+    ProfileRequest:
+      type: object
+      description: |
+        Métadonnées mutables d'un Profil : noms obligatoires FR/AR/EN (1 à 80 caractères après
+        retrait des espaces, uniques par langue sans distinction de casse), descriptions
+        facultatives FR/AR/EN (500 caractères maximum), couleur de badge et MFA obligatoire. À la
+        création, `color` vaut `neutral` et `mfaRequired` vaut `true` par défaut ; à la
+        modification, l'absence de `color` ou de `mfaRequired` conserve la valeur existante du
+        Profil (une description absente devient `null`).
+      required:
+        - nameFr
+        - nameAr
+        - nameEn
+      properties:
+        nameFr:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Nom en français (espaces de début et de fin retirés).
+          examples:
+            - Délégué design
+        nameAr:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Nom en arabe (espaces de début et de fin retirés).
+          examples:
+            - مندوب التصميم
+        nameEn:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Nom en anglais (espaces de début et de fin retirés).
+          examples:
+            - Design delegate
+        descriptionFr:
+          type:
+            - string
+            - 'null'
+          maxLength: 500
+          description: Description facultative en français (`null` ou absente si non renseignée).
+          examples:
+            - Gestion du design system
+        descriptionAr:
+          type:
+            - string
+            - 'null'
+          maxLength: 500
+          description: Description facultative en arabe (`null` ou absente si non renseignée).
+          examples:
+            - إدارة نظام التصميم
+        descriptionEn:
+          type:
+            - string
+            - 'null'
+          maxLength: 500
+          description: Description facultative en anglais (`null` ou absente si non renseignée).
+          examples:
+            - Design system management
+        color:
+          allOf:
+            - $ref: '#/components/schemas/ProfileColor'
+          description: |
+            Variante de badge ; `neutral` par défaut à la création, couleur existante conservée à
+            la modification si absente.
+        mfaRequired:
+          type: boolean
+          description: |
+            MFA obligatoire pour les Comptes portant ce Profil ; `true` par défaut à la création,
+            valeur existante conservée à la modification si absent.
+    ProfileResponse:
+      type: object
+      description: |
+        Profil du catalogue : code technique immuable, noms et descriptions trilingues, couleur,
+        règle MFA, indicateurs de provenance et nombre de Comptes utilisateur porteurs.
+      required:
+        - code
+        - nameFr
+        - nameAr
+        - nameEn
+        - descriptionFr
+        - descriptionAr
+        - descriptionEn
+        - color
+        - mfaRequired
+        - builtIn
+        - immutable
+        - accountCount
+      properties:
+        code:
+          $ref: '#/components/schemas/ProfileCode'
+        nameFr:
+          type: string
+          description: Nom en français.
+          examples:
+            - Administrateur
+        nameAr:
+          type: string
+          description: Nom en arabe.
+          examples:
+            - مسؤول
+        nameEn:
+          type: string
+          description: Nom en anglais.
+          examples:
+            - Administrator
+        descriptionFr:
+          type:
+            - string
+            - 'null'
+          description: Description facultative en français (`null` si absente).
+        descriptionAr:
+          type:
+            - string
+            - 'null'
+          description: Description facultative en arabe (`null` si absente).
+        descriptionEn:
+          type:
+            - string
+            - 'null'
+          description: Description facultative en anglais (`null` si absente).
+        color:
+          $ref: '#/components/schemas/ProfileColor'
+        mfaRequired:
+          type: boolean
+          description: MFA obligatoire pour les Comptes portant ce Profil.
+        builtIn:
+          type: boolean
+          description: Profil intégré livré avec l'application (indestructible).
+        immutable:
+          type: boolean
+          description: Profil entièrement figé et non modifiable (vrai pour Administrateur).
+        accountCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Nombre de Comptes utilisateur portant ce Profil.
+    ProfileDetailsResponse:
+      type: object
+      description: Métadonnées d'affichage trilingues et couleur d'un Profil porté par le Compte utilisateur.
+      required:
+        - code
+        - nameFr
+        - nameAr
+        - nameEn
+        - descriptionFr
+        - descriptionAr
+        - descriptionEn
+        - color
+      properties:
+        code:
+          $ref: '#/components/schemas/ProfileCode'
+        nameFr:
+          type: string
+          description: Nom en français.
+        nameAr:
+          type: string
+          description: Nom en arabe.
+        nameEn:
+          type: string
+          description: Nom en anglais.
+        descriptionFr:
+          type:
+            - string
+            - 'null'
+          description: Description facultative en français (`null` si absente).
+        descriptionAr:
+          type:
+            - string
+            - 'null'
+          description: Description facultative en arabe (`null` si absente).
+        descriptionEn:
+          type:
+            - string
+            - 'null'
+          description: Description facultative en anglais (`null` si absente).
+        color:
+          $ref: '#/components/schemas/ProfileColor'
+    EffectivePermissionResponse:
+      type: object
+      description: Permission effective d'un Compte utilisateur (module, fonctionnalité, action).
+      required:
+        - module
+        - feature
+        - action
+      properties:
+        module:
+          type: string
+          description: Module déclarant la permission.
+          examples:
+            - identity
+        feature:
+          type: string
+          description: Fonctionnalité du module.
+          examples:
+            - profile
+        action:
+          $ref: '#/components/schemas/PermissionAction'
     UpdateMyPersonRequest:
       type: object
       description: |
@@ -2822,7 +3510,7 @@ components:
       description: |
         Nouvelle adresse e-mail demandée. L'adresse est normalisée (espaces de début et de fin
         retirés, minuscules) et validée comme à la création ; la langue des e-mails techniques est
-        `fr` par défaut ou `ar` (RTL).
+        `fr` par défaut, `ar` (RTL) ou `en`.
       required:
         - email
       properties:
@@ -2840,15 +3528,19 @@ components:
           enum:
             - fr
             - ar
+            - en
             - null
           description: |
-            Langue des e-mails techniques (`fr` ou `ar` ; `fr` si absent ou `null`).
+            Langue des e-mails techniques (`fr`, `ar` ou `en` ; `fr` si absent ou `null` ; toute
+            autre valeur renvoie `INVALID_LANGUAGE`).
+          examples:
+            - fr
     UpdatePersonEmailRequest:
       type: object
       description: |
         Nouvelle adresse e-mail demandée pour une Personne. L'adresse est normalisée (espaces de
         début et de fin retirés, minuscules) et validée comme à la création ; la langue des
-        e-mails techniques est `fr` par défaut ou `ar` (RTL).
+        e-mails techniques est `fr` par défaut, `ar` (RTL) ou `en`.
       required:
         - email
       properties:
@@ -2866,9 +3558,13 @@ components:
           enum:
             - fr
             - ar
+            - en
             - null
           description: |
-            Langue des e-mails techniques (`fr` ou `ar` ; `fr` si absent ou `null`).
+            Langue des e-mails techniques (`fr`, `ar` ou `en` ; `fr` si absent ou `null` ; toute
+            autre valeur renvoie `INVALID_LANGUAGE`).
+          examples:
+            - fr
     ConfirmEmailChangeRequest:
       type: object
       description: |
@@ -2903,8 +3599,9 @@ components:
     MyProfileResponse:
       type: object
       description: |
-        Profil de l'utilisateur authentifié (identité, e-mail, téléphone facultatif, demande de
-        changement d'e-mail en attente et Profils cumulés).
+        Profil de l'utilisateur authentifié : identité, e-mail, téléphone facultatif, demande de
+        changement d'e-mail en attente, codes des Profils cumulés, permissions effectives et
+        métadonnées d'affichage trilingues des Profils.
       required:
         - personId
         - lastName
@@ -2915,6 +3612,8 @@ components:
         - pendingEmail
         - pendingEmailExpiresAt
         - profiles
+        - effectivePermissions
+        - profileDetails
       properties:
         personId:
           type: string
@@ -2949,10 +3648,23 @@ components:
         profiles:
           type: array
           description: |
-            Profils attribués au compte, triés ; inclut toujours le Profil self-service
-            Élève / Adhérent.
+            Codes des Profils attribués au compte, triés ; inclut toujours le Profil self-service
+            Élève / Adhérent. Conservé pour la compatibilité ; `profileDetails` fournit les
+            métadonnées d'affichage.
           items:
-            $ref: '#/components/schemas/Profile'
+            $ref: '#/components/schemas/ProfileCode'
+        effectivePermissions:
+          type: array
+          description: Union triée des permissions des Profils du compte.
+          items:
+            $ref: '#/components/schemas/EffectivePermissionResponse'
+        profileDetails:
+          type: array
+          description: |
+            Métadonnées d'affichage trilingues et couleur de chaque Profil du compte (Profils
+            intégrés dans l'ordre canonique, puis Profils personnalisés par date de création).
+          items:
+            $ref: '#/components/schemas/ProfileDetailsResponse'
     LoginHistoryEntryResponse:
       type: object
       description: Événement de l'historique des connexions de l'utilisateur authentifié.
@@ -3025,18 +3737,18 @@ components:
           type: array
           minItems: 1
           description: |
-            Un ou plusieurs Profils cumulables parmi les cinq Profils applicatifs ; le Profil
-            self-service Élève / Adhérent est ajouté automatiquement.
+            Un ou plusieurs Profils cumulables parmi tous les Profils du catalogue (intégrés et
+            personnalisés) ; le Profil self-service Élève / Adhérent est ajouté automatiquement.
           items:
-            $ref: '#/components/schemas/Profile'
+            $ref: '#/components/schemas/ProfileCode'
     AssignProfileRequest:
       type: object
-      description: Profil supplémentaire à attribuer au Compte utilisateur.
+      description: Profil supplémentaire du catalogue à attribuer au Compte utilisateur.
       required:
         - profile
       properties:
         profile:
-          $ref: '#/components/schemas/Profile'
+          $ref: '#/components/schemas/ProfileCode'
     UserAccountResponse:
       type: object
       description: "Compte utilisateur d'une Personne : état, invitation et Profils cumulés."
@@ -3061,10 +3773,10 @@ components:
         profiles:
           type: array
           description: |
-            Profils attribués au compte, triés ; inclut toujours le Profil self-service
+            Codes des Profils attribués au compte, triés ; inclut toujours le Profil self-service
             Élève / Adhérent.
           items:
-            $ref: '#/components/schemas/Profile'
+            $ref: '#/components/schemas/ProfileCode'
         createdAt:
           type: string
           format: date-time
@@ -3171,7 +3883,8 @@ components:
           type: boolean
           description: |
             Indique si la permission peut être retirée de la matrice. Vaut `false` pour une
-            permission nécessaire au fonctionnement du module identité.
+            permission nécessaire au fonctionnement du module identité (dont
+            `identity/profile/READ`, `CREATE`, `UPDATE` et `DELETE`).
     ProfilePermissionsResponse:
       type: object
       description: Permissions accordées à un Profil et droits effectifs associés.
@@ -3181,7 +3894,7 @@ components:
         - effectivePermissions
       properties:
         profile:
-          $ref: '#/components/schemas/Profile'
+          $ref: '#/components/schemas/ProfileCode'
         permissions:
           type: array
           description: Permissions accordées au Profil par la matrice, triées.
@@ -3201,7 +3914,9 @@ components:
       properties:
         profiles:
           type: array
-          description: Permissions et droits effectifs de chacun des cinq Profils.
+          description: |
+            Permissions et droits effectifs de tous les Profils du catalogue, dans l'ordre de la
+            liste des Profils (intégrés canoniques puis personnalisés par date de création).
           items:
             $ref: '#/components/schemas/ProfilePermissionsResponse'
         catalog:
@@ -3217,7 +3932,7 @@ components:
         - effectivePermissions
       properties:
         profile:
-          $ref: '#/components/schemas/Profile'
+          $ref: '#/components/schemas/ProfileCode'
         effectivePermissions:
           type: array
           description: Permissions effectivement accordées au Profil, triées.
@@ -3284,7 +3999,7 @@ components:
           type: string
           description: Identifiant pseudonymisé HMAC-SHA256 de la Personne auteur.
         profile:
-          $ref: '#/components/schemas/Profile'
+          $ref: '#/components/schemas/ProfileCode'
         permission:
           $ref: '#/components/schemas/PermissionResponse'
         grantedBefore:
@@ -3352,6 +4067,9 @@ components:
         - DESIGN_SYSTEM_DEFAULT_THEME_CHANGED
         - DESIGN_SYSTEM_FONT_UPLOADED
         - DESIGN_SYSTEM_FONT_DELETED
+        - PROFILE_CREATED
+        - PROFILE_UPDATED
+        - PROFILE_DELETED
     AuditEntryResponse:
       type: object
       description: Écriture du journal d'audit append-only.
@@ -3702,6 +4420,10 @@ components:
             - IDENTITY_PROVIDER_UNAVAILABLE
             - PROFILE_ALREADY_ASSIGNED
             - PROFILE_NOT_ASSIGNED
+            - PROFILE_NOT_FOUND
+            - PROFILE_IMMUTABLE
+            - PROFILE_UNDELETABLE
+            - PROFILE_ASSIGNED
             - SELF_SERVICE_PROFILE_REQUIRED
             - ACCOUNT_ALREADY_DISABLED
             - ACCOUNT_ALREADY_ACTIVE
@@ -3749,6 +4471,8 @@ components:
             - INVALID_PERIOD
             - UNKNOWN_PERMISSION
             - INVALID_PROFILE
+            - INVALID_COLOR
+            - NAME_ALREADY_EXISTS
             - INVALID_THEME_CONFIG
             - UNSUPPORTED_SCHEMA_VERSION
             - INVALID_FONT_KEY

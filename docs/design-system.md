@@ -46,13 +46,15 @@ La configuration effective se compose en **quatre niveaux**, du plus fort au plu
 4. les **défauts versionnés dans le code** (`web/src/design-system/defaults.ts`).
 
 S'y ajoutent les **préférences orthogonales** : thème système/clair/sombre (`localStorage`
-`unify.theme`) et langue français/arabe avec RTL (`localStorage` `unify.language`), qui choisissent
-respectivement la palette claire ou sombre et la police de base à appliquer au thème actif.
+`unify.theme`) et langue français / arabe RTL / anglais LTR (`localStorage` `unify.language`), qui
+choisissent respectivement la palette claire ou sombre et la police de base à appliquer au thème
+actif (pile latine pour `fr` et `en`, pile arabe pour `ar`).
 
 Le chargement du catalogue et de la surcharge précède le montage React (`web/src/main.tsx`,
 `bootstrapDesignSystem`). Le catalogue est administré côté backend dans le module `identity`
-(§4) ; l'écran `/administration/design-system` permet à l'Administrateur de l'entretenir, y
-compris les polices importées (§7). Le module de thème existant (`web/src/preferences/theme.ts`),
+(§4) ; l'écran `/administration/design-system` permet aux profils détenant
+`identity/design-system/READ`/`UPDATE` (Administrateur par défaut) de l'entretenir, y compris les
+polices importées (§7). Le module de thème existant (`web/src/preferences/theme.ts`),
 le fournisseur de thème (`web/src/preferences/ThemeProvider.tsx`) et le fournisseur i18n
 (`web/src/i18n/I18nProvider.tsx`) délèguent l'application des variables au design system.
 `web/src/styles.css` expose ces variables à Tailwind CSS v4 (`@theme inline`) et alimente les
@@ -118,7 +120,7 @@ Règles complémentaires :
 | `--color-primary`, `--color-secondary`, `--color-accent`                                                                                         | `brand.primary`, `brand.secondary`, `brand.accent`                                         |
 | `--color-on-primary`, `--color-on-secondary`, `--color-on-accent`, `--color-focus`                                                               | `brand.onPrimary`, `brand.onSecondary`, `brand.onAccent`, `brand.focus`                     |
 | `--color-danger`, `--color-danger-surface`, `--color-success`, `--color-success-surface`, `--color-warning`, `--color-warning-surface`, `--color-info`, `--color-info-surface` | `semantic.*`                                                                               |
-| `--font-family-base`                                                                                                                             | pile latine ou arabe selon `lang` (`fr`/`ar`)                                              |
+| `--font-family-base`                                                                                                                             | pile latine ou arabe selon `lang` (`fr`/`en` : latine ; `ar` : arabe)                      |
 | `--font-family-latin`, `--font-family-arabic`, `--font-family-mono`                                                                              | piles du registre de polices fusionné (§7)                                                  |
 | `--font-size-base`, `--font-weight-heading`                                                                                                      | `typography.baseSize` (`px`), `typography.headingWeight`                                   |
 | `--letter-spacing-heading`, `--line-height-base`                                                                                                 | fixes : `-0.02em` ; `1.7` en arabe, `1.5` sinon                                           |
@@ -182,7 +184,7 @@ Définies dans `web/src/design-system/defaults.ts` et figées par les tests
 | `typography.baseSize`         | `16` px                   |
 | `typography.headingWeight`    | `600`                     |
 | `shape.radius`                | `0.75` rem                |
-| Interlignage (`--line-height-base`) | `1.5` en français, `1.7` en arabe |
+| Interlignage (`--line-height-base`) | `1.5` en français et en anglais, `1.7` en arabe |
 | Interlettrage des titres      | `-0.02em` (fixe)          |
 | Rayons dérivés Tailwind       | `sm` = `calc(var(--radius) - 4px)`, `md` = `- 2px`, `lg` = `var(--radius)`, `xl` = `+ 4px` |
 | Badges                        | forme pilule (`rounded-full`) |
@@ -285,7 +287,8 @@ d'existence ou de corps multipart.
 ### 4.3 Permissions et audit
 
 Deux permissions sont déclarées dans le catalogue du module `identity` et attribuées par défaut
-au seul Profil **Administrateur** (seed V18) :
+au seul Profil **Administrateur** (seed V18), mais accordables à tout autre Profil (intégré ou
+personnalisé) via la matrice (ADR 0043) :
 
 | Permission                     | Attribution par défaut | Protection                                                                          |
 | ------------------------------ | ---------------------- | ----------------------------------------------------------------------------------- |
@@ -377,10 +380,12 @@ auditées séparément.
   première option « Thème par défaut (nom) » correspond à l'absence de `unify.designTheme`, puis
   viennent les thèmes valides du catalogue.
 - **Écran d'administration** (`web/src/pages/DesignSystemThemesPage.tsx`, route
-  `/administration/design-system`) : réservé à l'Administrateur par l'entrée de navigation
-  Administration (`AppShell`) et la garde de route (`AuthenticatedSpace`) ; un Compte non
-  Administrateur voit le message d'accès refusé sans appel à l'API, et les appels API restent
-  contrôlés par les permissions READ/UPDATE. L'écran présente :
+  `/administration/design-system`) : accessible aux profils détenant la permission effective
+  `identity/design-system/READ` (l'entrée de navigation Administration est pilotée par les
+  permissions effectives de `/me`, y compris pour un Profil personnalisé) ; un Compte sans cette
+  permission voit le message d'accès refusé sans appel à l'API, les actions d'écriture restent
+  conditionnées par `identity/design-system/UPDATE` et les appels API restent contrôlés par les
+  permissions READ/UPDATE. L'écran présente :
   - la liste des thèmes avec libellé, clé, badges « Thème livré » / « Thème par défaut » et aperçu
     clair/sombre (trois pastilles fond, texte, primaire dérivées du thème résolu ; un thème
     invalide affiche « Thème invalide : aperçu indisponible ») ;
@@ -396,7 +401,8 @@ auditées séparément.
   - messages de succès et messages d'erreur localisés selon le code HTTP/stable (`400`, `401`,
     `403`, `404`, `409`), puis rechargement de la liste et du catalogue actif ; les autres
     utilisateurs voient les changements au prochain chargement de l'application. Tous les
-    libellés existent en français et en arabe (`designSystem.*`, `settings.designTheme*`).
+    libellés existent en français, en arabe RTL et en anglais (`designSystem.*`,
+    `settings.designTheme*`).
 
 ### 4.7 Limite : thème Keycloak inchangé
 
@@ -834,8 +840,8 @@ est tracé par `ACCESS_DENIED` même lorsque le corps multipart est invalide ou 
 
 ### 7.7 Administration des polices dans l'écran `/administration/design-system`
 
-La section **« Polices »** (`web/src/pages/DesignSystemThemesPage.tsx`, libellés français et
-arabe RTL) présente :
+La section **« Polices »** (`web/src/pages/DesignSystemThemesPage.tsx`, libellés français, arabe
+RTL et anglais) présente :
 
 - **Liste** : libellé avec badge « Police livrée » ou « Police importée », clé, catégorie
   (« Latin », « Arabe », « Monospace »), aperçu de rendu et actions. L'aperçu utilise la pile
@@ -855,8 +861,8 @@ arabe RTL) présente :
   (`401`, `403`, `404`, `409` dont `FONT_KEY_ALREADY_EXISTS`, `FONT_LABEL_ALREADY_EXISTS`) sont
   affichés par message localisé. Après un import réussi, la liste et le catalogue actif sont
   rechargés : la nouvelle police est immédiatement proposée par le validateur des thèmes et
-  appliquée au rendu (clair/sombre, fr/ar).
-- Toutes les chaînes existent en français et en arabe RTL (`designSystem.font*`,
+  appliquée au rendu (clair/sombre, fr/ar/en).
+- Toutes les chaînes existent en français, en arabe RTL et en anglais (`designSystem.font*`,
   `designSystem.error.font*`).
 
 ### 7.8 Compatibilité, rétrocompatibilité et déploiement coordonné
@@ -882,9 +888,10 @@ arabe RTL) présente :
 
 ### 8.1 RTL et arabe
 
-- La bascule français/arabe met à jour `lang` et `dir` sur `<html>` (`fr`/`ltr`, `ar`/`rtl`) et
-  fournit la direction au `DirectionProvider` Radix ; `--font-family-base` passe à la pile arabe
-  et `--line-height-base` à `1.7`.
+- La bascule de langue met à jour `lang` et `dir` sur `<html>` (`fr`/`ltr`, `en`/`ltr`,
+  `ar`/`rtl`) et fournit la direction au `DirectionProvider` Radix ; `--font-family-base` passe à
+  la pile arabe et `--line-height-base` à `1.7` pour l'arabe, et reste sur la pile latine (`1.5`)
+  pour le français et l'anglais.
 - Les composants utilisent les **propriétés logiques** (`ms-`, `me-`, `ps-`, `pe-`, `start-`,
   `end-`, `border-s`, `border-e`, `text-start`, `text-end`) plutôt que des marges gauche/droite ;
   les icônes directionnelles sont miroitées par `rtl:-scale-x-100`.
@@ -956,7 +963,7 @@ dans le catalogue (§4).
 ## 10. Vitrine interne
 
 La vitrine du design system permet de juger visuellement les tokens, la typographie, les
-composants et les motifs en **français/arabe RTL** et en **clair/sombre** :
+composants et les motifs en **français / arabe RTL / anglais** et en **clair/sombre** :
 
 - **Route** : `/design-system` (`web/src/showcase/DesignSystemShowcase.tsx`). Elle n'est liée
   depuis aucune navigation.
