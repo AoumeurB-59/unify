@@ -59,7 +59,7 @@ import {
   type DesignSystemLoadErrorReason,
 } from '../design-system/errors';
 import { useI18n } from '../i18n/I18nProvider';
-import type { TranslationKey } from '../i18n/translations';
+import type { Translate, TranslationKey } from '../i18n/translations';
 
 const LABEL_MAX_LENGTH = 100;
 const FONT_LABEL_MAX_LENGTH = 100;
@@ -373,6 +373,108 @@ interface DiagnosticsListProps {
   issues: readonly DesignSystemIssue[];
 }
 
+type IssueMessageFormatter = (
+  t: Translate,
+  issue: DesignSystemIssue,
+  params: Record<string, string | number>,
+) => string;
+
+const SIMPLE_ISSUE_KEYS: Partial<Record<DesignSystemIssue['code'], TranslationKey>> = {
+  'malformed-json': 'designSystem.issue.malformedJson',
+  'invalid-root': 'designSystem.issue.invalidRoot',
+  'unknown-key': 'designSystem.issue.unknownKey',
+  'invalid-color': 'designSystem.issue.invalidColor',
+};
+
+const EXPECTED_TYPE_KEYS: Record<string, TranslationKey> = {
+  'hex-string': 'designSystem.issue.expected.hexString',
+  object: 'designSystem.issue.expected.object',
+  'font-key': 'designSystem.issue.expected.fontKey',
+  number: 'designSystem.issue.expected.number',
+};
+
+const ISSUE_MESSAGE_FORMATTERS: Partial<Record<DesignSystemIssue['code'], IssueMessageFormatter>> =
+  {
+    'invalid-type': (t, issue, params) => {
+      if (typeof params.expected !== 'string') {
+        return issue.message;
+      }
+      const expectedKey = EXPECTED_TYPE_KEYS[params.expected];
+      return expectedKey === undefined
+        ? issue.message
+        : t('designSystem.issue.invalidType', {
+            key: issue.key,
+            expected: t(expectedKey),
+          });
+    },
+    'unknown-font': (t, issue, params) =>
+      typeof params.value === 'string' && typeof params.known === 'string'
+        ? t('designSystem.issue.unknownFont', {
+            key: issue.key,
+            value: params.value,
+            known: params.known,
+          })
+        : issue.message,
+    'font-category-mismatch': (t, issue, params) =>
+      typeof params.value === 'string' && typeof params.category === 'string'
+        ? t('designSystem.issue.fontCategoryMismatch', {
+            key: issue.key,
+            value: params.value,
+            category: params.category,
+          })
+        : issue.message,
+    'out-of-range': (t, issue, params) =>
+      typeof params.min === 'number' && typeof params.max === 'number'
+        ? t('designSystem.issue.outOfRange', {
+            key: issue.key,
+            min: params.min,
+            max: params.max,
+          })
+        : issue.message,
+    'unsupported-weight': (t, issue, params) =>
+      typeof params.weights === 'string'
+        ? t('designSystem.issue.unsupportedWeight', {
+            key: issue.key,
+            weights: params.weights,
+          })
+        : issue.message,
+    'unsupported-schema-version': (t, issue, params) =>
+      typeof params.value === 'number' && typeof params.expected === 'number'
+        ? t('designSystem.issue.unsupportedSchemaVersion', {
+            key: issue.key,
+            value: params.value,
+            expected: params.expected,
+          })
+        : issue.message,
+    'insufficient-contrast': (t, issue, params) =>
+      typeof params.foreground === 'string' &&
+      typeof params.background === 'string' &&
+      typeof issue.comparedWith === 'string' &&
+      issue.ratio !== undefined &&
+      issue.minimum !== undefined
+        ? t('designSystem.issue.insufficientContrast', {
+            key: issue.key,
+            foreground: params.foreground,
+            comparedWith: issue.comparedWith,
+            background: params.background,
+            ratio: issue.ratio.toFixed(2),
+            minimum: issue.minimum,
+          })
+        : issue.message,
+  };
+
+function localizedIssueMessage(t: Translate, issue: DesignSystemIssue): string {
+  const simpleKey = SIMPLE_ISSUE_KEYS[issue.code];
+  if (simpleKey !== undefined) {
+    return t(simpleKey, { key: issue.key });
+  }
+  const formatter = ISSUE_MESSAGE_FORMATTERS[issue.code];
+  if (formatter === undefined || issue.params === undefined) {
+    return issue.message;
+  }
+  return formatter(t, issue, issue.params);
+}
+
 function DiagnosticsList({ id, issues }: DiagnosticsListProps) {
   const { t } = useI18n();
   if (issues.length === 0) {
@@ -384,7 +486,7 @@ function DiagnosticsList({ id, issues }: DiagnosticsListProps) {
       <ul className="m-0 flex list-disc flex-col gap-1.5 ps-4 text-sm">
         {issues.map((issue, index) => (
           <li key={`${issue.code}-${issue.key}-${String(index)}`}>
-            <span>{issue.message}</span>
+            <span>{localizedIssueMessage(t, issue)}</span>
             <span className="block text-xs text-muted-foreground">
               <bdi>{t('designSystem.diagnosticKey', { key: issue.key })}</bdi>
               {' — '}

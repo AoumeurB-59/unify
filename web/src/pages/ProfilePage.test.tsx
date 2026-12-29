@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoginHistoryApi } from '../api/loginHistory';
 import { ProfileApiError, type ProfileApi, type UserProfile } from '../api/profile';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
+import type { Language } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
 import {
   makeLoginHistoryApi,
@@ -17,7 +18,7 @@ import { ProfilePage } from './ProfilePage';
 const ACCESS_TOKEN = 'jeton-test';
 
 interface RenderProfileOptions {
-  language?: 'fr' | 'ar';
+  language?: Language;
   profile?: UserProfile;
   profileApi?: ProfileApi;
   loginHistoryApi?: LoginHistoryApi;
@@ -542,6 +543,34 @@ describe('ProfilePage — changement d’e-mail', () => {
       'nouvelle@example.test',
     );
   });
+
+  it('envoie la demande de changement d’e-mail avec la langue anglaise active', async () => {
+    const requestEmailChange = vi.fn<ProfileApi['requestEmailChange']>().mockResolvedValue({
+      pendingEmail: 'nouvelle@example.test',
+      pendingEmailExpiresAt: '2026-12-23T10:30:00Z',
+    });
+    renderProfile({
+      language: 'en',
+      profileApi: { ...makeProfileApi(), requestEmailChange },
+    });
+
+    await screen.findByRole('table', { name: 'My sign-in history' });
+    fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
+    fireEvent.change(screen.getByLabelText('New email address'), {
+      target: { value: 'nouvelle@example.test' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(requestEmailChange).toHaveBeenCalledWith(ACCESS_TOKEN, {
+        email: 'nouvelle@example.test',
+        language: 'en',
+      });
+    });
+    expect(
+      await screen.findByText('Request saved: a verification email was sent to the new address.'),
+    ).toBeInTheDocument();
+  }, 15_000);
 
   it('traite une demande vers l’adresse actuelle comme un no-op annoncé', async () => {
     const user = userEvent.setup();

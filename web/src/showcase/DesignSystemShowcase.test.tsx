@@ -120,6 +120,21 @@ describe('DesignSystemShowcase', () => {
     expect(screen.getByText(/نص تجريبي باللغة العربية/)).toBeInTheDocument();
   });
 
+  it('présente la vitrine en anglais avec la direction LTR', () => {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'en');
+    renderShowcase();
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Design system showcase' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: 'Buttons' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Language')).toHaveValue('en');
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+    expect(screen.getByText('Latin specimen (French)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Primary' })).toBeInTheDocument();
+  });
+
   it('bascule le thème clair et sombre depuis la vitrine', async () => {
     const user = userEvent.setup();
     renderShowcase();

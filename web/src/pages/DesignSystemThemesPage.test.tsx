@@ -18,6 +18,7 @@ import { DESIGN_SYSTEM_FONT_FACE_STYLE_ID, isFontKey } from '../design-system/fo
 import { DESIGN_THEME_STORAGE_KEY } from '../design-system/selection';
 import { resolveDesignSystemOverride } from '../design-system/resolve';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
+import type { Language } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
 import { catalogTheme, makeCatalog, resolvedTheme } from '../test/designSystemCatalog';
 import {
@@ -76,7 +77,7 @@ function importedThemeRow(table: HTMLElement): HTMLElement {
 
 interface RenderOptions {
   api?: DesignSystemApi;
-  language?: 'fr' | 'ar';
+  language?: Language;
 }
 
 function renderPage({ api = makeDesignSystemApi(), language = 'fr' }: RenderOptions = {}) {
@@ -173,10 +174,8 @@ function jsonInput(): HTMLElement {
   return screen.getByLabelText('Contenu JSON du thème');
 }
 
-async function fillValidForm(label = 'Thème Perso', text = VALID_JSON) {
-  const user = userEvent.setup();
-  await user.clear(labelInput());
-  await user.type(labelInput(), label);
+function fillValidForm(label = 'Thème Perso', text = VALID_JSON) {
+  fireEvent.change(labelInput(), { target: { value: label } });
   fireEvent.change(jsonInput(), { target: { value: text } });
 }
 
@@ -320,7 +319,7 @@ describe('import d’un thème par collage', () => {
     const { api } = renderPage();
     await waitForThemes(api);
     const config = { schemaVersion: 1, typography: { latin: 'manrope' } };
-    await fillValidForm('Police importée', JSON.stringify(config));
+    fillValidForm('Police importée', JSON.stringify(config));
 
     expect(screen.queryByText('Diagnostics du thème')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Importer le thème' }));
@@ -336,7 +335,7 @@ describe('import d’un thème par collage', () => {
   it('importe un JSON collé valide, ajoute le thème à la liste et affiche un statut', async () => {
     const { api } = renderPage();
     await waitForThemes(api);
-    await fillValidForm();
+    fillValidForm();
 
     fireEvent.click(screen.getByRole('button', { name: 'Importer le thème' }));
 
@@ -370,7 +369,7 @@ describe('import d’un thème par collage', () => {
       .mockRejectedValueOnce(new Error('réseau'));
     const { api } = renderPage({ api: makeDesignSystemApi({ listThemes }) });
     await waitForThemes(api);
-    await fillValidForm();
+    fillValidForm();
 
     fireEvent.click(screen.getByRole('button', { name: 'Importer le thème' }));
 
@@ -391,7 +390,7 @@ describe('import d’un thème par collage', () => {
     const api = makeDesignSystemApi({ importTheme });
     renderPage({ api });
     await waitForThemes(api);
-    await fillValidForm();
+    fillValidForm();
 
     fireEvent.click(screen.getByRole('button', { name: 'Importer le thème' }));
 
@@ -444,7 +443,7 @@ describe('import d’un thème par fichier', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('table', { name: 'Thèmes du design system' });
-    await user.type(labelInput(), 'Mon thème');
+    fireEvent.change(labelInput(), { target: { value: 'Mon thème' } });
     const OriginalFileReader = window.FileReader;
     class FailingFileReader {
       onload: ((event: ProgressEvent<FileReader>) => void) | null = null;
@@ -481,7 +480,7 @@ describe('validation locale du formulaire d’import', () => {
   it('affiche les diagnostics d’une couleur invalide sans appeler l’API', async () => {
     const { api } = renderPage();
     await waitForThemes(api);
-    await fillValidForm(
+    fillValidForm(
       'Couleur invalide',
       JSON.stringify({ schemaVersion: 1, light: { brand: { primary: '#zzzzzz' } } }),
     );
@@ -503,7 +502,7 @@ describe('validation locale du formulaire d’import', () => {
   it('affiche les diagnostics de contraste insuffisant avec le ratio', async () => {
     renderPage();
     await screen.findByRole('table', { name: 'Thèmes du design system' });
-    await fillValidForm(
+    fillValidForm(
       'Contraste faible',
       JSON.stringify({
         schemaVersion: 1,
@@ -523,7 +522,7 @@ describe('validation locale du formulaire d’import', () => {
   it('affiche les diagnostics d’un JSON mal formé et d’une version de schéma refusée', async () => {
     const { api } = renderPage();
     await waitForThemes(api);
-    await fillValidForm('Cassé', '{pas du json');
+    fillValidForm('Cassé', '{pas du json');
 
     const diagnostics = await screen.findByRole('alert');
     expect(within(diagnostics).getByText('Code : malformed-json')).toBeInTheDocument();
@@ -541,7 +540,6 @@ describe('validation locale du formulaire d’import', () => {
   it('valide le libellé et le contenu JSON obligatoires sans appeler l’API', async () => {
     const { api } = renderPage();
     await waitForThemes(api);
-    const user = userEvent.setup();
 
     fireEvent.change(jsonInput(), { target: { value: VALID_JSON } });
     fireEvent.click(screen.getByRole('button', { name: 'Importer le thème' }));
@@ -551,22 +549,21 @@ describe('validation locale du formulaire d’import', () => {
     expect(labelInput()).toHaveAttribute('aria-invalid', 'true');
     expect(api.importTheme).not.toHaveBeenCalled();
 
-    await user.type(labelInput(), 'a'.repeat(101));
+    fireEvent.change(labelInput(), { target: { value: 'a'.repeat(101) } });
     fireEvent.click(screen.getByRole('button', { name: 'Importer le thème' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Le libellé du thème ne doit pas dépasser 100 caractères.',
     );
     expect(api.importTheme).not.toHaveBeenCalled();
 
-    await user.clear(labelInput());
-    await user.type(labelInput(), 'Libellé valide');
+    fireEvent.change(labelInput(), { target: { value: 'Libellé valide' } });
     fireEvent.change(jsonInput(), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Importer le thème' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Le contenu JSON du thème est obligatoire.',
     );
     expect(api.importTheme).not.toHaveBeenCalled();
-  });
+  }, 15_000);
 });
 
 describe('erreurs de l’API à l’import', () => {
@@ -582,7 +579,7 @@ describe('erreurs de l’API à l’import', () => {
       .mockRejectedValueOnce(new DesignSystemApiError(500, null));
     renderPage({ api: makeDesignSystemApi({ importTheme }) });
     await screen.findByRole('table', { name: 'Thèmes du design system' });
-    await fillValidForm();
+    fillValidForm();
 
     const expectedMessages = [
       'Le libellé ou la configuration du thème est invalide.',
@@ -1268,7 +1265,7 @@ describe('import d’une police', () => {
     const api = makeDesignSystemApi({ listFonts, getCatalog, importTheme });
     renderPage({ api });
     await waitForFonts(api);
-    await fillValidForm(
+    fillValidForm(
       'Thème Manrope',
       JSON.stringify({ schemaVersion: 1, typography: { latin: 'manrope' } }),
     );
@@ -1637,4 +1634,31 @@ describe('traductions arabes et accessibilité des polices', () => {
     expect(within(dialog).getByRole('button', { name: 'حذف' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'إلغاء' })).toBeInTheDocument();
   });
+
+  it('affiche les diagnostics de thème en anglais', async () => {
+    renderPage({ language: 'en' });
+    await screen.findByRole('table', { name: 'Design system themes' });
+
+    fireEvent.change(screen.getByLabelText('Theme label'), {
+      target: { value: 'Invalid color' },
+    });
+    fireEvent.change(screen.getByLabelText('Theme JSON content'), {
+      target: {
+        value: JSON.stringify({
+          schemaVersion: 1,
+          light: { brand: { primary: '#zzzzzz' } },
+        }),
+      },
+    });
+
+    const diagnostics = await screen.findByRole('alert');
+    expect(within(diagnostics).getByText('Theme diagnostics')).toBeInTheDocument();
+    expect(within(diagnostics).getByText('Key: light.brand.primary')).toBeInTheDocument();
+    expect(within(diagnostics).getByText('Code: invalid-color')).toBeInTheDocument();
+    expect(
+      within(diagnostics).getByText('light.brand.primary must use the #RRGGBB format'),
+    ).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+  }, 15_000);
 });

@@ -817,6 +817,83 @@ describe('langue, direction et thème', () => {
     expect(screen.getAllByText('marie.dupont@example.test').length).toBeGreaterThan(0);
   });
 
+  it('bascule toute l’interface en anglais LTR, propose les trois langues et transmet en à Keycloak', async () => {
+    const auth = makeAuth();
+    const { unmount } = renderApp(auth);
+    expect(document.documentElement.lang).toBe('fr');
+    expect(document.documentElement.dir).toBe('ltr');
+
+    const languageSelect = await screen.findByLabelText('Langue');
+    expect(
+      Array.from(languageSelect.querySelectorAll('option'), (option) => option.textContent),
+    ).toEqual(['Français', 'العربية', 'English']);
+
+    fireEvent.change(languageSelect, { target: { value: 'en' } });
+
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+    const baseFont = document.documentElement.style.getPropertyValue('--font-family-base');
+    expect(baseFont).toContain('Geist');
+    expect(baseFont).not.toContain('Arabic');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByText('Association management — secure space.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Language')).toHaveValue('en');
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('en');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(auth.login).toHaveBeenCalledWith('en');
+
+    unmount();
+    renderApp();
+
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('affiche les écrans authentifiés en anglais avec les libellés de Profils anglais et les formats français', async () => {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'en');
+    renderApp(authenticatedAuth());
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Dashboard' })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+    expect(document.documentElement.style.getPropertyValue('--font-family-base')).toContain(
+      'Geist',
+    );
+    expect(within(screen.getByRole('main')).getByText('Administrator')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByText('Student / Member')).toBeInTheDocument();
+    expect(screen.getByText('Hello Marie')).toBeInTheDocument();
+    expect(screen.getByText('Today’s date').nextElementSibling).toHaveTextContent(
+      /^\d{2}\/\d{2}\/\d{4}$/,
+    );
+    expect(screen.getByText('Paris time').nextElementSibling).toHaveTextContent(/^\d{2}:\d{2}$/);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Profile' }));
+
+    expect(screen.getByRole('heading', { level: 2, name: 'My profile' })).toBeInTheDocument();
+    expect(screen.getByText('Date of birth').nextElementSibling).toHaveTextContent('12/05/1990');
+    const regional = screen.getByRole('region', { name: 'Regional formats' });
+    expect(within(regional).getByText('Date').nextElementSibling).toHaveTextContent(
+      /^\d{2}\/\d{2}\/\d{4}$/,
+    );
+    expect(within(regional).getByText('Time (24 h)').nextElementSibling).toHaveTextContent(
+      /^\d{2}:\d{2}$/,
+    );
+    expect(within(regional).getByText('Sample amount (EUR)').nextElementSibling).toHaveTextContent(
+      '1 234,56 €',
+    );
+    expect(within(regional).getByText('Time zone').nextElementSibling).toHaveTextContent(
+      'Europe/Paris',
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: 'People' }));
+
+    expect(screen.getByRole('heading', { level: 2, name: 'People' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create a Person' })).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'List of People' })).toBeInTheDocument();
+  }, 15_000);
+
   it('suit le thème système par défaut, bascule clair/sombre, permet le retour au système et conserve le choix', async () => {
     mockSystemDark();
     const first = renderApp();

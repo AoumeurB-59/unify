@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { I18nProvider, applyLanguage, useI18n } from '../i18n/I18nProvider';
+import { I18nProvider, applyLanguage, readStoredLanguage, useI18n } from '../i18n/I18nProvider';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -241,5 +241,43 @@ describe('langue et direction', () => {
       'IBM Plex Sans Arabic',
     );
     expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('ar');
+  });
+
+  it('applique l’anglais en LTR avec la pile latine et le préfère par défaut au français', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
+    expect(readStoredLanguage()).toBe('fr');
+
+    applyLanguage('en');
+    const root = document.documentElement;
+    expect(root.lang).toBe('en');
+    expect(root.dir).toBe('ltr');
+    expect(root.style.getPropertyValue('--font-family-base')).toContain('Geist');
+    expect(root.style.getPropertyValue('--font-family-base')).not.toContain('Arabic');
+    expect(root.style.getPropertyValue('--line-height-base')).toBe('1.5');
+
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'en');
+    expect(readStoredLanguage()).toBe('en');
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'de');
+    expect(readStoredLanguage()).toBe('fr');
+  });
+
+  it('persiste le choix anglais et affiche les traductions anglaises', () => {
+    const { result } = renderHook(() => useI18n(), {
+      wrapper: ({ children }: { children: ReactNode }) => <I18nProvider>{children}</I18nProvider>,
+    });
+
+    act(() => {
+      result.current.setLanguage('en');
+    });
+
+    expect(result.current.language).toBe('en');
+    expect(result.current.t('nav.dashboard')).toBe('Dashboard');
+    expect(result.current.t('dashboard.greeting', { name: 'Marie' })).toBe('Hello Marie');
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+    expect(document.documentElement.style.getPropertyValue('--font-family-base')).toContain(
+      'Geist',
+    );
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('en');
   });
 });

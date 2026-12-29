@@ -1,5 +1,6 @@
 import { getActiveDesignSystem } from '../design-system/active';
 import { applyDesignSystemTokens } from '../design-system/variables';
+import { isLanguage } from '../i18n/translations';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
@@ -7,7 +8,8 @@ export type ResolvedTheme = 'light' | 'dark';
 export const THEME_STORAGE_KEY = 'unify.theme';
 
 export function applyTheme(theme: ResolvedTheme): void {
-  const language = document.documentElement.lang === 'ar' ? 'ar' : 'fr';
+  const lang = document.documentElement.lang;
+  const language = isLanguage(lang) ? lang : 'fr';
   applyDesignSystemTokens(getActiveDesignSystem(), theme, language);
 }
 
