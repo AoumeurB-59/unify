@@ -30,6 +30,7 @@ class InviteUserAccountUseCaseTest {
       new PersonSummary(PERSON_ID, "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test");
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
+  private final FakeProfileRepository profiles = FakeProfileRepository.withBuiltIns();
   private final FakeIdentityProvider identityProvider = new FakeIdentityProvider();
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final Map<UUID, PersonSummary> persons = new HashMap<>();
@@ -37,6 +38,7 @@ class InviteUserAccountUseCaseTest {
   private final InviteUserAccountUseCase useCase =
       new InviteUserAccountUseCase(
           accounts,
+          profiles,
           personId -> Optional.ofNullable(persons.get(personId)),
           identityProvider,
           requiredPermissions::add,
@@ -92,6 +94,7 @@ class InviteUserAccountUseCaseTest {
     InviteUserAccountUseCase denied =
         new InviteUserAccountUseCase(
             accounts,
+            profiles,
             personId -> Optional.of(PERSON),
             identityProvider,
             denying,
@@ -156,6 +159,7 @@ class InviteUserAccountUseCaseTest {
     InviteUserAccountUseCase anonymous =
         new InviteUserAccountUseCase(
             accounts,
+            profiles,
             personId -> Optional.of(PERSON),
             identityProvider,
             permission -> {},

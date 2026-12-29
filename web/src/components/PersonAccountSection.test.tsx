@@ -2,11 +2,13 @@ import userEvent from '@testing-library/user-event';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountApiError, type UserAccount, type UserAccountApi } from '../api/accounts';
+import type { ProfileApi } from '../api/profile';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
 import {
   TEST_PERSON,
   TEST_USER_ACCOUNT,
+  makeProfileApi,
   makeUserAccount,
   makeUserAccountApi,
 } from '../test/fixtures';
@@ -17,14 +19,24 @@ const PERSON_ID = TEST_PERSON.id;
 
 interface RenderOptions {
   api?: UserAccountApi;
-  language?: 'fr' | 'ar';
+  profileApi?: ProfileApi;
+  language?: 'fr' | 'ar' | 'en';
 }
 
-function renderAccount({ api = makeUserAccountApi(), language = 'fr' }: RenderOptions = {}) {
+function renderAccount({
+  api = makeUserAccountApi(),
+  profileApi = makeProfileApi(),
+  language = 'fr',
+}: RenderOptions = {}) {
   window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   render(
     <PreferencesProvider>
-      <PersonAccountSection accountApi={api} accessToken={ACCESS_TOKEN} personId={PERSON_ID} />
+      <PersonAccountSection
+        accountApi={api}
+        profileApi={profileApi}
+        accessToken={ACCESS_TOKEN}
+        personId={PERSON_ID}
+      />
     </PreferencesProvider>,
   );
   return { api };
@@ -469,6 +481,29 @@ describe('PersonAccountSection en français', () => {
     expect(await screen.findByText('Invitation en attente')).toBeInTheDocument();
     expect(getAccount).toHaveBeenCalledTimes(2);
   });
+});
+
+describe('PersonAccountSection avec métadonnées dynamiques', () => {
+  it('affiche les libellés et couleurs anglais issus du catalogue de l’API', async () => {
+    renderAccount({ language: 'en' });
+
+    const profiles = await screen.findByRole('list', { name: 'User account profiles' });
+    const intervenant = within(profiles).getByText('Instructor');
+    expect(intervenant).toBeInTheDocument();
+    expect(intervenant.closest('[data-slot="badge"]')?.className).toContain('text-info');
+    expect(within(profiles).getByText('Student / Member')).toBeInTheDocument();
+  }, 15_000);
+
+  it('retombe sur les codes de Profils si le catalogue est indisponible', async () => {
+    const profileApi = makeProfileApi();
+    vi.mocked(profileApi.listProfiles).mockRejectedValue(new Error('indisponible'));
+    renderAccount({ profileApi });
+
+    const profiles = await screen.findByRole('list', { name: 'Profils du Compte utilisateur' });
+    expect(within(profiles).getByText('INTERVENANT')).toBeInTheDocument();
+    expect(within(profiles).getByText('ELEVE_ADHERENT')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Profil à attribuer')).not.toBeInTheDocument();
+  }, 15_000);
 });
 
 describe('PersonAccountSection en arabe', () => {

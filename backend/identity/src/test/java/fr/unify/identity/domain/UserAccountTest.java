@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import fr.unify.shared.domain.Permission;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,7 +42,7 @@ class UserAccountTest {
   void keepsCumulativeProfilesInAdditionToSelfServiceProfile() {
     UserAccount account =
         UserAccount.create(
-            PERSON_ID, "subject-123", EnumSet.of(Profile.ADMINISTRATEUR, Profile.INTERVENANT));
+            PERSON_ID, "subject-123", Set.of(Profile.ADMINISTRATEUR, Profile.INTERVENANT));
 
     assertThat(account.profiles())
         .containsExactly(Profile.ADMINISTRATEUR, Profile.INTERVENANT, Profile.ELEVE_ADHERENT);
@@ -51,7 +50,7 @@ class UserAccountTest {
 
   @Test
   void profilesAreImmutableAndNotAliasedToInput() {
-    List<Profile> requested = new ArrayList<>();
+    List<String> requested = new ArrayList<>();
     requested.add(Profile.INTERVENANT);
     UserAccount account = UserAccount.create(PERSON_ID, "subject-123", requested);
 
@@ -213,8 +212,8 @@ class UserAccountTest {
   void computesEffectivePermissionsAsUnionOfProfiles() {
     UserAccount account =
         UserAccount.create(
-            PERSON_ID, "subject-123", EnumSet.of(Profile.ADMINISTRATEUR, Profile.INTERVENANT));
-    Map<Profile, Set<Permission>> matrix =
+            PERSON_ID, "subject-123", Set.of(Profile.ADMINISTRATEUR, Profile.INTERVENANT));
+    Map<String, Set<Permission>> matrix =
         Map.of(
             Profile.ADMINISTRATEUR,
             Set.of(IdentityPermissions.ACCOUNT_READ, IdentityPermissions.ACCOUNT_CREATE),

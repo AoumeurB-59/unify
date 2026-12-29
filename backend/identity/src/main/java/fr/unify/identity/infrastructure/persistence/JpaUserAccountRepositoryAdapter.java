@@ -2,10 +2,11 @@ package fr.unify.identity.infrastructure.persistence;
 
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.InvitationStatus;
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -65,7 +66,22 @@ public class JpaUserAccountRepositoryAdapter implements UserAccountRepository {
   }
 
   @Override
-  public Optional<UserAccount> findAnyByProfile(Profile profile) {
+  public Optional<UserAccount> findAnyByProfile(String profile) {
     return repository.findFirstByProfilesContaining(profile).map(UserAccountEntity::toDomain);
+  }
+
+  @Override
+  public Map<String, Long> countAccountsByProfile() {
+    List<Object[]> rows = repository.countAccountsByProfile();
+    if (rows == null || rows.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, Long> counts = new HashMap<>();
+    for (Object[] row : rows) {
+      if (row != null && row.length >= 2 && row[0] != null && row[1] instanceof Number count) {
+        counts.put(row[0].toString(), count.longValue());
+      }
+    }
+    return Map.copyOf(counts);
   }
 }

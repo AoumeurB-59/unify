@@ -20,12 +20,15 @@ public class LoadDemoDataUseCase {
 
   public LoadDemoDataUseCase(
       UserAccountRepository accounts,
+      ProfileRepository profiles,
       PersonProvisioningPort persons,
       IdentityProviderPort identityProvider,
       AuditLogRecorder auditLog) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.persons = Objects.requireNonNull(persons, "persons");
-    this.provisioner = new AccountInvitationProvisioner(accounts, identityProvider, auditLog);
+    this.provisioner =
+        new AccountInvitationProvisioner(
+            accounts, Objects.requireNonNull(profiles, "profiles"), identityProvider, auditLog);
   }
 
   @Transactional

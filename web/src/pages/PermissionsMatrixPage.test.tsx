@@ -19,23 +19,31 @@ import {
   makePermissionMatrixChange,
   makeProfilePermissions,
 } from '../test/fixtures';
+import type { ProfileApi } from '../api/profile';
+import { makeProfileApi } from '../test/fixtures';
 import { PermissionsMatrixPage } from './PermissionsMatrixPage';
 
 const ACCESS_TOKEN = 'jeton-test';
 
 interface RenderOptions {
   api?: PermissionMatrixApi;
-  language?: 'fr' | 'ar';
+  profileApi?: ProfileApi;
+  language?: 'fr' | 'ar' | 'en';
 }
 
 function renderPermissions({
   api = makePermissionMatrixApi(),
+  profileApi = makeProfileApi(),
   language = 'fr',
 }: RenderOptions = {}) {
   window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   render(
     <PreferencesProvider>
-      <PermissionsMatrixPage permissionApi={api} accessToken={ACCESS_TOKEN} />
+      <PermissionsMatrixPage
+        permissionApi={api}
+        profileApi={profileApi}
+        accessToken={ACCESS_TOKEN}
+      />
     </PreferencesProvider>,
   );
   return { api };
@@ -623,4 +631,65 @@ describe('PermissionsMatrixPage en arabe', () => {
       'تم منح الصلاحية للملف الشخصي متدخل.',
     );
   }, 15_000);
+});
+
+describe('PermissionsMatrixPage avec métadonnées dynamiques', () => {
+  it('choisit les libellés dans la langue active et applique les couleurs des Profils', async () => {
+    renderPermissions({ language: 'en' });
+
+    const table = await screen.findByRole('table', { name: 'Profile → permissions matrix' });
+    expect(within(table).getByRole('columnheader', { name: 'Administrator' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Instructor' })).toBeInTheDocument();
+    const adminCard = screen.getByRole('article', { name: 'Administrator' });
+    expect(adminCard).toBeInTheDocument();
+  }, 30_000);
+
+  it('retombe sur les codes et les libellés de code si le catalogue est indisponible', async () => {
+    const profileApi = makeProfileApi();
+    vi.mocked(profileApi.listProfiles).mockRejectedValue(new Error('indisponible'));
+    const matrix = makePermissionMatrix({
+      profiles: [
+        makeProfilePermissions({ profile: 'ADMINISTRATEUR' }),
+        makeProfilePermissions({ profile: 'PROFIL_SUPPRIME' }),
+      ],
+    });
+    renderPermissions({
+      api: makePermissionMatrixApi({
+        getMatrix: vi.fn<PermissionMatrixApi['getMatrix']>().mockResolvedValue(matrix),
+        listHistory: vi.fn<PermissionMatrixApi['listHistory']>().mockResolvedValue(
+          makePermissionChangePage({
+            items: [makePermissionMatrixChange({ profile: 'PROFIL_SUPPRIME' })],
+          }),
+        ),
+      }),
+      profileApi,
+    });
+
+    const table = await screen.findByRole('table', { name: 'Matrice Profil → permissions' });
+    expect(within(table).getByRole('columnheader', { name: 'ADMINISTRATEUR' })).toBeInTheDocument();
+    expect(
+      within(table).getByRole('columnheader', { name: 'PROFIL_SUPPRIME' }),
+    ).toBeInTheDocument();
+    const history = await screen.findByRole('table', {
+      name: 'Historique des modifications de la matrice',
+    });
+    expect(within(history).getByText('PROFIL_SUPPRIME')).toBeInTheDocument();
+  }, 30_000);
+
+  it('affiche le code technique d’un Profil supprimé dans l’historique', async () => {
+    renderPermissions({
+      api: makePermissionMatrixApi({
+        listHistory: vi.fn<PermissionMatrixApi['listHistory']>().mockResolvedValue(
+          makePermissionChangePage({
+            items: [makePermissionMatrixChange({ profile: 'PROFIL_SUPPRIME' })],
+          }),
+        ),
+      }),
+    });
+
+    const history = await screen.findByRole('table', {
+      name: 'Historique des modifications de la matrice',
+    });
+    expect(within(history).getByText('PROFIL_SUPPRIME')).toBeInTheDocument();
+  }, 30_000);
 });

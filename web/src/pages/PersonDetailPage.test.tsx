@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountApiError, type UserAccountApi } from '../api/accounts';
 import { PersonApiError, type Person, type PersonApi } from '../api/persons';
 import type { PermissionMatrixApi } from '../api/permissions';
-import type { ProfileCode } from '../api/profile';
+import type { ProfileApi, ProfileCode } from '../api/profile';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import type { Language } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
@@ -14,6 +14,7 @@ import {
   makePermissionMatrixApi,
   makePerson,
   makePersonApi,
+  makeProfileApi,
   makeUserAccountApi,
 } from '../test/fixtures';
 import { PersonDetailPage } from './PersonDetailPage';
@@ -28,6 +29,7 @@ interface RenderOptions {
   onBack?: () => void;
   canUpdate?: boolean;
   permissionApi?: PermissionMatrixApi;
+  profileApi?: ProfileApi;
   profiles?: readonly ProfileCode[];
 }
 
@@ -38,6 +40,7 @@ function renderDetail({
   onBack = vi.fn<() => void>(),
   canUpdate = true,
   permissionApi,
+  profileApi = makeProfileApi(),
   profiles,
 }: RenderOptions = {}) {
   window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
@@ -51,6 +54,7 @@ function renderDetail({
         onBack={onBack}
         canUpdate={canUpdate}
         permissionApi={permissionApi}
+        profileApi={profileApi}
         profiles={profiles}
       />
     </PreferencesProvider>,

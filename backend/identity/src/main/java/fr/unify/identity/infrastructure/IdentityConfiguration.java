@@ -22,6 +22,7 @@ import fr.unify.identity.application.EmailChangeRequestRepository;
 import fr.unify.identity.application.GetDesignSystemFontFileUseCase;
 import fr.unify.identity.application.GetMyProfileUseCase;
 import fr.unify.identity.application.GetPermissionMatrixUseCase;
+import fr.unify.identity.application.GetProfileUseCase;
 import fr.unify.identity.application.GetUserAccountUseCase;
 import fr.unify.identity.application.IdentityAuthorizationService;
 import fr.unify.identity.application.IdentityProviderPort;
@@ -33,6 +34,7 @@ import fr.unify.identity.application.ListDesignSystemFontsUseCase;
 import fr.unify.identity.application.ListDesignSystemThemesUseCase;
 import fr.unify.identity.application.ListMyLoginHistoryUseCase;
 import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
+import fr.unify.identity.application.ListProfilesUseCase;
 import fr.unify.identity.application.LoadDemoDataUseCase;
 import fr.unify.identity.application.PendingEmailChangeLookup;
 import fr.unify.identity.application.PermissionCatalogPort;
@@ -46,6 +48,7 @@ import fr.unify.identity.application.PersonProfileUpdatePort;
 import fr.unify.identity.application.PersonProvisioningPort;
 import fr.unify.identity.application.PersonPseudonymizer;
 import fr.unify.identity.application.PersonSearchPort;
+import fr.unify.identity.application.ProfileRepository;
 import fr.unify.identity.application.PseudonymPersonDirectoryPort;
 import fr.unify.identity.application.ReactivateAccountUseCase;
 import fr.unify.identity.application.RecordAuditEntryUseCase;
@@ -168,6 +171,8 @@ public class IdentityConfiguration {
   GetMyProfileUseCase getMyProfileUseCase(
       CurrentSubjectPort currentSubject,
       UserAccountRepository accounts,
+      ProfileRepository profiles,
+      PermissionMatrixRepository permissions,
       PersonDirectoryPort personDirectory,
       AuditLogRecorder auditLog,
       AcceptPendingInvitationUseCase acceptPendingInvitation,
@@ -175,6 +180,8 @@ public class IdentityConfiguration {
     return new GetMyProfileUseCase(
         currentSubject,
         accounts,
+        profiles,
+        permissions,
         personDirectory,
         auditLog,
         acceptPendingInvitation,
@@ -185,6 +192,8 @@ public class IdentityConfiguration {
   UpdateMyPersonUseCase updateMyPersonUseCase(
       CurrentSubjectPort currentSubject,
       UserAccountRepository accounts,
+      ProfileRepository profiles,
+      PermissionMatrixRepository permissions,
       PersonProfileUpdatePort personUpdater,
       AuditLogRecorder auditLog,
       AcceptPendingInvitationUseCase acceptPendingInvitation,
@@ -192,6 +201,8 @@ public class IdentityConfiguration {
     return new UpdateMyPersonUseCase(
         currentSubject,
         accounts,
+        profiles,
+        permissions,
         personUpdater,
         auditLog,
         acceptPendingInvitation,
@@ -289,21 +300,23 @@ public class IdentityConfiguration {
   @Bean
   AssignProfileUseCase assignProfileUseCase(
       UserAccountRepository accounts,
+      ProfileRepository profiles,
       IdentityProviderPort identityProvider,
       AuthorizationPort authorization,
       CurrentSubjectPort currentSubject,
       AuditLogRecorder auditLog) {
     return new AssignProfileUseCase(
-        accounts, identityProvider, authorization, currentSubject, auditLog);
+        accounts, profiles, identityProvider, authorization, currentSubject, auditLog);
   }
 
   @Bean
   RemoveProfileUseCase removeProfileUseCase(
       UserAccountRepository accounts,
+      ProfileRepository profiles,
       AuthorizationPort authorization,
       CurrentSubjectPort currentSubject,
       AuditLogRecorder auditLog) {
-    return new RemoveProfileUseCase(accounts, authorization, currentSubject, auditLog);
+    return new RemoveProfileUseCase(accounts, profiles, authorization, currentSubject, auditLog);
   }
 
   @Bean
@@ -355,13 +368,20 @@ public class IdentityConfiguration {
   @Bean
   InviteUserAccountUseCase inviteUserAccountUseCase(
       UserAccountRepository accounts,
+      ProfileRepository profiles,
       PersonDirectoryPort personDirectory,
       IdentityProviderPort identityProvider,
       AuthorizationPort authorization,
       CurrentSubjectPort currentSubject,
       AuditLogRecorder auditLog) {
     return new InviteUserAccountUseCase(
-        accounts, personDirectory, identityProvider, authorization, currentSubject, auditLog);
+        accounts,
+        profiles,
+        personDirectory,
+        identityProvider,
+        authorization,
+        currentSubject,
+        auditLog);
   }
 
   @Bean
@@ -384,10 +404,11 @@ public class IdentityConfiguration {
   @Bean
   LoadDemoDataUseCase loadDemoDataUseCase(
       UserAccountRepository accounts,
+      ProfileRepository profiles,
       PersonProvisioningPort persons,
       IdentityProviderPort identityProvider,
       AuditLogRecorder auditLog) {
-    return new LoadDemoDataUseCase(accounts, persons, identityProvider, auditLog);
+    return new LoadDemoDataUseCase(accounts, profiles, persons, identityProvider, auditLog);
   }
 
   @Bean
@@ -402,15 +423,17 @@ public class IdentityConfiguration {
   @Bean
   GetPermissionMatrixUseCase getPermissionMatrixUseCase(
       PermissionMatrixRepository matrix,
+      ProfileRepository profiles,
       PermissionCatalogPort catalog,
       AuthorizationPort authorization) {
-    return new GetPermissionMatrixUseCase(matrix, catalog, authorization);
+    return new GetPermissionMatrixUseCase(matrix, profiles, catalog, authorization);
   }
 
   @Bean
   UpdatePermissionMatrixUseCase updatePermissionMatrixUseCase(
       PermissionMatrixRepository matrix,
       PermissionMatrixChangeRepository changes,
+      ProfileRepository profiles,
       PermissionCatalogPort catalog,
       AuthorizationPort authorization,
       CurrentSubjectPort currentSubject,
@@ -421,6 +444,7 @@ public class IdentityConfiguration {
     return new UpdatePermissionMatrixUseCase(
         matrix,
         changes,
+        profiles,
         catalog,
         authorization,
         currentSubject,
@@ -428,6 +452,18 @@ public class IdentityConfiguration {
         pseudonymizer,
         auditLog,
         auditClock);
+  }
+
+  @Bean
+  ListProfilesUseCase listProfilesUseCase(
+      ProfileRepository profiles, UserAccountRepository accounts, AuthorizationPort authorization) {
+    return new ListProfilesUseCase(profiles, accounts, authorization);
+  }
+
+  @Bean
+  GetProfileUseCase getProfileUseCase(
+      ProfileRepository profiles, UserAccountRepository accounts, AuthorizationPort authorization) {
+    return new GetProfileUseCase(profiles, accounts, authorization);
   }
 
   @Bean

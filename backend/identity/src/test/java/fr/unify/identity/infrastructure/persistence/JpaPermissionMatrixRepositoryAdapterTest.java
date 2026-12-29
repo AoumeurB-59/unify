@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import fr.unify.identity.domain.Profile;
 import fr.unify.shared.domain.Permission;
 import fr.unify.shared.domain.PermissionAction;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,9 +30,8 @@ class JpaPermissionMatrixRepositoryAdapterTest {
     when(springRepository.findByIdProfileIn(anyCollection()))
         .thenReturn(List.of(accountRead, accountCreate));
 
-    Map<Profile, Set<Permission>> permissions =
-        adapter.findPermissionsByProfile(
-            EnumSet.of(Profile.ADMINISTRATEUR, Profile.ELEVE_ADHERENT));
+    Map<String, Set<Permission>> permissions =
+        adapter.findPermissionsByProfile(Set.of(Profile.ADMINISTRATEUR, Profile.ELEVE_ADHERENT));
 
     assertThat(permissions)
         .containsOnlyKeys(Profile.ADMINISTRATEUR)
@@ -56,7 +54,7 @@ class JpaPermissionMatrixRepositoryAdapterTest {
   }
 
   private static ProfilePermissionEntity entity(
-      Profile profile, String module, String feature, PermissionAction action) {
+      String profile, String module, String feature, PermissionAction action) {
     return new ProfilePermissionEntity(new ProfilePermissionId(profile, module, feature, action));
   }
 }

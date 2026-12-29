@@ -26,11 +26,12 @@ class RemoveProfileUseCaseTest {
   private static final String ADMIN_SUBJECT = "subject-admin";
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
+  private final FakeProfileRepository profiles = FakeProfileRepository.withBuiltIns();
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final List<Permission> requiredPermissions = new ArrayList<>();
   private final RemoveProfileUseCase useCase =
       new RemoveProfileUseCase(
-          accounts, requiredPermissions::add, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+          accounts, profiles, requiredPermissions::add, () -> Optional.of(ADMIN_SUBJECT), auditLog);
 
   @BeforeEach
   void setUp() {
@@ -110,7 +111,8 @@ class RemoveProfileUseCaseTest {
           throw new AccessDeniedException("refus");
         };
     RemoveProfileUseCase denied =
-        new RemoveProfileUseCase(accounts, denying, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+        new RemoveProfileUseCase(
+            accounts, profiles, denying, () -> Optional.of(ADMIN_SUBJECT), auditLog);
 
     assertThatThrownBy(() -> denied.remove(PERSON_ID, Profile.ADMINISTRATEUR))
         .isInstanceOf(AccessDeniedException.class);
@@ -121,7 +123,7 @@ class RemoveProfileUseCaseTest {
   @Test
   void refusesWhenNoActorIsAuthenticatedAfterAuthorization() {
     RemoveProfileUseCase anonymous =
-        new RemoveProfileUseCase(accounts, permission -> {}, Optional::empty, auditLog);
+        new RemoveProfileUseCase(accounts, profiles, permission -> {}, Optional::empty, auditLog);
 
     assertThatThrownBy(() -> anonymous.remove(PERSON_ID, Profile.ADMINISTRATEUR))
         .isInstanceOf(IllegalStateException.class);

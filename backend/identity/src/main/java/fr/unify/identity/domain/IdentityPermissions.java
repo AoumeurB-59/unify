@@ -5,7 +5,7 @@ import fr.unify.shared.domain.PermissionAction;
 import java.util.Objects;
 import java.util.Set;
 
-/** Catalogue des permissions déclarées par le module {@code identity} (ADR 0021). */
+/** Catalogue des permissions déclarées par le module {@code identity} (ADR 0021, ADR 0043). */
 public final class IdentityPermissions {
 
   public static final Permission ACCOUNT_READ =
@@ -16,6 +16,14 @@ public final class IdentityPermissions {
       new Permission("identity", "account", PermissionAction.UPDATE);
   public static final Permission ACCOUNT_DELETE =
       new Permission("identity", "account", PermissionAction.DELETE);
+  public static final Permission PROFILE_READ =
+      new Permission("identity", "profile", PermissionAction.READ);
+  public static final Permission PROFILE_CREATE =
+      new Permission("identity", "profile", PermissionAction.CREATE);
+  public static final Permission PROFILE_UPDATE =
+      new Permission("identity", "profile", PermissionAction.UPDATE);
+  public static final Permission PROFILE_DELETE =
+      new Permission("identity", "profile", PermissionAction.DELETE);
   public static final Permission AUDIT_READ =
       new Permission("identity", "audit", PermissionAction.READ);
   public static final Permission PERMISSION_MATRIX_READ =
@@ -39,6 +47,10 @@ public final class IdentityPermissions {
           ACCOUNT_CREATE,
           ACCOUNT_UPDATE,
           ACCOUNT_DELETE,
+          PROFILE_READ,
+          PROFILE_CREATE,
+          PROFILE_UPDATE,
+          PROFILE_DELETE,
           AUDIT_READ,
           PERMISSION_MATRIX_READ,
           PERMISSION_MATRIX_UPDATE);
@@ -52,6 +64,10 @@ public final class IdentityPermissions {
         ACCOUNT_CREATE,
         ACCOUNT_UPDATE,
         ACCOUNT_DELETE,
+        PROFILE_READ,
+        PROFILE_CREATE,
+        PROFILE_UPDATE,
+        PROFILE_DELETE,
         AUDIT_READ,
         PERMISSION_MATRIX_READ,
         PERMISSION_MATRIX_UPDATE,

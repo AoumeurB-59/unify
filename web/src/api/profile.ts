@@ -1,6 +1,7 @@
-import type { Language, TranslationKey } from '../i18n/translations';
+import type { Language } from '../i18n/translations';
 import { apiConfig, type FetchLike } from './config';
 import { parseFieldErrorDetails, type FieldErrorDetail } from './errors';
+import { PERMISSION_ACTIONS, type PermissionAction } from './permissions';
 
 export { DEFAULT_API_BASE_URL, apiConfig, buildApiConfig } from './config';
 export type { ApiConfig, FetchLike } from './config';
@@ -8,15 +9,46 @@ export type { FieldErrorDetail } from './errors';
 
 export type ProfileFieldErrorDetail = FieldErrorDetail;
 
-export const PROFILE_CODES = [
-  'ADMINISTRATEUR',
-  'PERSONNEL_ADMINISTRATIF',
-  'INTERVENANT',
-  'ELEVE_ADHERENT',
-  'PARENT_RESPONSABLE_LEGAL',
+/** Code technique d'un Profil (les codes sont désormais dynamiques et portés par l'API). */
+export type ProfileCode = string;
+
+/** Code du Profil self-service attribué automatiquement et jamais retirable. */
+export const SELF_SERVICE_PROFILE_CODE: ProfileCode = 'ELEVE_ADHERENT';
+
+export const PROFILE_COLORS = [
+  'neutral',
+  'primary',
+  'info',
+  'success',
+  'warning',
+  'danger',
 ] as const;
 
-export type ProfileCode = (typeof PROFILE_CODES)[number];
+export type ProfileColor = (typeof PROFILE_COLORS)[number];
+
+export interface ProfileDetails {
+  code: ProfileCode;
+  nameFr: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionFr: string | null;
+  descriptionAr: string | null;
+  descriptionEn: string | null;
+  color: ProfileColor;
+}
+
+export interface ProfileCatalogEntry extends ProfileDetails {
+  mfaRequired: boolean;
+  builtIn: boolean;
+  immutable: boolean;
+  accountCount: number;
+}
+
+export interface EffectivePermission {
+  module: string;
+  feature: string;
+  action: PermissionAction;
+}
 
 export interface UserProfile {
   personId: string;
@@ -28,6 +60,8 @@ export interface UserProfile {
   pendingEmail: string | null;
   pendingEmailExpiresAt: string | null;
   profiles: ProfileCode[];
+  effectivePermissions: EffectivePermission[];
+  profileDetails: ProfileDetails[];
 }
 
 export interface UpdateMyPersonInput {
@@ -56,6 +90,7 @@ export interface ProfileApi {
   ) => Promise<PendingEmailChange | null>;
   cancelEmailChange: (accessToken: string) => Promise<void>;
   confirmEmailChange: (token: string) => Promise<void>;
+  listProfiles: (accessToken: string) => Promise<ProfileCatalogEntry[]>;
 }
 
 export class ProfileApiError extends Error {
@@ -78,27 +113,47 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function isProfileCode(value: unknown): value is ProfileCode {
-  return typeof value === 'string' && (PROFILE_CODES as readonly string[]).includes(value);
+function isProfileColor(value: unknown): value is ProfileColor {
+  return typeof value === 'string' && (PROFILE_COLORS as readonly string[]).includes(value);
+}
+
+function isPermissionAction(value: unknown): value is PermissionAction {
+  return typeof value === 'string' && (PERMISSION_ACTIONS as readonly string[]).includes(value);
+}
+
+function parseProfileCode(value: unknown): ProfileCode {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw invalidResponse();
+  }
+  return value;
 }
 
 function parseProfiles(value: unknown): ProfileCode[] {
   if (!Array.isArray(value)) {
     throw invalidResponse();
   }
-  const profiles: ProfileCode[] = [];
-  for (const item of value as unknown[]) {
-    if (!isProfileCode(item)) {
-      throw invalidResponse();
-    }
-    profiles.push(item);
-  }
-  return profiles;
+  return (value as unknown[]).map((item) => parseProfileCode(item));
 }
 
 function requireString(record: Record<string, unknown>, field: string): string {
   const value = record[field];
   if (typeof value !== 'string') {
+    throw invalidResponse();
+  }
+  return value;
+}
+
+function requireBoolean(record: Record<string, unknown>, field: string): boolean {
+  const value = record[field];
+  if (typeof value !== 'boolean') {
+    throw invalidResponse();
+  }
+  return value;
+}
+
+function requireNonNegativeInteger(record: Record<string, unknown>, field: string): number {
+  const value = record[field];
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     throw invalidResponse();
   }
   return value;
@@ -133,6 +188,75 @@ async function toApiError(response: Response): Promise<ProfileApiError> {
   return new ProfileApiError(response.status, `HTTP ${String(response.status)}`);
 }
 
+export function parseProfileDetails(value: unknown): ProfileDetails {
+  if (!isRecord(value)) {
+    throw invalidResponse();
+  }
+  const color = value.color;
+  if (!isProfileColor(color)) {
+    throw invalidResponse();
+  }
+  return {
+    code: parseProfileCode(value.code),
+    nameFr: requireString(value, 'nameFr'),
+    nameAr: requireString(value, 'nameAr'),
+    nameEn: requireString(value, 'nameEn'),
+    descriptionFr: requireNullableString(value, 'descriptionFr'),
+    descriptionAr: requireNullableString(value, 'descriptionAr'),
+    descriptionEn: requireNullableString(value, 'descriptionEn'),
+    color,
+  };
+}
+
+export function parseProfileCatalogEntry(value: unknown): ProfileCatalogEntry {
+  if (!isRecord(value)) {
+    throw invalidResponse();
+  }
+  return {
+    ...parseProfileDetails(value),
+    mfaRequired: requireBoolean(value, 'mfaRequired'),
+    builtIn: requireBoolean(value, 'builtIn'),
+    immutable: requireBoolean(value, 'immutable'),
+    accountCount: requireNonNegativeInteger(value, 'accountCount'),
+  };
+}
+
+export function parseProfileCatalog(value: unknown): ProfileCatalogEntry[] {
+  if (!Array.isArray(value)) {
+    throw invalidResponse();
+  }
+  return (value as unknown[]).map((item) => parseProfileCatalogEntry(item));
+}
+
+export function parseProfileDetailsList(value: unknown): ProfileDetails[] {
+  if (!Array.isArray(value)) {
+    throw invalidResponse();
+  }
+  return (value as unknown[]).map((item) => parseProfileDetails(item));
+}
+
+function parseEffectivePermission(value: unknown): EffectivePermission {
+  if (!isRecord(value)) {
+    throw invalidResponse();
+  }
+  const action = value.action;
+  if (!isPermissionAction(action)) {
+    throw invalidResponse();
+  }
+  return {
+    module: requireString(value, 'module'),
+    feature: requireString(value, 'feature'),
+    action,
+  };
+}
+
+export function parseEffectivePermissions(value: unknown): EffectivePermission[] {
+  if (!Array.isArray(value)) {
+    throw invalidResponse();
+  }
+  return (value as unknown[]).map((item) => parseEffectivePermission(item));
+}
+
 export function parseMyProfile(value: unknown): UserProfile {
   if (!isRecord(value)) {
     throw invalidResponse();
@@ -147,6 +271,8 @@ export function parseMyProfile(value: unknown): UserProfile {
     pendingEmail: requireNullableString(value, 'pendingEmail'),
     pendingEmailExpiresAt: requireNullableString(value, 'pendingEmailExpiresAt'),
     profiles: parseProfiles(value.profiles),
+    effectivePermissions: parseEffectivePermissions(value.effectivePermissions),
+    profileDetails: parseProfileDetailsList(value.profileDetails),
   };
 }
 
@@ -252,14 +378,21 @@ export class HttpProfileApi implements ProfileApi {
       throw await toApiError(response);
     }
   }
+
+  async listProfiles(accessToken: string): Promise<ProfileCatalogEntry[]> {
+    const response = await this.fetchImpl(`${this.baseUrl}/api/v1/profiles`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    const body: unknown = await response.json();
+    return parseProfileCatalog(body);
+  }
 }
 
 export const httpProfileApi: ProfileApi = new HttpProfileApi();
-
-export const PROFILE_LABEL_KEYS: Record<ProfileCode, TranslationKey> = {
-  ADMINISTRATEUR: 'profile.ADMINISTRATEUR',
-  PERSONNEL_ADMINISTRATIF: 'profile.PERSONNEL_ADMINISTRATIF',
-  INTERVENANT: 'profile.INTERVENANT',
-  ELEVE_ADHERENT: 'profile.ELEVE_ADHERENT',
-  PARENT_RESPONSABLE_LEGAL: 'profile.PARENT_RESPONSABLE_LEGAL',
-};

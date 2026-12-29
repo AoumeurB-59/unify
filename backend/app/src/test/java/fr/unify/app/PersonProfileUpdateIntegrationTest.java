@@ -587,7 +587,7 @@ class PersonProfileUpdateIntegrationTest extends SharedIntegrationTest {
         .contains("PERSON_ANONYMIZED");
   }
 
-  private UserAccount createActiveAccount(UUID personId, String subject, Profile profile) {
+  private UserAccount createActiveAccount(UUID personId, String subject, String profile) {
     return userAccountRepository.save(
         UserAccount.create(personId, subject, Set.of(profile)).acceptInvitation());
   }

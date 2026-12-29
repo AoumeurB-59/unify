@@ -1,14 +1,14 @@
 package fr.unify.identity.infrastructure.rest;
 
 import fr.unify.identity.application.ProfilePermissionsView;
-import fr.unify.identity.domain.Profile;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 /** Représentation REST des permissions d'un Profil et de ses droits effectifs. */
 @Schema(description = "Permissions accordées à un Profil et droits effectifs associés.")
 public record ProfilePermissionsResponse(
-    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Profile profile,
+    @Schema(description = "Code technique du Profil.", requiredMode = Schema.RequiredMode.REQUIRED)
+        String profile,
     @Schema(
             description = "Permissions accordées au Profil par la matrice, triées.",
             requiredMode = Schema.RequiredMode.REQUIRED)

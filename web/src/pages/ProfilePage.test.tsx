@@ -784,3 +784,16 @@ describe('ProfilePage — changement d’e-mail', () => {
     expect(document.documentElement.dir).toBe('rtl');
   });
 });
+
+describe('ProfilePage avec métadonnées des Profils', () => {
+  it('affiche en anglais les libellés et couleurs des Profils issus de /me', async () => {
+    renderProfile({ language: 'en' });
+
+    await screen.findByRole('table', { name: 'My sign-in history' });
+    const profiles = screen.getByRole('region', { name: 'Assigned profiles' });
+    const admin = within(profiles).getByText('Administrator');
+    expect(admin.closest('[data-slot="badge"]')?.className).toContain('text-primary');
+    const eleve = within(profiles).getByText('Student / Member');
+    expect(eleve.closest('[data-slot="badge"]')?.className).toContain('text-success');
+  }, 30_000);
+});

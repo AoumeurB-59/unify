@@ -3,7 +3,6 @@ package fr.unify.identity.infrastructure.rest;
 import fr.unify.identity.application.GetPermissionMatrixUseCase;
 import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
 import fr.unify.identity.application.UpdatePermissionMatrixUseCase;
-import fr.unify.identity.domain.Profile;
 import fr.unify.shared.domain.PermissionAction;
 import fr.unify.shared.infrastructure.rest.ApiError;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,9 +48,10 @@ public class PermissionMatrixController {
       operationId = "getPermissionMatrix",
       summary = "Consulter la matrice des permissions",
       description =
-          "Retourne les permissions accordées à chacun des cinq Profils, leurs droits effectifs"
-              + " et le catalogue complet des permissions déclarées (avec l'indication `removable`)."
-              + " Exige la permission `identity/permission-matrix/READ`.")
+          "Retourne les permissions accordées à tous les Profils du catalogue (intégrés dans"
+              + " l'ordre canonique puis personnalisés par date de création), leurs droits"
+              + " effectifs et le catalogue complet des permissions déclarées (avec l'indication"
+              + " `removable`). Exige la permission `identity/permission-matrix/READ`.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -81,8 +81,8 @@ public class PermissionMatrixController {
         description = "Droits effectifs du Profil",
         content = @Content(schema = @Schema(implementation = EffectivePermissionsResponse.class))),
     @ApiResponse(
-        responseCode = "400",
-        description = "Profil inconnu (`INVALID_REQUEST`)",
+        responseCode = "404",
+        description = "Code de Profil inconnu (`PROFILE_NOT_FOUND`)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "403",
@@ -93,7 +93,7 @@ public class PermissionMatrixController {
   })
   @GetMapping("/profiles/{profile}/effective-permissions")
   public EffectivePermissionsResponse effectivePermissions(
-      @Parameter(description = "Profil applicatif.") @PathVariable Profile profile) {
+      @Parameter(description = "Code technique du Profil.") @PathVariable String profile) {
     return EffectivePermissionsResponse.from(getMatrix.getEffective(profile));
   }
 
@@ -123,6 +123,10 @@ public class PermissionMatrixController {
                 + " désactivé (`ACCESS_DENIED`).",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
+        responseCode = "404",
+        description = "Code de Profil inconnu (`PROFILE_NOT_FOUND`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
         responseCode = "409",
         description = "Permission déjà accordée (`PERMISSION_ALREADY_GRANTED`)",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
@@ -130,7 +134,8 @@ public class PermissionMatrixController {
   @PostMapping("/profiles/{profile}/permissions")
   @ResponseStatus(HttpStatus.CREATED)
   public ProfilePermissionsResponse grant(
-      @Parameter(description = "Profil bénéficiaire.") @PathVariable Profile profile,
+      @Parameter(description = "Code technique du Profil bénéficiaire.") @PathVariable
+          String profile,
       @RequestBody GrantPermissionRequest request) {
     return ProfilePermissionsResponse.from(
         updateMatrix.grant(profile, request.module(), request.feature(), request.action()));
@@ -162,6 +167,10 @@ public class PermissionMatrixController {
                 + " désactivé (`ACCESS_DENIED`).",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
+        responseCode = "404",
+        description = "Code de Profil inconnu (`PROFILE_NOT_FOUND`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
         responseCode = "409",
         description =
             "Permission protégée (`PROTECTED_PERMISSION`) ou non accordée"
@@ -170,7 +179,7 @@ public class PermissionMatrixController {
   })
   @DeleteMapping("/profiles/{profile}/permissions/{module}/{feature}/{action}")
   public ProfilePermissionsResponse revoke(
-      @Parameter(description = "Profil concerné.") @PathVariable Profile profile,
+      @Parameter(description = "Code technique du Profil concerné.") @PathVariable String profile,
       @Parameter(description = "Module de la permission.") @PathVariable String module,
       @Parameter(description = "Fonctionnalité de la permission.") @PathVariable String feature,
       @Parameter(description = "Action de la permission.") @PathVariable PermissionAction action) {

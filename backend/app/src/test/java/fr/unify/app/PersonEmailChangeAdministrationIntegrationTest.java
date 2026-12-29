@@ -897,11 +897,11 @@ class PersonEmailChangeAdministrationIntegrationTest extends SharedIntegrationTe
     return personRepository.save(Person.create("Dupont", "Marie", BIRTH_DATE, email, null));
   }
 
-  private UserAccount createAccount(UUID personId, Profile profile) {
+  private UserAccount createAccount(UUID personId, String profile) {
     return createAccount(personId, profile, true);
   }
 
-  private UserAccount createAccount(UUID personId, Profile profile, boolean accepted) {
+  private UserAccount createAccount(UUID personId, String profile, boolean accepted) {
     Person person = personRepository.findById(personId).orElseThrow();
     String subject =
         identityProvider.createUser(

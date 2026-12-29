@@ -2,7 +2,6 @@ package fr.unify.identity.infrastructure.rest;
 
 import fr.unify.identity.application.PermissionMatrixChangeView;
 import fr.unify.identity.domain.PermissionMatrixChange;
-import fr.unify.identity.domain.Profile;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
@@ -31,7 +30,11 @@ public record PermissionMatrixChangeResponse(
             description = "Identifiant pseudonymisé de la Personne auteur de la modification.",
             requiredMode = Schema.RequiredMode.REQUIRED)
         String personPseudonym,
-    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Profile profile,
+    @Schema(
+            description =
+                "Code technique du Profil concerné (conservé même si le Profil a été supprimé).",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+        String profile,
     @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PermissionResponse permission,
     @Schema(
             description = "État de l'attribution avant la modification.",

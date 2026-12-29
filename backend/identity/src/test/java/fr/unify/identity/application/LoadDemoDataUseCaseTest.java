@@ -22,11 +22,12 @@ class LoadDemoDataUseCaseTest {
   private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 12);
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
+  private final FakeProfileRepository profiles = FakeProfileRepository.withBuiltIns();
   private final DemoPersonProvisioningPort persons = new DemoPersonProvisioningPort();
   private final DemoIdentityProvider identityProvider = new DemoIdentityProvider();
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final LoadDemoDataUseCase useCase =
-      new LoadDemoDataUseCase(accounts, persons, identityProvider, auditLog);
+      new LoadDemoDataUseCase(accounts, profiles, persons, identityProvider, auditLog);
 
   @Test
   void loadsEntriesWithCumulativeProfilesAndSystemAudit() {
@@ -191,7 +192,7 @@ class LoadDemoDataUseCaseTest {
   }
 
   private static DemoAccountSeed seed(
-      String lastName, String firstName, String email, Profile profile) {
+      String lastName, String firstName, String email, String profile) {
     return new DemoAccountSeed(
         new PersonDraft(lastName, firstName, BIRTH_DATE, email, "+33 6 00 00 00 00"),
         Set.of(profile));

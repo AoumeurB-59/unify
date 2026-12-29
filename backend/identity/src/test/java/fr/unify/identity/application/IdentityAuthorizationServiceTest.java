@@ -12,7 +12,6 @@ import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.application.AccessDeniedException;
 import fr.unify.shared.domain.Permission;
 import fr.unify.shared.domain.PermissionAction;
-import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -46,7 +45,7 @@ class IdentityAuthorizationServiceTest {
 
   @Test
   void unionsPermissionsAcrossCumulativeProfiles() {
-    accounts.add(acceptedAccount(EnumSet.of(Profile.INTERVENANT, Profile.PERSONNEL_ADMINISTRATIF)));
+    accounts.add(acceptedAccount(Set.of(Profile.INTERVENANT, Profile.PERSONNEL_ADMINISTRATIF)));
     matrix.grant(Profile.INTERVENANT, IdentityPermissions.ACCOUNT_READ);
     matrix.grant(Profile.PERSONNEL_ADMINISTRATIF, IdentityPermissions.ACCOUNT_UPDATE);
 
@@ -184,7 +183,7 @@ class IdentityAuthorizationServiceTest {
         .isEqualTo(fr.unify.identity.domain.InvitationStatus.PENDING);
   }
 
-  private static UserAccount acceptedAccount(Set<Profile> profiles) {
+  private static UserAccount acceptedAccount(Set<String> profiles) {
     return UserAccount.create(PERSON_ID, SUBJECT, profiles).acceptInvitation();
   }
 }

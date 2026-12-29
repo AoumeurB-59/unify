@@ -7,7 +7,8 @@ import java.util.UUID;
 
 /**
  * Modification historisée de la matrice Profil → permissions (ADR 0021) : attribution ou retrait
- * d'une permission à un Profil, avec l'état avant/après, l'auteur et la date.
+ * d'une permission à un Profil, avec l'état avant/après, l'auteur et la date. Le Profil est
+ * référencé par son code, sans clé étrangère afin que l'historique survive à sa suppression.
  */
 public record PermissionMatrixChange(
     UUID id,
@@ -15,7 +16,7 @@ public record PermissionMatrixChange(
     Instant occurredAt,
     String actor,
     String personPseudonym,
-    Profile profile,
+    String profile,
     Permission permission,
     boolean grantedBefore,
     boolean grantedAfter) {
@@ -25,7 +26,7 @@ public record PermissionMatrixChange(
     Objects.requireNonNull(occurredAt, "occurredAt");
     requireNonBlank(actor, "actor");
     requireNonBlank(personPseudonym, "personPseudonym");
-    Objects.requireNonNull(profile, "profile");
+    requireNonBlank(profile, "profile");
     Objects.requireNonNull(permission, "permission");
     if (grantedBefore == grantedAfter) {
       throw new IllegalArgumentException(
@@ -39,7 +40,7 @@ public record PermissionMatrixChange(
       Instant occurredAt,
       String actor,
       String personPseudonym,
-      Profile profile,
+      String profile,
       Permission permission,
       boolean grantedBefore,
       boolean grantedAfter) {
@@ -62,7 +63,7 @@ public record PermissionMatrixChange(
       Instant occurredAt,
       String actor,
       String personPseudonym,
-      Profile profile,
+      String profile,
       Permission permission,
       boolean grantedBefore,
       boolean grantedAfter) {

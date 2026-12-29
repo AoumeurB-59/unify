@@ -1,7 +1,6 @@
 package fr.unify.identity.application;
 
 import fr.unify.identity.domain.AuditEventType;
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -32,18 +31,18 @@ final class AccountAudit {
   }
 
   static String profiles(UserAccount account) {
-    return account.profiles().stream().map(Profile::name).collect(Collectors.joining(","));
+    return account.profiles().stream().collect(Collectors.joining(","));
   }
 
   static AuditEvent profilesChangedEvent(
-      String actor, UserAccount before, UserAccount after, Profile profile) {
+      String actor, UserAccount before, UserAccount after, String profile) {
     return new AuditEvent(
         actor,
         AuditEventType.ACCOUNT_PROFILES_CHANGED,
         after.personId(),
         Map.of(
             PROFILE,
-            profile.name(),
+            profile,
             CHANGE,
             after.hasProfile(profile) ? ASSIGNED : REMOVED,
             BEFORE,

@@ -1,6 +1,5 @@
 package fr.unify.identity.infrastructure.rest;
 
-import fr.unify.identity.domain.Profile;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
@@ -9,7 +8,7 @@ import java.util.List;
 public record InviteUserAccountRequest(
     @Schema(
             description =
-                "Un ou plusieurs Profils cumulables parmi les cinq Profils applicatifs ; le Profil"
-                    + " self-service Élève / Adhérent est ajouté automatiquement.",
+                "Un ou plusieurs codes de Profils cumulables du catalogue ; le Profil self-service"
+                    + " Élève / Adhérent est ajouté automatiquement.",
             requiredMode = Schema.RequiredMode.REQUIRED)
-        List<Profile> profiles) {}
+        List<String> profiles) {}

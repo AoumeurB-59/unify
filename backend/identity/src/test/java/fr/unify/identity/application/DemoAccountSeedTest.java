@@ -17,7 +17,7 @@ class DemoAccountSeedTest {
 
   @Test
   void keepsPersonAndImmutableProfiles() {
-    Set<Profile> profiles = new HashSet<>(Set.of(Profile.ADMINISTRATEUR));
+    Set<String> profiles = new HashSet<>(Set.of(Profile.ADMINISTRATEUR));
 
     DemoAccountSeed seed = new DemoAccountSeed(PERSON, profiles);
     profiles.add(Profile.INTERVENANT);

@@ -9,6 +9,8 @@ import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.CancelEmailChangeUseCase;
 import fr.unify.identity.application.EmailChangeRequestRepository;
+import fr.unify.identity.application.FakePermissionMatrixRepository;
+import fr.unify.identity.application.FakeProfileRepository;
 import fr.unify.identity.application.GetMyProfileUseCase;
 import fr.unify.identity.application.PendingEmailChange;
 import fr.unify.identity.application.PendingEmailChangeLookup;
@@ -35,7 +37,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -87,7 +88,7 @@ class MyProfileControllerTest {
                 UserAccount.create(
                     PERSON_ID,
                     "subject-marie",
-                    EnumSet.of(Profile.ADMINISTRATEUR, Profile.INTERVENANT))));
+                    Set.of(Profile.ADMINISTRATEUR, Profile.INTERVENANT))));
 
     EntityExchangeResult<String> response =
         client
@@ -161,7 +162,7 @@ class MyProfileControllerTest {
             Optional.of("subject-marie"),
             Map.of(
                 "subject-marie",
-                UserAccount.create(PERSON_ID, "subject-marie", EnumSet.of(Profile.INTERVENANT))),
+                UserAccount.create(PERSON_ID, "subject-marie", Set.of(Profile.INTERVENANT))),
             (personId, update) -> {
               assertThat(update)
                   .isEqualTo(
@@ -202,7 +203,7 @@ class MyProfileControllerTest {
             Optional.of("subject-marie"),
             Map.of(
                 "subject-marie",
-                UserAccount.create(PERSON_ID, "subject-marie", EnumSet.of(Profile.INTERVENANT))),
+                UserAccount.create(PERSON_ID, "subject-marie", Set.of(Profile.INTERVENANT))),
             (personId, update) -> {
               throw new PersonProfileValidationException(
                   List.of(new PersonProfileFieldError("lastName", "REQUIRED")));
@@ -236,7 +237,7 @@ class MyProfileControllerTest {
             Optional.of("subject-marie"),
             Map.of(
                 "subject-marie",
-                UserAccount.create(PERSON_ID, "subject-marie", EnumSet.of(Profile.INTERVENANT))),
+                UserAccount.create(PERSON_ID, "subject-marie", Set.of(Profile.INTERVENANT))),
             (personId, update) -> {
               throw new PersonProfileAnonymizedException();
             });
@@ -400,7 +401,12 @@ class MyProfileControllerTest {
           }
 
           @Override
-          public Optional<UserAccount> findAnyByProfile(fr.unify.identity.domain.Profile profile) {
+          public java.util.Map<String, Long> countAccountsByProfile() {
+            return java.util.Map.of();
+          }
+
+          @Override
+          public Optional<UserAccount> findAnyByProfile(String profile) {
             return Optional.empty();
           }
         };
@@ -436,10 +442,14 @@ class MyProfileControllerTest {
         };
     PendingEmailChangeLookup pendingEmailChanges =
         new PendingEmailChangeLookup(emailChanges, Clock.fixed(NOW, ZoneOffset.UTC));
+    FakeProfileRepository profileRepository = FakeProfileRepository.withBuiltIns();
+    FakePermissionMatrixRepository permissionMatrix = new FakePermissionMatrixRepository();
     GetMyProfileUseCase getUseCase =
         new GetMyProfileUseCase(
             () -> subject,
             accounts,
+            profileRepository,
+            permissionMatrix,
             personId -> PERSON_ID.equals(personId) ? Optional.of(PERSON) : Optional.empty(),
             NO_OP_RECORDER,
             new fr.unify.identity.application.AcceptPendingInvitationUseCase(
@@ -449,6 +459,8 @@ class MyProfileControllerTest {
         new UpdateMyPersonUseCase(
             () -> subject,
             accounts,
+            profileRepository,
+            permissionMatrix,
             personProfileUpdatePort,
             NO_OP_RECORDER,
             new fr.unify.identity.application.AcceptPendingInvitationUseCase(

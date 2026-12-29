@@ -2,6 +2,7 @@ import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProfileCode } from '../api/profile';
+import { profileDetailsFor } from '../test/fixtures';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
 import type { AppRoute } from '../routing';
@@ -55,6 +56,7 @@ function renderShell(options: RenderShellOptions = {}) {
       <AppShell
         userName={userName}
         profiles={profiles}
+        profileDetails={profileDetailsFor(profiles)}
         route={route}
         onNavigate={onNavigate}
         onLogout={onLogout}
@@ -282,6 +284,30 @@ describe('AppShell', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
     expect(menuButton).toHaveFocus();
+  }, 30_000);
+
+  it('retombe sur les codes de Profils si les métadonnées sont indisponibles', () => {
+    render(
+      <PreferencesProvider>
+        <AppShell
+          userName="Marie Dupont"
+          profiles={['INTERVENANT', 'ELEVE_ADHERENT']}
+          route={{ name: 'dashboard' }}
+          onNavigate={vi.fn()}
+          onLogout={vi.fn()}
+          canManagePersons
+          canManagePermissions
+          canViewAudit
+          canManageDesignSystem
+        >
+          <p>Contenu</p>
+        </AppShell>
+      </PreferencesProvider>,
+    );
+
+    const profileBadges = screen.getByRole('list', { name: 'Profils du Compte utilisateur' });
+    expect(within(profileBadges).getByText('INTERVENANT')).toBeInTheDocument();
+    expect(within(profileBadges).getByText('ELEVE_ADHERENT')).toBeInTheDocument();
   }, 30_000);
 
   it('localise la navigation et les libellés de la coquille en arabe RTL', () => {

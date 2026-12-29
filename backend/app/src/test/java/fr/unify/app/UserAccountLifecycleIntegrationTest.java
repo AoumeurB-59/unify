@@ -612,22 +612,30 @@ class UserAccountLifecycleIntegrationTest extends SharedIntegrationTest {
     assertThat(validation.path("details").get(0).path("field").asString()).isEqualTo("profile");
     assertThat(validation.path("details").get(0).path("code").asString()).isEqualTo("REQUIRED");
 
-    client
-        .post()
-        .uri("/api/v1/persons/{personId}/account/profiles", target.personId())
-        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
-        .contentType(MediaType.APPLICATION_JSON)
-        .body("{\"profile\":\"INCONNU\"}")
-        .exchange()
-        .expectStatus()
-        .isBadRequest();
-    client
-        .delete()
-        .uri("/api/v1/persons/{personId}/account/profiles/INCONNU", target.personId())
-        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
-        .exchange()
-        .expectStatus()
-        .isBadRequest();
+    EntityExchangeResult<String> unknownAssign =
+        client
+            .post()
+            .uri("/api/v1/persons/{personId}/account/profiles", target.personId())
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"profile\":\"INCONNU\"}")
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(unknownAssign).path("code").asString()).isEqualTo("PROFILE_NOT_FOUND");
+    EntityExchangeResult<String> unknownRemove =
+        client
+            .delete()
+            .uri("/api/v1/persons/{personId}/account/profiles/INCONNU", target.personId())
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(unknownRemove).path("code").asString()).isEqualTo("PROFILE_NOT_FOUND");
 
     client
         .post()

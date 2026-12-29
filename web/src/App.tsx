@@ -12,7 +12,12 @@ import { httpDesignSystemApi, type DesignSystemApi } from './api/designSystem';
 import { httpLoginHistoryApi, type LoginHistoryApi } from './api/loginHistory';
 import { httpPermissionMatrixApi, type PermissionMatrixApi } from './api/permissions';
 import { httpPersonApi, type PersonApi } from './api/persons';
-import { httpProfileApi, type ProfileApi, type UserProfile } from './api/profile';
+import {
+  httpProfileApi,
+  type ProfileApi,
+  type ProfileDetails,
+  type UserProfile,
+} from './api/profile';
 import { oidcAuthClient, type AuthClient, type AuthenticatedUser } from './auth/authClient';
 import { useAuthSession } from './auth/useAuthSession';
 import { AppHeader } from './components/AppHeader';
@@ -49,6 +54,16 @@ function resolvedProfile(
     return null;
   }
   return access.profile;
+}
+
+function shellProfiles(profile: UserProfile | null): {
+  profiles: readonly string[];
+  profileDetails: readonly ProfileDetails[];
+} {
+  return {
+    profiles: profile?.profiles ?? [],
+    profileDetails: profile?.profileDetails ?? [],
+  };
 }
 
 function SkipLink() {
@@ -238,13 +253,15 @@ function AppContent({
   const profile = resolvedProfile(state.user, profileSnapshot);
   const isAdmin = profile?.profiles.includes('ADMINISTRATEUR') ?? false;
   const shellUserName = shellDisplayName(state.user, editedShellName);
+  const shellProfile = shellProfiles(profile);
 
   return (
     <>
       <SkipLink />
       <AppShell
         userName={shellUserName}
-        profiles={profile?.profiles ?? []}
+        profiles={shellProfile.profiles}
+        profileDetails={shellProfile.profileDetails}
         route={route}
         onNavigate={navigate}
         onLogout={handleLogout}

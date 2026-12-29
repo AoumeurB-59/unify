@@ -21,6 +21,7 @@ class GetPermissionMatrixUseCaseTest {
       new Permission("person", "person", PermissionAction.CREATE);
 
   private final FakePermissionMatrixRepository matrix = new FakePermissionMatrixRepository();
+  private final FakeProfileRepository profiles = FakeProfileRepository.withBuiltIns();
   private final List<Permission> requiredPermissions = new ArrayList<>();
   private boolean authorized = true;
   private final PermissionCatalogPort catalog =
@@ -28,6 +29,7 @@ class GetPermissionMatrixUseCaseTest {
   private final GetPermissionMatrixUseCase useCase =
       new GetPermissionMatrixUseCase(
           matrix,
+          profiles,
           catalog,
           permission -> {
             requiredPermissions.add(permission);
@@ -56,7 +58,7 @@ class GetPermissionMatrixUseCaseTest {
         .containsExactly(IdentityPermissions.ACCOUNT_READ, PERSON_CREATE, PERSON_READ);
     assertThat(view.profiles())
         .extracting(ProfilePermissionsView::profile)
-        .containsExactly(Profile.values());
+        .containsExactlyElementsOf(Profile.CANONICAL_CODES);
     ProfilePermissionsView admin = view.profiles().get(0);
     assertThat(admin.permissions()).containsExactly(IdentityPermissions.ACCOUNT_READ, PERSON_READ);
     assertThat(admin.effectivePermissions())

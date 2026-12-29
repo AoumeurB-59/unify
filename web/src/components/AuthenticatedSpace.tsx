@@ -131,7 +131,13 @@ function AuthenticatedRoute({
         />
       );
     case 'permissions':
-      return <PermissionsMatrixPage permissionApi={permissionApi} accessToken={accessToken} />;
+      return (
+        <PermissionsMatrixPage
+          permissionApi={permissionApi}
+          profileApi={profileApi}
+          accessToken={accessToken}
+        />
+      );
     case 'audit':
       return <AuditLogPage auditApi={auditApi} accessToken={accessToken} />;
     case 'design-system':
@@ -172,6 +178,7 @@ function AuthenticatedRoute({
           personId={route.personId}
           canUpdate={isAdmin}
           permissionApi={permissionApi}
+          profileApi={profileApi}
           profiles={profile.profiles}
           onBack={() => {
             onNavigate({ name: 'persons' });

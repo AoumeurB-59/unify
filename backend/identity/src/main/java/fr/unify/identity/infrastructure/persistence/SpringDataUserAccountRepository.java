@@ -1,7 +1,6 @@
 package fr.unify.identity.infrastructure.persistence;
 
 import fr.unify.identity.domain.InvitationStatus;
-import fr.unify.identity.domain.Profile;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +20,12 @@ interface SpringDataUserAccountRepository extends JpaRepository<UserAccountEntit
 
   boolean existsByPersonId(UUID personId);
 
-  Optional<UserAccountEntity> findFirstByProfilesContaining(Profile profile);
+  Optional<UserAccountEntity> findFirstByProfilesContaining(String profile);
+
+  @Query(
+      value = "select profile, count(*) from user_account_profiles group by profile",
+      nativeQuery = true)
+  List<Object[]> countAccountsByProfile();
 
   @Modifying(clearAutomatically = true)
   @Query(

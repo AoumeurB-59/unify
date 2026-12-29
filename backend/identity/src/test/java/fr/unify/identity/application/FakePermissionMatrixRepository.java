@@ -1,21 +1,20 @@
 package fr.unify.identity.application;
 
-import fr.unify.identity.domain.Profile;
 import fr.unify.shared.domain.Permission;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-final class FakePermissionMatrixRepository implements PermissionMatrixRepository {
+public final class FakePermissionMatrixRepository implements PermissionMatrixRepository {
 
-  private final Map<Profile, Set<Permission>> grants = new EnumMap<>(Profile.class);
+  private final Map<String, Set<Permission>> grants = new HashMap<>();
   private final List<String> operations = new ArrayList<>();
 
-  void grant(Profile profile, Permission... permissions) {
+  public void grant(String profile, Permission... permissions) {
     grants.put(profile, new HashSet<>(List.of(permissions)));
   }
 
@@ -24,9 +23,9 @@ final class FakePermissionMatrixRepository implements PermissionMatrixRepository
   }
 
   @Override
-  public Map<Profile, Set<Permission>> findPermissionsByProfile(Collection<Profile> profiles) {
-    Map<Profile, Set<Permission>> result = new EnumMap<>(Profile.class);
-    for (Profile profile : profiles) {
+  public Map<String, Set<Permission>> findPermissionsByProfile(Collection<String> profiles) {
+    Map<String, Set<Permission>> result = new HashMap<>();
+    for (String profile : profiles) {
       Set<Permission> granted = grants.get(profile);
       if (granted != null) {
         result.put(profile, Set.copyOf(granted));
@@ -36,13 +35,13 @@ final class FakePermissionMatrixRepository implements PermissionMatrixRepository
   }
 
   @Override
-  public void add(Profile profile, Permission permission) {
+  public void add(String profile, Permission permission) {
     operations.add("add:" + profile + ":" + label(permission));
     grants.computeIfAbsent(profile, ignored -> new HashSet<>()).add(permission);
   }
 
   @Override
-  public void remove(Profile profile, Permission permission) {
+  public void remove(String profile, Permission permission) {
     operations.add("remove:" + profile + ":" + label(permission));
     Set<Permission> granted = grants.get(profile);
     if (granted != null) {

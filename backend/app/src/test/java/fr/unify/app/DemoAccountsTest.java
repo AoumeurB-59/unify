@@ -26,7 +26,7 @@ class DemoAccountsTest {
             Set.of(Profile.ELEVE_ADHERENT),
             Set.of(Profile.PARENT_RESPONSABLE_LEGAL));
     assertThat(accounts.stream().flatMap(seed -> seed.profiles().stream()).toList())
-        .containsAll(List.of(Profile.values()));
+        .containsAll(Profile.CANONICAL_CODES);
     assertThat(accounts).extracting(seed -> seed.person().email()).doesNotHaveDuplicates();
     assertThat(accounts)
         .allSatisfy(seed -> {

@@ -8,7 +8,9 @@ import java.util.List;
 @Schema(description = "Matrice Profil → permissions et catalogue des permissions déclarées.")
 public record PermissionMatrixResponse(
     @Schema(
-            description = "Permissions et droits effectifs de chacun des cinq Profils.",
+            description =
+                "Permissions et droits effectifs de tous les Profils du catalogue, dans l'ordre"
+                    + " de la liste des Profils.",
             requiredMode = Schema.RequiredMode.REQUIRED)
         List<ProfilePermissionsResponse> profiles,
     @Schema(

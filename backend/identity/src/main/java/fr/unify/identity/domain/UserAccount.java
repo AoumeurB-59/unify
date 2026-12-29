@@ -3,8 +3,7 @@ package fr.unify.identity.domain;
 import fr.unify.shared.domain.Permission;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -12,8 +11,8 @@ import java.util.UUID;
 
 /**
  * Compte utilisateur (ADR 0021, ADR 0022) : rattaché à une Personne par son identifiant et lié au
- * sujet Keycloak {@code sub}. Il porte ses Profils cumulables ; le Profil « Élève / Adhérent »
- * (self-service) est toujours attribué.
+ * sujet Keycloak {@code sub}. Il porte des codes de Profils cumulables ; le Profil « Élève /
+ * Adhérent » (self-service) est toujours attribué et jamais retirable.
  */
 public final class UserAccount {
 
@@ -25,7 +24,7 @@ public final class UserAccount {
   private final AccountStatus status;
   private final InvitationStatus invitationStatus;
   private final Instant createdAt;
-  private final Set<Profile> profiles;
+  private final Set<String> profiles;
 
   private UserAccount(
       UUID id,
@@ -34,7 +33,7 @@ public final class UserAccount {
       AccountStatus status,
       InvitationStatus invitationStatus,
       Instant createdAt,
-      Set<Profile> profiles) {
+      Set<String> profiles) {
     this.id = Objects.requireNonNull(id, "id");
     this.personId = Objects.requireNonNull(personId, "personId");
     this.subject = subject;
@@ -48,7 +47,7 @@ public final class UserAccount {
    * Crée un Compte utilisateur actif, dont l'invitation est en attente, et attribue automatiquement
    * le Profil self-service « Élève / Adhérent ».
    */
-  public static UserAccount create(UUID personId, String subject, Collection<Profile> profiles) {
+  public static UserAccount create(UUID personId, String subject, Collection<String> profiles) {
     Objects.requireNonNull(personId, "personId");
     String normalizedSubject = normalizeSubject(subject);
     return new UserAccount(
@@ -58,7 +57,7 @@ public final class UserAccount {
         AccountStatus.ACTIVE,
         InvitationStatus.PENDING,
         Instant.now(),
-        normalizeProfiles(profiles));
+        ProfileCodes.normalize(profiles));
   }
 
   /** Reconstitue un Compte utilisateur lu depuis la persistance (données déjà validées). */
@@ -69,7 +68,7 @@ public final class UserAccount {
       AccountStatus status,
       InvitationStatus invitationStatus,
       Instant createdAt,
-      Collection<Profile> profiles) {
+      Collection<String> profiles) {
     return new UserAccount(
         id,
         personId,
@@ -77,7 +76,7 @@ public final class UserAccount {
         status,
         invitationStatus,
         createdAt,
-        normalizeProfiles(profiles));
+        ProfileCodes.normalize(profiles));
   }
 
   public UUID id() {
@@ -104,8 +103,8 @@ public final class UserAccount {
     return createdAt;
   }
 
-  /** Profils du compte, triés dans l'ordre de déclaration et incluant toujours le self-service. */
-  public Set<Profile> profiles() {
+  /** Codes des Profils du compte, triés dans l'ordre canonique et incluant le self-service. */
+  public Set<String> profiles() {
     return profiles;
   }
 
@@ -113,8 +112,8 @@ public final class UserAccount {
     return status == AccountStatus.ACTIVE;
   }
 
-  public boolean hasProfile(Profile profile) {
-    return profiles.contains(Objects.requireNonNull(profile, "profile"));
+  public boolean hasProfile(String profileCode) {
+    return profiles.contains(ProfileCodes.normalizeCode(profileCode));
   }
 
   public boolean isInvitationPending() {
@@ -134,7 +133,7 @@ public final class UserAccount {
   }
 
   /** Droits effectifs du compte : union des permissions de ses Profils dans la matrice donnée. */
-  public Set<Permission> effectivePermissions(Map<Profile, Set<Permission>> permissionsByProfile) {
+  public Set<Permission> effectivePermissions(Map<String, Set<Permission>> permissionsByProfile) {
     return EffectivePermissions.union(profiles, permissionsByProfile);
   }
 
@@ -143,13 +142,13 @@ public final class UserAccount {
    * invitation ni sa date de création. Attribuer un Profil déjà détenu retourne le compte inchangé
    * (le cas d'usage d'administration le refuse en conflit).
    */
-  public UserAccount assignProfile(Profile profile) {
-    Objects.requireNonNull(profile, "profile");
-    if (profiles.contains(profile)) {
+  public UserAccount assignProfile(String profileCode) {
+    String normalized = ProfileCodes.normalizeCode(profileCode);
+    if (profiles.contains(normalized)) {
       return this;
     }
-    EnumSet<Profile> updated = EnumSet.copyOf(profiles);
-    updated.add(profile);
+    Set<String> updated = new LinkedHashSet<>(profiles);
+    updated.add(normalized);
     return withProfiles(updated);
   }
 
@@ -157,17 +156,17 @@ public final class UserAccount {
    * Retire un Profil au compte. Le Profil self-service « Élève / Adhérent » ne peut jamais être
    * retiré ; retirer un Profil non détenu retourne le compte inchangé.
    */
-  public UserAccount removeProfile(Profile profile) {
-    Objects.requireNonNull(profile, "profile");
-    if (profile == Profile.ELEVE_ADHERENT) {
+  public UserAccount removeProfile(String profileCode) {
+    String normalized = ProfileCodes.normalizeCode(profileCode);
+    if (Profile.ELEVE_ADHERENT.equals(normalized)) {
       throw new IllegalArgumentException(
           "Le Profil « Élève / Adhérent » ne peut pas être retiré d'un Compte utilisateur");
     }
-    if (!profiles.contains(profile)) {
+    if (!profiles.contains(normalized)) {
       return this;
     }
-    EnumSet<Profile> updated = EnumSet.copyOf(profiles);
-    updated.remove(profile);
+    Set<String> updated = new LinkedHashSet<>(profiles);
+    updated.remove(normalized);
     return withProfiles(updated);
   }
 
@@ -188,7 +187,7 @@ public final class UserAccount {
     return new UserAccount(id, personId, subject, newStatus, invitationStatus, createdAt, profiles);
   }
 
-  private UserAccount withProfiles(Collection<Profile> updatedProfiles) {
+  private UserAccount withProfiles(Collection<String> updatedProfiles) {
     return new UserAccount(
         id,
         personId,
@@ -196,7 +195,7 @@ public final class UserAccount {
         status,
         invitationStatus,
         createdAt,
-        normalizeProfiles(updatedProfiles));
+        ProfileCodes.normalize(updatedProfiles));
   }
 
   private static String normalizeSubject(String raw) {
@@ -210,16 +209,5 @@ public final class UserAccount {
           "Le sujet Keycloak dépasse la longueur maximale de " + MAX_SUBJECT_LENGTH);
     }
     return trimmed;
-  }
-
-  private static Set<Profile> normalizeProfiles(Collection<Profile> rawProfiles) {
-    EnumSet<Profile> normalized = EnumSet.noneOf(Profile.class);
-    if (rawProfiles != null) {
-      for (Profile profile : rawProfiles) {
-        normalized.add(Objects.requireNonNull(profile, "profile"));
-      }
-    }
-    normalized.add(Profile.ELEVE_ADHERENT);
-    return Collections.unmodifiableSet(normalized);
   }
 }

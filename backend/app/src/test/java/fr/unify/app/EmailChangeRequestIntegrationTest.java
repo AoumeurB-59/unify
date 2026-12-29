@@ -147,7 +147,7 @@ class EmailChangeRequestIntegrationTest extends SharedIntegrationTest {
         .contains("ix_email_change_requests_token_hash", "ix_email_change_requests_expires_at");
     assertThat(auditConstraint)
         .contains("PERSON_EMAIL_CHANGE_REQUESTED", "PERSON_EMAIL_CHANGE_CANCELLED");
-    assertThat(permissionCount).isEqualTo(13);
+    assertThat(permissionCount).isEqualTo(17);
     assertThat(permissions)
         .noneMatch(row ->
             String.valueOf(row.get("feature")).contains("email")
@@ -757,7 +757,7 @@ class EmailChangeRequestIntegrationTest extends SharedIntegrationTest {
     return personRepository.save(Person.create("Dupont", "Marie", BIRTH_DATE, email, null));
   }
 
-  private UserAccount createActiveAccount(UUID personId, String subject, Profile profile) {
+  private UserAccount createActiveAccount(UUID personId, String subject, String profile) {
     return userAccountRepository.save(
         UserAccount.create(personId, subject, Set.of(profile)).acceptInvitation());
   }

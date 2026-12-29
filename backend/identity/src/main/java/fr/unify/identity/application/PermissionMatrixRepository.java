@@ -1,6 +1,5 @@
 package fr.unify.identity.application;
 
-import fr.unify.identity.domain.Profile;
 import fr.unify.shared.domain.Permission;
 import java.util.Collection;
 import java.util.Map;
@@ -10,14 +9,14 @@ import java.util.Set;
 public interface PermissionMatrixRepository {
 
   /**
-   * Retourne, pour chaque Profil demandé, les permissions qui lui sont accordées par la matrice. Un
-   * Profil sans permission peut être absent de la carte.
+   * Retourne, pour chaque code de Profil demandé, les permissions qui lui sont accordées par la
+   * matrice. Un Profil sans permission peut être absent de la carte.
    */
-  Map<Profile, Set<Permission>> findPermissionsByProfile(Collection<Profile> profiles);
+  Map<String, Set<Permission>> findPermissionsByProfile(Collection<String> profiles);
 
   /** Attribue une permission à un Profil dans la matrice. */
-  void add(Profile profile, Permission permission);
+  void add(String profile, Permission permission);
 
   /** Retire une permission à un Profil dans la matrice. */
-  void remove(Profile profile, Permission permission);
+  void remove(String profile, Permission permission);
 }

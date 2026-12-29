@@ -35,6 +35,10 @@ final class SharedTestInfrastructure {
           new String[] {"identity", "account", "CREATE"},
           new String[] {"identity", "account", "UPDATE"},
           new String[] {"identity", "account", "DELETE"},
+          new String[] {"identity", "profile", "READ"},
+          new String[] {"identity", "profile", "CREATE"},
+          new String[] {"identity", "profile", "UPDATE"},
+          new String[] {"identity", "profile", "DELETE"},
           new String[] {"identity", "audit", "READ"},
           new String[] {"identity", "permission-matrix", "READ"},
           new String[] {"identity", "permission-matrix", "UPDATE"},
@@ -131,6 +135,16 @@ final class SharedTestInfrastructure {
           technical_logs,
           session_revocations
         restart identity cascade
+        """);
+    OWNER_JDBC.update(
+        """
+        delete from profiles where code not in (
+          'ADMINISTRATEUR',
+          'PERSONNEL_ADMINISTRATIF',
+          'INTERVENANT',
+          'ELEVE_ADHERENT',
+          'PARENT_RESPONSABLE_LEGAL'
+        )
         """);
     for (String[] permission : SEED_PERMISSIONS) {
       OWNER_JDBC.update(

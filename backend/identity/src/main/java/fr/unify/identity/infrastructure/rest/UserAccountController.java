@@ -9,7 +9,6 @@ import fr.unify.identity.application.ReactivateAccountUseCase;
 import fr.unify.identity.application.RemoveProfileUseCase;
 import fr.unify.identity.application.ResendInvitationUseCase;
 import fr.unify.identity.application.RevokeAccountSessionsUseCase;
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.infrastructure.rest.ApiError;
 import io.swagger.v3.oas.annotations.Operation;
@@ -79,12 +78,12 @@ public class UserAccountController {
       operationId = "inviteUserAccount",
       summary = "Inviter un Compte utilisateur depuis une Personne",
       description =
-          "Crée l'utilisateur dans Keycloak via l'API Admin, impose le MFA TOTP aux Profils à"
-              + " privilèges (Administrateur, Personnel administratif), déclenche l'e-mail"
-              + " d'action à usage unique et à durée limitée, puis enregistre le Compte"
-              + " utilisateur lié par `sub` avec le Profil self-service Élève / Adhérent et trace"
-              + " l'invitation dans le journal d'audit. Exige la permission"
-              + " `identity/account/CREATE`.")
+          "Crée l'utilisateur dans Keycloak via l'API Admin, impose le MFA TOTP selon les"
+              + " métadonnées des Profils demandés, déclenche l'e-mail d'action à usage unique et à"
+              + " durée limitée, puis enregistre le Compte utilisateur lié par `sub` avec le Profil"
+              + " self-service Élève / Adhérent et trace l'invitation dans le journal d'audit."
+              + " Exige la permission `identity/account/CREATE` ; un code de Profil inconnu renvoie"
+              + " `404 PROFILE_NOT_FOUND`.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "201",
@@ -109,7 +108,9 @@ public class UserAccountController {
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "404",
-        description = "Personne introuvable (`PERSON_NOT_FOUND`)",
+        description =
+            "Personne introuvable (`PERSON_NOT_FOUND`) ou code de Profil inconnu"
+                + " (`PROFILE_NOT_FOUND`)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
@@ -224,14 +225,16 @@ public class UserAccountController {
                 + " (`INVALID_REQUEST`)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
+        responseCode = "404",
+        description =
+            "Compte introuvable (`ACCOUNT_NOT_FOUND`) ou code de Profil inconnu"
+                + " (`PROFILE_NOT_FOUND`)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
         responseCode = "403",
         description =
             "Permission `identity/account/UPDATE` absente, Compte utilisateur absent ou désactivé"
                 + " (`ACCESS_DENIED`).",
-        content = @Content(schema = @Schema(implementation = ApiError.class))),
-    @ApiResponse(
-        responseCode = "404",
-        description = "Aucun Compte utilisateur pour cette Personne (`ACCOUNT_NOT_FOUND`)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
@@ -248,8 +251,7 @@ public class UserAccountController {
   public UserAccountResponse assignProfile(
       @Parameter(description = "Identifiant UUID de la Personne.") @PathVariable UUID personId,
       @RequestBody AssignProfileRequest request) {
-    Profile profile = request.profile();
-    return UserAccountResponse.from(assignProfile.assign(personId, profile));
+    return UserAccountResponse.from(assignProfile.assign(personId, request.profile()));
   }
 
   @Operation(
@@ -267,8 +269,10 @@ public class UserAccountController {
         description = "Profil retiré ; Compte utilisateur mis à jour",
         content = @Content(schema = @Schema(implementation = UserAccountResponse.class))),
     @ApiResponse(
-        responseCode = "400",
-        description = "Profil inconnu (`INVALID_REQUEST`)",
+        responseCode = "404",
+        description =
+            "Compte introuvable (`ACCOUNT_NOT_FOUND`) ou code de Profil inconnu"
+                + " (`PROFILE_NOT_FOUND`)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "403",
@@ -290,7 +294,8 @@ public class UserAccountController {
   @DeleteMapping("/profiles/{profile}")
   public UserAccountResponse removeProfile(
       @Parameter(description = "Identifiant UUID de la Personne.") @PathVariable UUID personId,
-      @Parameter(description = "Profil à retirer.") @PathVariable Profile profile) {
+      @Parameter(description = "Code technique du Profil à retirer.") @PathVariable
+          String profile) {
     return UserAccountResponse.from(removeProfile.remove(personId, profile));
   }
 

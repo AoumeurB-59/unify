@@ -2,7 +2,6 @@ package fr.unify.identity.application;
 
 import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.IdentityPermissions;
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.application.AuthorizationPort;
 import java.util.Collection;
@@ -35,7 +34,7 @@ public class CreateUserAccountUseCase {
   }
 
   @Transactional
-  public UserAccount create(UUID personId, String subject, Collection<Profile> profiles) {
+  public UserAccount create(UUID personId, String subject, Collection<String> profiles) {
     Objects.requireNonNull(personId, "personId");
     authorization.require(IdentityPermissions.ACCOUNT_CREATE);
     UserAccount account = UserAccount.create(personId, subject, profiles);

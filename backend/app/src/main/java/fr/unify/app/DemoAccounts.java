@@ -54,7 +54,7 @@ final class DemoAccounts {
   }
 
   private static DemoAccountSeed seed(
-      String firstName, LocalDate birthDate, String email, String phone, Profile profile) {
+      String firstName, LocalDate birthDate, String email, String phone, String profile) {
     return new DemoAccountSeed(
         new PersonDraft("Demo", firstName, birthDate, email, phone), Set.of(profile));
   }

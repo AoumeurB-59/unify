@@ -19,20 +19,21 @@ public final class EffectivePermissions {
   /**
    * Union des permissions accordées aux Profils donnés par la matrice.
    *
-   * @param profiles Profils du compte
-   * @param permissionsByProfile matrice Profil → permissions (un Profil absent n'accorde rien)
+   * @param profileCodes codes des Profils du compte
+   * @param permissionsByProfile matrice code de Profil → permissions (un Profil absent n'accorde
+   *     rien)
    * @return ensemble immuable des permissions effectives
    */
   public static Set<Permission> union(
-      Collection<Profile> profiles, Map<Profile, Set<Permission>> permissionsByProfile) {
-    Objects.requireNonNull(profiles, "profiles");
+      Collection<String> profileCodes, Map<String, Set<Permission>> permissionsByProfile) {
+    Objects.requireNonNull(profileCodes, "profileCodes");
     Objects.requireNonNull(permissionsByProfile, "permissionsByProfile");
     Set<Permission> effective = new HashSet<>();
-    for (Profile profile : profiles) {
-      if (profile == null) {
+    for (String profileCode : profileCodes) {
+      if (profileCode == null) {
         continue;
       }
-      Set<Permission> granted = permissionsByProfile.get(profile);
+      Set<Permission> granted = permissionsByProfile.get(profileCode);
       if (granted == null) {
         continue;
       }

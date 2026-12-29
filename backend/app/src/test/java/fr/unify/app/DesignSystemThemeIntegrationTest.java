@@ -172,7 +172,7 @@ class DesignSystemThemeIntegrationTest extends SharedIntegrationTest {
         .isEqualTo("#6D28D9");
     assertThat(amethyste.path("typography").path("baseSize").asInt()).isEqualTo(17);
 
-    assertThat(permissionCount).isEqualTo(13);
+    assertThat(permissionCount).isEqualTo(17);
     assertThat(designSystemPermissions)
         .hasSize(2)
         .allSatisfy(row -> {
@@ -1144,7 +1144,7 @@ class DesignSystemThemeIntegrationTest extends SharedIntegrationTest {
     assertThat(details).contains(field + ":" + code);
   }
 
-  private UUID createAccount(Profile profile, String subject, String email) {
+  private UUID createAccount(String profile, String subject, String email) {
     Person person =
         personRepository.save(
             Person.create("Theme", "Test", LocalDate.of(1990, 1, 1), email, null));

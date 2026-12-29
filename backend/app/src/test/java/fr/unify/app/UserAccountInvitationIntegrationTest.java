@@ -311,10 +311,10 @@ class UserAccountInvitationIntegrationTest extends SharedIntegrationTest {
             .body("{\"profiles\":[\"INCONNU\"]}")
             .exchange()
             .expectStatus()
-            .isBadRequest()
+            .isNotFound()
             .expectBody(String.class)
             .returnResult();
-    assertThat(body(malformed).path("code").asString()).isEqualTo("INVALID_REQUEST");
+    assertThat(body(malformed).path("code").asString()).isEqualTo("PROFILE_NOT_FOUND");
 
     EntityExchangeResult<String> missingPerson =
         client

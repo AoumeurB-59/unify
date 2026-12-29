@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class ProfilePermissionIdTest {
 
-  private static final Profile PROFILE = Profile.ADMINISTRATEUR;
+  private static final String PROFILE = Profile.ADMINISTRATEUR;
   private static final String MODULE = "identity";
   private static final String FEATURE = "account";
   private static final PermissionAction ACTION = PermissionAction.READ;
@@ -64,7 +64,7 @@ class ProfilePermissionIdTest {
   }
 
   private static ProfilePermissionId key(
-      Profile profile, String module, String feature, PermissionAction action) {
+      String profile, String module, String feature, PermissionAction action) {
     return new ProfilePermissionId(profile, module, feature, action);
   }
 }

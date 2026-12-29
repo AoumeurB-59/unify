@@ -9,6 +9,7 @@ import fr.unify.identity.application.AuditLogRecorder;
 import fr.unify.identity.application.DeactivateAccountUseCase;
 import fr.unify.identity.application.DeleteUserAccountUseCase;
 import fr.unify.identity.application.EmailChangeRequestRepository;
+import fr.unify.identity.application.FakeProfileRepository;
 import fr.unify.identity.application.GetUserAccountUseCase;
 import fr.unify.identity.application.IdentityProviderException;
 import fr.unify.identity.application.IdentityProviderPort;
@@ -115,7 +116,12 @@ class UserAccountControllerTest {
           }
 
           @Override
-          public Optional<UserAccount> findAnyByProfile(Profile profile) {
+          public java.util.Map<String, Long> countAccountsByProfile() {
+            return java.util.Map.of();
+          }
+
+          @Override
+          public Optional<UserAccount> findAnyByProfile(String profile) {
             return stored.values().stream().filter(a -> a.hasProfile(profile)).findFirst();
           }
         };
@@ -215,9 +221,11 @@ class UserAccountControllerTest {
             return null;
           }
         };
+    FakeProfileRepository profiles = FakeProfileRepository.withBuiltIns();
     InviteUserAccountUseCase invite =
         new InviteUserAccountUseCase(
             accounts,
+            profiles,
             personId -> Optional.ofNullable(persons.get(personId)),
             identityProvider,
             authorization,
@@ -229,10 +237,15 @@ class UserAccountControllerTest {
     GetUserAccountUseCase get = new GetUserAccountUseCase(accounts, authorization);
     AssignProfileUseCase assignProfile =
         new AssignProfileUseCase(
-            accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+            accounts,
+            profiles,
+            identityProvider,
+            authorization,
+            () -> Optional.of(ADMIN_SUBJECT),
+            auditLog);
     RemoveProfileUseCase removeProfile =
         new RemoveProfileUseCase(
-            accounts, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+            accounts, profiles, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
     DeactivateAccountUseCase deactivateAccount =
         new DeactivateAccountUseCase(
             accounts, identityProvider, authorization, () -> Optional.of(ADMIN_SUBJECT), auditLog);
@@ -604,10 +617,10 @@ class UserAccountControllerTest {
             .uri("/api/v1/persons/{personId}/account/profiles/INCONNU", PERSON_ID)
             .exchange()
             .expectStatus()
-            .isBadRequest()
+            .isNotFound()
             .expectBody(String.class)
             .returnResult(),
-        "INVALID_REQUEST");
+        "PROFILE_NOT_FOUND");
 
     EntityExchangeResult<String> missingProfile =
         client
@@ -884,7 +897,7 @@ class UserAccountControllerTest {
         "IDENTITY_PROVIDER_UNAVAILABLE");
   }
 
-  private void storeAccount(Profile... profiles) {
+  private void storeAccount(String... profiles) {
     UserAccount account =
         UserAccount.create(PERSON_ID, "subject-invite", Set.of(profiles)).acceptInvitation();
     stored.put(account.id(), account);

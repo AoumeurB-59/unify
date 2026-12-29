@@ -6,12 +6,15 @@ import java.util.Optional;
 
 /**
  * Cas d'usage « mon profil » : retourne l'identité, l'e-mail, le téléphone facultatif, l'éventuelle
- * demande de changement d'e-mail en attente et les Profils de l'utilisateur.
+ * demande de changement d'e-mail en attente, les codes des Profils, les permissions effectives et
+ * les métadonnées d'affichage des Profils de l'utilisateur.
  */
 public final class GetMyProfileUseCase {
 
   private final CurrentSubjectPort currentSubject;
   private final UserAccountRepository accounts;
+  private final ProfileRepository profiles;
+  private final PermissionMatrixRepository permissions;
   private final PersonDirectoryPort personDirectory;
   private final AuditLogRecorder auditLog;
   private final AcceptPendingInvitationUseCase acceptPendingInvitation;
@@ -20,12 +23,16 @@ public final class GetMyProfileUseCase {
   public GetMyProfileUseCase(
       CurrentSubjectPort currentSubject,
       UserAccountRepository accounts,
+      ProfileRepository profiles,
+      PermissionMatrixRepository permissions,
       PersonDirectoryPort personDirectory,
       AuditLogRecorder auditLog,
       AcceptPendingInvitationUseCase acceptPendingInvitation,
       PendingEmailChangeLookup pendingEmailChanges) {
     this.currentSubject = Objects.requireNonNull(currentSubject, "currentSubject");
     this.accounts = Objects.requireNonNull(accounts, "accounts");
+    this.profiles = Objects.requireNonNull(profiles, "profiles");
+    this.permissions = Objects.requireNonNull(permissions, "permissions");
     this.personDirectory = Objects.requireNonNull(personDirectory, "personDirectory");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
     this.acceptPendingInvitation =
@@ -46,15 +53,6 @@ public final class GetMyProfileUseCase {
                 new IllegalStateException(
                     "Personne introuvable pour le Compte utilisateur " + resolved.id()));
     Optional<PendingEmailChange> pending = pendingEmailChanges.find(resolved.personId());
-    return new MyProfile(
-        person.id(),
-        person.lastName(),
-        person.firstName(),
-        person.birthDate(),
-        person.email(),
-        person.phone(),
-        pending.map(PendingEmailChange::pendingEmail).orElse(null),
-        pending.map(PendingEmailChange::pendingEmailExpiresAt).orElse(null),
-        resolved.profiles());
+    return MyProfileAssembler.assemble(resolved, person, pending, profiles, permissions);
   }
 }

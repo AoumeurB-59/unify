@@ -148,8 +148,8 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
     assertThat(matrix.path("profiles").size()).isEqualTo(5);
     assertThat(matrix.path("profiles").get(0).path("profile").asString())
         .isEqualTo("ADMINISTRATEUR");
-    assertThat(matrix.path("profiles").get(0).path("permissions").size()).isEqualTo(13);
-    assertThat(matrix.path("profiles").get(0).path("effectivePermissions").size()).isEqualTo(13);
+    assertThat(matrix.path("profiles").get(0).path("permissions").size()).isEqualTo(17);
+    assertThat(matrix.path("profiles").get(0).path("effectivePermissions").size()).isEqualTo(17);
     for (JsonNode profile : matrix.path("profiles")) {
       if (!profile.path("profile").asString().equals("ADMINISTRATEUR")) {
         assertThat(profile.path("permissions").size()).isZero();
@@ -157,10 +157,18 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
       }
     }
     JsonNode catalog = matrix.path("catalog");
-    assertThat(catalog.size()).isEqualTo(13);
+    assertThat(catalog.size()).isEqualTo(17);
     assertThat(catalog.toString())
         .contains(
             "{\"module\":\"identity\",\"feature\":\"account\",\"action\":\"READ\",\"removable\":false}")
+        .contains(
+            "{\"module\":\"identity\",\"feature\":\"profile\",\"action\":\"READ\",\"removable\":false}")
+        .contains(
+            "{\"module\":\"identity\",\"feature\":\"profile\",\"action\":\"CREATE\",\"removable\":false}")
+        .contains(
+            "{\"module\":\"identity\",\"feature\":\"profile\",\"action\":\"UPDATE\",\"removable\":false}")
+        .contains(
+            "{\"module\":\"identity\",\"feature\":\"profile\",\"action\":\"DELETE\",\"removable\":false}")
         .contains(
             "{\"module\":\"identity\",\"feature\":\"permission-matrix\",\"action\":\"UPDATE\",\"removable\":false}")
         .contains(
@@ -184,7 +192,7 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
                 .expectBody(String.class)
                 .returnResult());
     assertThat(effective.path("profile").asString()).isEqualTo("ADMINISTRATEUR");
-    assertThat(effective.path("effectivePermissions").size()).isEqualTo(13);
+    assertThat(effective.path("effectivePermissions").size()).isEqualTo(17);
 
     JsonNode emptyEffective =
         body(
@@ -439,13 +447,17 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
             .returnResult();
     assertThat(body(invalidAction).path("code").asString()).isEqualTo("INVALID_REQUEST");
 
-    client
-        .delete()
-        .uri("/api/v1/permission-matrix/profiles/INCONNU/permissions/person/person/READ")
-        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
-        .exchange()
-        .expectStatus()
-        .isBadRequest();
+    EntityExchangeResult<String> unknownProfile =
+        client
+            .delete()
+            .uri("/api/v1/permission-matrix/profiles/INCONNU/permissions/person/person/READ")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody(String.class)
+            .returnResult();
+    assertThat(body(unknownProfile).path("code").asString()).isEqualTo("PROFILE_NOT_FOUND");
 
     assertThat(
             jdbcTemplate.queryForObject(
@@ -460,7 +472,7 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
             jdbcTemplate.queryForObject(
                 "select count(*) from profile_permissions where profile = 'ADMINISTRATEUR'",
                 Integer.class))
-        .isEqualTo(13);
+        .isEqualTo(17);
     assertThat(auditLogRepository.findAllOrderedBySequence())
         .filteredOn(entry -> entry.sequence() > before)
         .noneMatch(entry -> entry.eventType() == AuditEventType.PERMISSION_MATRIX_UPDATED);
@@ -680,7 +692,7 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
         .isTrue();
   }
 
-  private UUID createAccount(Profile profile, String subject, String email) {
+  private UUID createAccount(String profile, String subject, String email) {
     Person person =
         personRepository.save(
             Person.create("Matrix", "Test", LocalDate.of(1990, 1, 1), email, null));
@@ -697,6 +709,10 @@ class PermissionMatrixIntegrationTest extends SharedIntegrationTest {
             new String[] {"identity", "account", "CREATE"},
             new String[] {"identity", "account", "UPDATE"},
             new String[] {"identity", "account", "DELETE"},
+            new String[] {"identity", "profile", "READ"},
+            new String[] {"identity", "profile", "CREATE"},
+            new String[] {"identity", "profile", "UPDATE"},
+            new String[] {"identity", "profile", "DELETE"},
             new String[] {"identity", "audit", "READ"},
             new String[] {"identity", "permission-matrix", "READ"},
             new String[] {"identity", "permission-matrix", "UPDATE"},

@@ -160,7 +160,11 @@ export function ProfilePage({
         </h3>
         <Card>
           <CardContent>
-            <ProfileBadges profiles={currentProfile.profiles} label={t('profile.profilesTitle')} />
+            <ProfileBadges
+              profiles={currentProfile.profiles}
+              profileDetails={currentProfile.profileDetails}
+              label={t('profile.profilesTitle')}
+            />
           </CardContent>
         </Card>
       </section>

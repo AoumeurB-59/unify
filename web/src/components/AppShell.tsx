@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useState, useId, type MouseEvent, type ReactNode } from 'react';
-import type { ProfileCode } from '../api/profile';
+import type { ProfileCode, ProfileDetails } from '../api/profile';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey } from '../i18n/translations';
 import {
@@ -252,10 +252,11 @@ function SidebarNavigation({
 interface UserCardProps {
   userName: string;
   profiles: readonly ProfileCode[];
+  profileDetails: readonly ProfileDetails[];
   collapsed: boolean;
 }
 
-function UserCard({ userName, profiles, collapsed }: UserCardProps) {
+function UserCard({ userName, profiles, profileDetails, collapsed }: UserCardProps) {
   const { t } = useI18n();
 
   return (
@@ -271,7 +272,11 @@ function UserCard({ userName, profiles, collapsed }: UserCardProps) {
       <div className={cn('min-w-0 flex-1 space-y-1', collapsed && 'sr-only')}>
         <p className="m-0 truncate text-sm font-semibold text-foreground">{userName}</p>
         {profiles.length > 0 && (
-          <ProfileBadges profiles={profiles} label={t('accounts.profilesLabel')} />
+          <ProfileBadges
+            profiles={profiles}
+            profileDetails={profileDetails}
+            label={t('accounts.profilesLabel')}
+          />
         )}
       </div>
     </div>
@@ -296,6 +301,7 @@ export interface AppShellProps extends RoutePermissions {
   children: ReactNode;
   userName: string;
   profiles: readonly ProfileCode[];
+  profileDetails?: readonly ProfileDetails[];
   route: AppRoute;
   onNavigate: (route: AppRoute) => void;
   onLogout: () => void;
@@ -305,6 +311,7 @@ export function AppShell({
   children,
   userName,
   profiles,
+  profileDetails = [],
   route,
   onNavigate,
   onLogout,
@@ -362,7 +369,12 @@ export function AppShell({
                 {collapsed ? t('nav.expand') : t('nav.collapse')}
               </span>
             </Button>
-            <UserCard userName={userName} profiles={profiles} collapsed={collapsed} />
+            <UserCard
+              userName={userName}
+              profiles={profiles}
+              profileDetails={profileDetails}
+              collapsed={collapsed}
+            />
           </div>
           <div className="flex-1 overflow-y-auto px-2 py-3">
             <SidebarNavigation
@@ -389,7 +401,12 @@ export function AppShell({
             <SheetDescription className="sr-only">{t('nav.main')}</SheetDescription>
           </SheetHeader>
           <div className="border-b border-border p-3">
-            <UserCard userName={userName} profiles={profiles} collapsed={false} />
+            <UserCard
+              userName={userName}
+              profiles={profiles}
+              profileDetails={profileDetails}
+              collapsed={false}
+            />
           </div>
           <div className="flex-1 overflow-y-auto px-2 py-3">
             <SidebarNavigation

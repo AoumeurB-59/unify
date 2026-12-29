@@ -1,6 +1,5 @@
 package fr.unify.identity.infrastructure.persistence;
 
-import fr.unify.identity.domain.Profile;
 import fr.unify.shared.domain.PermissionAction;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -13,9 +12,8 @@ import java.util.Objects;
 @Embeddable
 class ProfilePermissionId implements Serializable {
 
-  @Enumerated(EnumType.STRING)
   @Column(name = "profile", nullable = false, length = 50)
-  private Profile profile;
+  private String profile;
 
   @Column(name = "module", nullable = false, length = 100)
   private String module;
@@ -31,14 +29,14 @@ class ProfilePermissionId implements Serializable {
     // Requis par Hibernate.
   }
 
-  ProfilePermissionId(Profile profile, String module, String feature, PermissionAction action) {
+  ProfilePermissionId(String profile, String module, String feature, PermissionAction action) {
     this.profile = profile;
     this.module = module;
     this.feature = feature;
     this.action = action;
   }
 
-  Profile getProfile() {
+  String getProfile() {
     return profile;
   }
 
@@ -62,7 +60,7 @@ class ProfilePermissionId implements Serializable {
     if (!(other instanceof ProfilePermissionId that)) {
       return false;
     }
-    return profile == that.profile
+    return Objects.equals(profile, that.profile)
         && Objects.equals(module, that.module)
         && Objects.equals(feature, that.feature)
         && action == that.action;
