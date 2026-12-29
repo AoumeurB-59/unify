@@ -6,6 +6,7 @@ import fr.unify.identity.domain.ProfileColor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -65,6 +66,82 @@ public class JdbcProfileRepositoryAdapter implements ProfileRepository {
       byCode.put(profile.code(), profile);
     }
     return byCode;
+  }
+
+  @Override
+  public void create(Profile profile) {
+    Objects.requireNonNull(profile, "profile");
+    jdbcTemplate.update(
+        """
+        insert into profiles (
+          code, name_fr, name_ar, name_en, description_fr, description_ar, description_en,
+          color, mfa_required, created_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        profile.code(),
+        profile.nameFr(),
+        profile.nameAr(),
+        profile.nameEn(),
+        profile.descriptionFr(),
+        profile.descriptionAr(),
+        profile.descriptionEn(),
+        profile.color().value(),
+        profile.mfaRequired(),
+        OffsetDateTime.ofInstant(profile.createdAt(), ZoneOffset.UTC));
+  }
+
+  @Override
+  public boolean update(Profile profile) {
+    Objects.requireNonNull(profile, "profile");
+    int updated =
+        jdbcTemplate.update(
+            """
+            update profiles
+            set name_fr = ?, name_ar = ?, name_en = ?,
+                description_fr = ?, description_ar = ?, description_en = ?,
+                color = ?, mfa_required = ?
+            where code = ?
+            """,
+            profile.nameFr(),
+            profile.nameAr(),
+            profile.nameEn(),
+            profile.descriptionFr(),
+            profile.descriptionAr(),
+            profile.descriptionEn(),
+            profile.color().value(),
+            profile.mfaRequired(),
+            profile.code());
+    return updated > 0;
+  }
+
+  @Override
+  public boolean deleteByCode(String code) {
+    if (code == null || code.isBlank()) {
+      return false;
+    }
+    return jdbcTemplate.update("delete from profiles where code = ?", code) > 0;
+  }
+
+  @Override
+  public boolean existsCodeOrHistory(String code) {
+    if (code == null || code.isBlank()) {
+      return false;
+    }
+    Boolean exists =
+        jdbcTemplate.queryForObject(
+            """
+            select exists(select 1 from profiles where code = ?)
+                or exists(select 1 from permission_matrix_changes where profile = ?)
+                or exists(
+                  select 1 from audit_logs
+                  where event_type in ('PROFILE_CREATED', 'PROFILE_UPDATED', 'PROFILE_DELETED')
+                    and details ->> 'profile' = ?)
+            """,
+            Boolean.class,
+            code,
+            code,
+            code);
+    return Boolean.TRUE.equals(exists);
   }
 
   private static Profile mapRow(ResultSet resultSet, int rowNumber) throws SQLException {

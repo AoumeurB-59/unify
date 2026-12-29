@@ -12,6 +12,7 @@ import java.util.Optional;
 public final class FakeProfileRepository implements ProfileRepository {
 
   private final Map<String, Profile> profiles = new LinkedHashMap<>();
+  private final java.util.Set<String> usedCodes = new java.util.HashSet<>();
 
   public static FakeProfileRepository withBuiltIns() {
     FakeProfileRepository repository = new FakeProfileRepository();
@@ -103,5 +104,30 @@ public final class FakeProfileRepository implements ProfileRepository {
       }
     }
     return result;
+  }
+
+  @Override
+  public void create(Profile profile) {
+    profiles.put(profile.code(), profile);
+    usedCodes.add(profile.code());
+  }
+
+  @Override
+  public boolean update(Profile profile) {
+    if (!profiles.containsKey(profile.code())) {
+      return false;
+    }
+    profiles.put(profile.code(), profile);
+    return true;
+  }
+
+  @Override
+  public boolean deleteByCode(String code) {
+    return profiles.remove(code) != null;
+  }
+
+  @Override
+  public boolean existsCodeOrHistory(String code) {
+    return profiles.containsKey(code) || usedCodes.contains(code);
   }
 }

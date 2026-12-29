@@ -33,6 +33,7 @@ describe('erreurs métier des actions sur le Compte utilisateur', () => {
     [new AccountApiError(403, 'ACCESS_DENIED'), 'accounts.error.accessDenied'],
     [new AccountApiError(404, 'ACCOUNT_NOT_FOUND'), 'accounts.error.accountNotFound'],
     [new AccountApiError(404, 'PERSON_NOT_FOUND'), 'accounts.error.personNotFound'],
+    [new AccountApiError(404, 'PROFILE_NOT_FOUND'), 'accounts.error.profileNotFound'],
     [
       new AccountApiError(409, 'ACCOUNT_ALREADY_EXISTS_FOR_PERSON'),
       'accounts.error.accountAlreadyExists',

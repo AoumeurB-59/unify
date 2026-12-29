@@ -71,6 +71,13 @@ public class JpaUserAccountRepositoryAdapter implements UserAccountRepository {
   }
 
   @Override
+  public List<UserAccount> findAllByProfile(String profile) {
+    return repository.findAllByProfilesContaining(profile).stream()
+        .map(UserAccountEntity::toDomain)
+        .toList();
+  }
+
+  @Override
   public Map<String, Long> countAccountsByProfile() {
     List<Object[]> rows = repository.countAccountsByProfile();
     if (rows == null || rows.isEmpty()) {

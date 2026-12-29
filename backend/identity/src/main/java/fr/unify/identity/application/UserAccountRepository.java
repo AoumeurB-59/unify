@@ -42,6 +42,15 @@ public interface UserAccountRepository {
   Optional<UserAccount> findAnyByProfile(String profileCode);
 
   /**
+   * Retourne tous les Comptes utilisateur portant le code de Profil demandé. Les adaptateurs de
+   * persistance doivent retourner tous les porteurs.
+   */
+  default List<UserAccount> findAllByProfile(String profileCode) {
+    throw new UnsupportedOperationException(
+        "findAllByProfile doit être implémenté par l'adaptateur");
+  }
+
+  /**
    * Compte les Comptes utilisateur porteurs de chaque code de Profil présent dans les attributions.
    */
   Map<String, Long> countAccountsByProfile();

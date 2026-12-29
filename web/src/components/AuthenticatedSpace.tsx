@@ -11,6 +11,7 @@ import type { PersonApi } from '../api/persons';
 import { ProfileApiError, type ProfileApi, type UserProfile } from '../api/profile';
 import type { AuthenticatedUser } from '../auth/authClient';
 import { useI18n } from '../i18n/I18nProvider';
+import { hasEffectivePermission } from '../permissions/effective';
 import type { TranslationKey } from '../i18n/translations';
 import { AuditLogPage } from '../pages/AuditLogPage';
 import { DashboardPage } from '../pages/DashboardPage';
@@ -20,11 +21,13 @@ import { PersonCreatePage } from '../pages/PersonCreatePage';
 import { PersonDetailPage } from '../pages/PersonDetailPage';
 import { PersonsPage } from '../pages/PersonsPage';
 import { ProfilePage } from '../pages/ProfilePage';
+import { ProfilesPage } from '../pages/ProfilesPage';
 import {
   isAuditRoute,
   isDesignSystemRoute,
   isPermissionsRoute,
   isPersonsRoute,
+  isProfilesRoute,
   type AppRoute,
 } from '../routing';
 
@@ -72,6 +75,9 @@ function accessDeniedKey(route: AppRoute): TranslationKey {
   if (isAuditRoute(route)) {
     return 'audit.error.accessDenied';
   }
+  if (isProfilesRoute(route)) {
+    return 'profiles.error.accessDenied';
+  }
   return isPermissionsRoute(route)
     ? 'permissions.error.accessDenied'
     : 'persons.error.accessDenied';
@@ -84,6 +90,16 @@ function isAdminOnlyRoute(route: AppRoute): boolean {
     isAuditRoute(route) ||
     isDesignSystemRoute(route)
   );
+}
+
+function canAccessRoute(profile: UserProfile, route: AppRoute): boolean {
+  if (isAdminOnlyRoute(route)) {
+    return profile.profiles.includes('ADMINISTRATEUR');
+  }
+  if (isProfilesRoute(route)) {
+    return hasEffectivePermission(profile.effectivePermissions, 'identity', 'profile', 'READ');
+  }
+  return true;
 }
 
 interface AuthenticatedRouteProps {
@@ -116,7 +132,7 @@ function AuthenticatedRoute({
   onProfileUpdated,
 }: AuthenticatedRouteProps) {
   const isAdmin = profile.profiles.includes('ADMINISTRATEUR');
-  if (isAdminOnlyRoute(route) && !isAdmin) {
+  if (!canAccessRoute(profile, route)) {
     return <AccessDeniedPanel messageKey={accessDeniedKey(route)} />;
   }
   switch (route.name) {
@@ -136,6 +152,31 @@ function AuthenticatedRoute({
           permissionApi={permissionApi}
           profileApi={profileApi}
           accessToken={accessToken}
+        />
+      );
+    case 'profiles':
+      return (
+        <ProfilesPage
+          profileApi={profileApi}
+          accessToken={accessToken}
+          canCreate={hasEffectivePermission(
+            profile.effectivePermissions,
+            'identity',
+            'profile',
+            'CREATE',
+          )}
+          canUpdate={hasEffectivePermission(
+            profile.effectivePermissions,
+            'identity',
+            'profile',
+            'UPDATE',
+          )}
+          canDelete={hasEffectivePermission(
+            profile.effectivePermissions,
+            'identity',
+            'profile',
+            'DELETE',
+          )}
         />
       );
     case 'audit':

@@ -5,6 +5,7 @@ import {
   isEmailChangeConfirmationRoute,
   isPermissionsRoute,
   isPersonsRoute,
+  isProfilesRoute,
   isPublicRoute,
   pathForRoute,
   routeFromPath,
@@ -19,6 +20,7 @@ describe('routage de l’espace authentifié', () => {
     expect(pathForRoute({ name: 'person-detail', personId: 'abc-123' })).toBe('/personnes/abc-123');
     expect(pathForRoute({ name: 'person-detail', personId: 'a/b' })).toBe('/personnes/a%2Fb');
     expect(pathForRoute({ name: 'permissions' })).toBe('/permissions');
+    expect(pathForRoute({ name: 'profiles' })).toBe('/profils');
     expect(pathForRoute({ name: 'audit' })).toBe('/audit');
     expect(pathForRoute({ name: 'design-system' })).toBe('/administration/design-system');
     expect(pathForRoute({ name: 'email-change-confirm' })).toBe('/confirmer-email');
@@ -48,6 +50,8 @@ describe('routage de l’espace authentifié', () => {
     expect(routeFromPath('/personnes/abc/def')).toEqual({ name: 'dashboard' });
     expect(routeFromPath('/permissions')).toEqual({ name: 'permissions' });
     expect(routeFromPath('/permissions/')).toEqual({ name: 'permissions' });
+    expect(routeFromPath('/profils')).toEqual({ name: 'profiles' });
+    expect(routeFromPath('/profils/')).toEqual({ name: 'profiles' });
     expect(routeFromPath('/audit')).toEqual({ name: 'audit' });
     expect(routeFromPath('/audit/')).toEqual({ name: 'audit' });
     expect(routeFromPath('/administration/design-system')).toEqual({ name: 'design-system' });
@@ -78,6 +82,12 @@ describe('routage de l’espace authentifié', () => {
     expect(isPermissionsRoute({ name: 'dashboard' })).toBe(false);
     expect(isPermissionsRoute({ name: 'persons' })).toBe(false);
     expect(isPermissionsRoute({ name: 'profile' })).toBe(false);
+  });
+
+  it('reconnaît la route d’administration des Profils', () => {
+    expect(isProfilesRoute({ name: 'profiles' })).toBe(true);
+    expect(isProfilesRoute({ name: 'dashboard' })).toBe(false);
+    expect(isProfilesRoute({ name: 'permissions' })).toBe(false);
   });
 
   it('reconnaît la route du journal d’audit', () => {

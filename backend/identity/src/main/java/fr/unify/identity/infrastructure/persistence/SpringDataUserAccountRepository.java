@@ -22,6 +22,8 @@ interface SpringDataUserAccountRepository extends JpaRepository<UserAccountEntit
 
   Optional<UserAccountEntity> findFirstByProfilesContaining(String profile);
 
+  List<UserAccountEntity> findAllByProfilesContaining(String profile);
+
   @Query(
       value = "select profile, count(*) from user_account_profiles group by profile",
       nativeQuery = true)

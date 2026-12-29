@@ -28,6 +28,13 @@ describe('permissionLabel', () => {
     );
   });
 
+  it('localise les permissions de gestion des Profils', () => {
+    const permission = { module: 'identity', feature: 'profile', action: 'READ' } as const;
+    expect(permissionLabel(translator('fr'), permission)).toBe('Identité — Profils — Lire');
+    expect(permissionLabel(translator('en'), permission)).toBe('Identity — Profiles — Read');
+    expect(permissionLabel(translator('ar'), permission)).toBe('الهوية — الملفات الشخصية — قراءة');
+  });
+
   it('retombe sur les identifiants bruts pour un module ou une fonctionnalité inconnue', () => {
     const fr = translator('fr');
     expect(permissionLabel(fr, { module: 'inconnu', feature: 'x', action: 'UPDATE' })).toBe(
