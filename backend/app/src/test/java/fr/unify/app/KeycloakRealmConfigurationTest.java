@@ -3,7 +3,18 @@ package fr.unify.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -11,6 +22,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class KeycloakRealmConfigurationTest {
+
+  private static final Pattern VISIBLE_TEXT_ATTRIBUTE =
+      Pattern.compile("\\b(?:alt|title|aria-label|placeholder)\\s*=\\s*\"(.*?)\"(?=\\s|/?>)");
 
   private static JsonNode realm;
 
@@ -58,14 +72,61 @@ class KeycloakRealmConfigurationTest {
   }
 
   @Test
-  void enablesFrenchAndArabicThemesAndBackupEvents() {
+  void enablesFrenchArabicAndEnglishThemesAndBackupEvents() {
     assertThat(realm.path("eventsEnabled").asBoolean()).isTrue();
     assertThat(realm.path("adminEventsEnabled").asBoolean()).isTrue();
     assertThat(texts(realm.path("eventsListeners"))).contains("jboss-logging", "unify-auth-events");
     assertThat(realm.path("internationalizationEnabled").asBoolean()).isTrue();
-    assertThat(texts(realm.path("supportedLocales"))).containsExactlyInAnyOrder("fr", "ar");
+    assertThat(texts(realm.path("supportedLocales"))).containsExactlyInAnyOrder("fr", "ar", "en");
+    assertThat(realm.path("defaultLocale").asString()).isEqualTo("fr");
     assertThat(realm.path("loginTheme").asString()).isEqualTo("unify");
     assertThat(realm.path("emailTheme").asString()).isEqualTo("unify");
+  }
+
+  @Test
+  void declaresFrenchArabicAndEnglishLocalesOnLoginAndEmailThemes() {
+    assertThat(themeLocales("login")).containsExactlyInAnyOrder("fr", "ar", "en");
+    assertThat(themeLocales("email")).containsExactlyInAnyOrder("fr", "ar", "en");
+  }
+
+  @Test
+  void providesIdenticalNonEmptyCustomMessagesInFrenchArabicAndEnglishForBothThemes() {
+    assertMessageParity("login");
+    assertMessageParity("email");
+  }
+
+  @Test
+  void providesExpectedEnglishCustomMessagesForBothThemes() {
+    assertThat(loadMessages("login", "en"))
+        .containsEntry("unifyBrandName", "Unify")
+        .containsEntry("unifyTagline", "Association management")
+        .containsEntry("loginAccountTitle", "Sign in to Unify")
+        .containsEntry("loginTitle", "Sign in to {0}")
+        .containsEntry("backToLogin", "Back to login");
+    assertThat(loadMessages("email", "en"))
+        .containsEntry("unifyBrandName", "Unify")
+        .containsEntry("unifyTagline", "Association management")
+        .containsEntry("unifyEmailFooter", "This technical email was sent by Unify.")
+        .containsEntry("emailVerificationSubject", "Unify — Verify your email address")
+        .containsEntry("passwordResetSubject", "Unify — Reset your password")
+        .containsEntry("executeActionsSubject", "Unify — Action required on your account");
+  }
+
+  @Test
+  void keepsCustomTemplatesFreeOfHardcodedTextOutsideMessageKeys() throws IOException {
+    List<Path> templates;
+    try (Stream<Path> paths = Files.walk(themesRoot())) {
+      templates = paths.filter(path -> path.toString().endsWith(".ftl")).sorted().toList();
+    }
+    assertThat(templates).isNotEmpty();
+    for (Path template : templates) {
+      String content = Files.readString(template, StandardCharsets.UTF_8);
+      String leftover = stripMessageExpressionsAndMarkup(content);
+      assertThat(leftover)
+          .as("texte codé en dur dans %s", template.getFileName())
+          .doesNotContainPattern("\\p{L}");
+      assertNoHardcodedVisibleAttributeText(template, content);
+    }
   }
 
   @Test
@@ -137,6 +198,74 @@ class KeycloakRealmConfigurationTest {
         .isEqualTo("true");
     assertThat(requiredAction("CONFIGURE_RECOVERY_AUTHN_CODES").path("enabled").asBoolean())
         .isTrue();
+  }
+
+  private static Path themesRoot() {
+    return TestRepository.root().resolve("infra/keycloak/themes/unify");
+  }
+
+  private static List<String> themeLocales(String theme) {
+    Properties properties = loadProperties(themesRoot().resolve(theme).resolve("theme.properties"));
+    return Arrays.stream(properties.getProperty("locales", "").split(","))
+        .map(String::trim)
+        .filter(locale -> !locale.isEmpty())
+        .toList();
+  }
+
+  private static void assertMessageParity(String theme) {
+    Map<String, String> reference = loadMessages(theme, "fr");
+    assertThat(reference).as("messages %s fr", theme).isNotEmpty();
+    for (String locale : themeLocales(theme)) {
+      Map<String, String> messages = loadMessages(theme, locale);
+      assertThat(messages.keySet())
+          .as("clés %s %s", theme, locale)
+          .containsExactlyInAnyOrderElementsOf(reference.keySet());
+      assertThat(messages.values())
+          .as("valeurs non vides %s %s", theme, locale)
+          .allSatisfy(value -> assertThat(value).isNotBlank());
+    }
+  }
+
+  private static Map<String, String> loadMessages(String theme, String locale) {
+    Properties properties =
+        loadProperties(
+            themesRoot().resolve(theme).resolve("messages/messages_" + locale + ".properties"));
+    Map<String, String> messages = new TreeMap<>();
+    properties.stringPropertyNames().forEach(key -> messages.put(key, properties.getProperty(key)));
+    return messages;
+  }
+
+  private static Properties loadProperties(Path path) {
+    Properties properties = new Properties();
+    try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+      properties.load(reader);
+    } catch (IOException exception) {
+      throw new IllegalStateException("Fichier de thème illisible : " + path, exception);
+    }
+    return properties;
+  }
+
+  private static String stripMessageExpressionsAndMarkup(String template) {
+    return stripExpressions(template)
+        .replaceAll("(?s)<#--.*?-->", " ")
+        .replaceAll("(?s)<script\\b[^>]*>.*?</script>", " ")
+        .replaceAll("(?s)<style\\b[^>]*>.*?</style>", " ")
+        .replaceAll("</?#[^>]*>", " ")
+        .replaceAll("</?@[^>]*>", " ")
+        .replaceAll("(?s)<[^>]*>", " ");
+  }
+
+  private static String stripExpressions(String text) {
+    return text.replaceAll("\\$\\{(?:[^{}]|\\{[^{}]*\\})*\\}", " ");
+  }
+
+  private static void assertNoHardcodedVisibleAttributeText(Path template, String content) {
+    Matcher matcher = VISIBLE_TEXT_ATTRIBUTE.matcher(content);
+    while (matcher.find()) {
+      assertThat(stripExpressions(matcher.group(1)))
+          .as("attribut texte codé en dur dans %s : %s", template.getFileName(), matcher.group())
+          .doesNotContainPattern("\\p{L}");
+    }
   }
 
   private static JsonNode client(String clientId) {

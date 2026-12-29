@@ -179,7 +179,8 @@
   "internationalizationEnabled": true,
   "supportedLocales": [
     "fr",
-    "ar"
+    "ar",
+    "en"
   ],
   "defaultLocale": "fr",
   "loginTheme": "unify",

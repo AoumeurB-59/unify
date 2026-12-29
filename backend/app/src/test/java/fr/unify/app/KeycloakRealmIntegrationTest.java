@@ -13,9 +13,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 import tools.jackson.databind.JsonNode;
@@ -23,8 +26,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Vérifie le realm Keycloak réellement importé : configuration en code, résolution des variables
- * d'environnement, thème FR/AR RTL et API Admin avec le client de service. Exige Docker (comme les
- * tests Testcontainers PostgreSQL).
+ * d'environnement, thèmes FR/AR/EN (arabe RTL, anglais LTR) et API Admin avec le client de service.
+ * Exige Docker (comme les tests Testcontainers PostgreSQL).
  */
 class KeycloakRealmIntegrationTest {
 
@@ -66,6 +69,8 @@ class KeycloakRealmIntegrationTest {
     assertThat(realm.path("eventsListeners").toString())
         .contains("jboss-logging", "unify-auth-events");
     assertThat(realm.path("internationalizationEnabled").asBoolean()).isTrue();
+    assertThat(texts(realm.path("supportedLocales"))).containsExactlyInAnyOrder("fr", "ar", "en");
+    assertThat(realm.path("defaultLocale").asString()).isEqualTo("fr");
     assertThat(realm.path("loginTheme").asString()).isEqualTo("unify");
     assertThat(realm.path("emailTheme").asString()).isEqualTo("unify");
     assertThat(realm.path("attributes").path("unifyWebBaseUrl").asString())
@@ -111,7 +116,7 @@ class KeycloakRealmIntegrationTest {
   }
 
   @Test
-  void rendersBrandedFrenchAndArabicRightToLeftLoginPage() throws Exception {
+  void rendersBrandedFrenchArabicAndEnglishLoginPagesWithExpectedDirection() throws Exception {
     String arabicPage = loginPage("ar");
     assertThat(arabicPage)
         .contains("lang=\"ar\"")
@@ -124,6 +129,16 @@ class KeycloakRealmIntegrationTest {
         .contains("lang=\"fr\"")
         .contains("dir=\"ltr\"")
         .contains("Connexion à Unify");
+
+    String englishPage = loginPage("en");
+    assertThat(englishPage)
+        .contains("lang=\"en\"")
+        .contains("dir=\"ltr\"")
+        .contains("unify-logo.svg")
+        .contains("Association management")
+        .contains("Sign in to Unify")
+        .doesNotContain("lang=\"fr\"")
+        .doesNotContain("lang=\"ar\"");
   }
 
   @Test
@@ -205,13 +220,7 @@ class KeycloakRealmIntegrationTest {
             .asString();
     assertThat(refreshToken).isNotBlank();
 
-    KeycloakAdminAdapter adminClient =
-        new KeycloakAdminAdapter(
-            new KeycloakAdminProperties(
-                "http://" + KEYCLOAK.getHost() + ":" + KEYCLOAK.getMappedPort(8080),
-                REALM,
-                "unify-backend",
-                BACKEND_SECRET));
+    KeycloakAdminAdapter adminClient = backendAdminClient();
 
     adminClient.requireMfa(userId);
     JsonNode user = getJson("/admin/realms/" + REALM + "/users/" + userId, adminToken);
@@ -226,13 +235,7 @@ class KeycloakRealmIntegrationTest {
   @Test
   void createsUserSendsOneTimeActivationEmailAndRequiresMfaThroughServiceAccountAdminApi()
       throws Exception {
-    KeycloakAdminAdapter adminClient =
-        new KeycloakAdminAdapter(
-            new KeycloakAdminProperties(
-                "http://" + KEYCLOAK.getHost() + ":" + KEYCLOAK.getMappedPort(8080),
-                REALM,
-                "unify-backend",
-                BACKEND_SECRET));
+    KeycloakAdminAdapter adminClient = backendAdminClient();
     String email = uniqueEmail("amorcage");
 
     assertThat(adminClient.findUserByEmail(email)).isEmpty();
@@ -261,6 +264,59 @@ class KeycloakRealmIntegrationTest {
     Response detail = mailpitGet("/api/v1/message/" + message.path("ID").asString());
     assertThat(detail.status()).isEqualTo(200);
     assertThat(detail.body()).contains("login-actions/action-token");
+  }
+
+  @Test
+  void sendsEnglishActionEmailForUserWhoseLocaleIsEnglish() throws Exception {
+    String adminToken = adminToken();
+    KeycloakAdminAdapter adminClient = backendAdminClient();
+    String email = uniqueEmail("english");
+    IdentityProviderUser identity = new IdentityProviderUser(email, "Jane", "Doe");
+    String subject = adminClient.createUser(identity);
+    setUserLocale(adminToken, subject, identity, "en");
+
+    adminClient.sendActivationEmail(subject);
+    JsonNode message = awaitMailpitMessageFor(email);
+    assertThat(message.path("Subject").asString())
+        .isEqualTo("Unify — Action required on your account");
+    Response detail = mailpitGet("/api/v1/message/" + message.path("ID").asString());
+    assertThat(detail.status()).isEqualTo(200);
+    String html = json.readTree(detail.body()).path("HTML").asString();
+    assertThat(html)
+        .contains("lang=\"en\"")
+        .contains("dir=\"ltr\"")
+        .contains("Association management")
+        .contains("This technical email was sent by Unify.")
+        .doesNotContain("lang=\"fr\"")
+        .doesNotContain("lang=\"ar\"")
+        .doesNotContain("Gestion associative")
+        .doesNotContain("Cet e-mail technique");
+  }
+
+  private KeycloakAdminAdapter backendAdminClient() {
+    return new KeycloakAdminAdapter(
+        new KeycloakAdminProperties(baseUrl(), REALM, "unify-backend", BACKEND_SECRET));
+  }
+
+  private void setUserLocale(
+      String adminToken, String userId, IdentityProviderUser identity, String locale)
+      throws Exception {
+    Map<String, Object> user = new LinkedHashMap<>();
+    user.put("username", identity.email());
+    user.put("email", identity.email());
+    user.put("firstName", identity.firstName());
+    user.put("lastName", identity.lastName());
+    user.put("enabled", true);
+    user.put("emailVerified", false);
+    user.put("requiredActions", List.of("UPDATE_PASSWORD", "VERIFY_EMAIL"));
+    user.put("attributes", Map.of("locale", List.of(locale)));
+    Response response =
+        send("PUT", "/admin/realms/" + REALM + "/users/" + userId, adminToken, user);
+    assertThat(response.status()).as(response.body()).isEqualTo(204);
+  }
+
+  private static List<String> texts(JsonNode array) {
+    return StreamSupport.stream(array.spliterator(), false).map(JsonNode::asString).toList();
   }
 
   private JsonNode awaitMailpitMessageFor(String email) throws Exception {
