@@ -27,12 +27,13 @@ import {
   type PermissionTarget,
   type ProfilePermissions,
 } from '../api/permissions';
-import type { ProfileApi, ProfileCode, ProfileDetails } from '../api/profile';
+import type { EffectivePermission, ProfileApi, ProfileCode, ProfileDetails } from '../api/profile';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ProfileBadge } from '../components/ProfileBadges';
 import { formatDateTime, formatPersonName } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey, TranslationParams } from '../i18n/translations';
+import { hasEffectivePermission } from '../permissions/effective';
 import {
   classifyPermissionLoadError,
   mapPermissionMutationError,
@@ -85,6 +86,7 @@ interface PermissionsMatrixPageProps {
   permissionApi: PermissionMatrixApi;
   profileApi: ProfileApi;
   accessToken: string;
+  effectivePermissions?: readonly EffectivePermission[];
 }
 
 function EffectivePermissionsSection({
@@ -139,6 +141,7 @@ interface PermissionCellProps {
   profile: ProfileCode;
   profilePermissions: ProfilePermissions;
   metadataByCode: ProfileMetadataByCode;
+  canUpdate: boolean;
   onRequestChange: (change: PendingChange) => void;
 }
 
@@ -147,6 +150,7 @@ function PermissionCell({
   profile,
   profilePermissions,
   metadataByCode,
+  canUpdate,
   onRequestChange,
 }: PermissionCellProps) {
   const { t, language } = useI18n();
@@ -158,20 +162,24 @@ function PermissionCell({
     return (
       <TableCell>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            aria-label={t('permissions.grantAction', {
-              permission: label,
-              profile: profileName,
-            })}
-            onClick={() => {
-              onRequestChange({ profile, permission, action: 'grant' });
-            }}
-          >
-            {t('permissions.grant')}
-          </Button>
+          {canUpdate ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label={t('permissions.grantAction', {
+                permission: label,
+                profile: profileName,
+              })}
+              onClick={() => {
+                onRequestChange({ profile, permission, action: 'grant' });
+              }}
+            >
+              {t('permissions.grant')}
+            </Button>
+          ) : (
+            <Badge variant="neutral">{t('permissions.notGranted')}</Badge>
+          )}
         </div>
       </TableCell>
     );
@@ -181,7 +189,7 @@ function PermissionCell({
     <TableCell>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="success">{t('permissions.granted')}</Badge>
-        {permission.removable && (
+        {permission.removable && canUpdate && (
           <Button
             type="button"
             variant="secondary"
@@ -205,12 +213,14 @@ function PermissionCell({
 interface PermissionMatrixTableProps {
   matrix: PermissionMatrix;
   metadataByCode: ProfileMetadataByCode;
+  canUpdate: boolean;
   onRequestChange: (change: PendingChange) => void;
 }
 
 function PermissionMatrixTable({
   matrix,
   metadataByCode,
+  canUpdate,
   onRequestChange,
 }: PermissionMatrixTableProps) {
   const { t } = useI18n();
@@ -256,6 +266,7 @@ function PermissionMatrixTable({
                   profile={profilePermissions.profile}
                   profilePermissions={profilePermissions}
                   metadataByCode={metadataByCode}
+                  canUpdate={canUpdate}
                   onRequestChange={onRequestChange}
                 />
               ))}
@@ -462,8 +473,12 @@ export function PermissionsMatrixPage({
   permissionApi,
   profileApi,
   accessToken,
+  effectivePermissions,
 }: PermissionsMatrixPageProps) {
   const { t, language } = useI18n();
+  const canUpdate =
+    effectivePermissions === undefined ||
+    hasEffectivePermission(effectivePermissions, 'identity', 'permission-matrix', 'UPDATE');
   const [matrixState, setMatrixState] = useState<MatrixState>({ status: 'loading' });
   const [matrixAttempt, setMatrixAttempt] = useState(0);
   const [historyState, setHistoryState] = useState<HistoryState>({ status: 'loading' });
@@ -643,6 +658,7 @@ export function PermissionsMatrixPage({
           <PermissionMatrixTable
             matrix={matrixState.matrix}
             metadataByCode={metadataByCode}
+            canUpdate={canUpdate}
             onRequestChange={handleRequestChange}
           />
         </section>

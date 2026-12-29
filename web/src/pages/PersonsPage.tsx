@@ -16,9 +16,11 @@ import {
   type PersonPage,
   type PersonSearchParams,
 } from '../api/persons';
+import type { EffectivePermission } from '../api/profile';
 import { PersonLoadErrorPanel } from '../components/PersonLoadErrorPanel';
 import { formatIsoDate } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
+import { hasEffectivePermission } from '../permissions/effective';
 import { classifyPersonLoadError, type PersonLoadErrorReason } from '../persons/errors';
 
 type ListState =
@@ -29,6 +31,7 @@ type ListState =
 interface PersonsPageProps {
   personApi: PersonApi;
   accessToken: string;
+  effectivePermissions?: readonly EffectivePermission[];
   onOpenPerson: (personId: string) => void;
   onCreatePerson: () => void;
 }
@@ -175,10 +178,14 @@ function PersonsContent({
 export function PersonsPage({
   personApi,
   accessToken,
+  effectivePermissions,
   onOpenPerson,
   onCreatePerson,
 }: PersonsPageProps) {
   const { t } = useI18n();
+  const canCreate =
+    effectivePermissions === undefined ||
+    hasEffectivePermission(effectivePermissions, 'person', 'person', 'CREATE');
   const [searchInput, setSearchInput] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -239,9 +246,11 @@ export function PersonsPage({
       <PageHeader
         title={t('persons.title')}
         actions={
-          <Button type="button" onClick={onCreatePerson}>
-            {t('persons.createButton')}
-          </Button>
+          canCreate ? (
+            <Button type="button" onClick={onCreatePerson}>
+              {t('persons.createButton')}
+            </Button>
+          ) : undefined
         }
       />
 

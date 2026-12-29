@@ -45,6 +45,8 @@ const french = {
   'dashboard.profilesTitle': 'Profils attribués',
   'dashboard.spacesTitle': 'Vos espaces',
   'dashboard.noSpaces': 'Aucun espace n’est attribué à votre Compte utilisateur.',
+  'dashboard.customProfileDescription':
+    'Ce Profil personnalisé ouvre accès aux fonctionnalités autorisées.',
   'dashboard.adminTitle': 'Administration',
   'dashboard.adminDescription':
     'Gérez les Personnes, les comptes utilisateur, la matrice des permissions et le journal d’audit.',
@@ -371,6 +373,8 @@ const french = {
   'accounts.inviteTitle': 'Inviter un Compte utilisateur',
   'accounts.inviteHint':
     'Choisissez les Profils attribués au Compte utilisateur. Le Profil « Élève / Adhérent » est toujours attribué.',
+  'accounts.inviteNotAllowed':
+    'Vous ne disposez pas de la permission d’inviter un Compte utilisateur.',
   'accounts.profilesLegend': 'Profils attribués',
   'accounts.selfServiceHint': 'Attribué automatiquement et non retirable.',
   'accounts.inviteSubmit': 'Envoyer l’invitation',
@@ -706,6 +710,8 @@ const arabic: Record<TranslationKey, string> = {
   'dashboard.profilesTitle': 'الملفات الشخصية الممنوحة',
   'dashboard.spacesTitle': 'مساحاتك',
   'dashboard.noSpaces': 'لا توجد مساحات ممنوحة لحساب المستخدم الخاص بك.',
+  'dashboard.customProfileDescription':
+    'يفتح هذا الملف الشخصي المخصص الوصول إلى الوظائف المسموح بها.',
   'dashboard.adminTitle': 'الإدارة',
   'dashboard.adminDescription': 'أدر الأشخاص وحسابات المستخدمين ومصفوفة الصلاحيات وسجل التدقيق.',
   'dashboard.staffTitle': 'المتابعة الإدارية',
@@ -1015,6 +1021,7 @@ const arabic: Record<TranslationKey, string> = {
   'accounts.inviteTitle': 'دعوة حساب مستخدم',
   'accounts.inviteHint':
     'اختر الملفات الشخصية الممنوحة لحساب المستخدم. يُمنح الملف الشخصي «تلميذ / منخرط» دائمًا.',
+  'accounts.inviteNotAllowed': 'لا تملك صلاحية دعوة حساب مستخدم.',
   'accounts.profilesLegend': 'الملفات الشخصية الممنوحة',
   'accounts.selfServiceHint': 'يُمنح تلقائيًا ولا يمكن سحبه.',
   'accounts.inviteSubmit': 'إرسال الدعوة',
@@ -1330,6 +1337,8 @@ const english: Record<TranslationKey, string> = {
   'dashboard.profilesTitle': 'Assigned profiles',
   'dashboard.spacesTitle': 'Your spaces',
   'dashboard.noSpaces': 'No space is assigned to your user account.',
+  'dashboard.customProfileDescription':
+    'This custom profile grants access to the authorised features.',
   'dashboard.adminTitle': 'Administration',
   'dashboard.adminDescription':
     'Manage People, user accounts, the permissions matrix and the audit log.',
@@ -1651,6 +1660,7 @@ const english: Record<TranslationKey, string> = {
   'accounts.inviteTitle': 'Invite a user account',
   'accounts.inviteHint':
     'Choose the profiles assigned to the user account. The “Student / Member” profile is always assigned.',
+  'accounts.inviteNotAllowed': 'You do not have permission to invite a user account.',
   'accounts.profilesLegend': 'Assigned profiles',
   'accounts.selfServiceHint': 'Assigned automatically and cannot be removed.',
   'accounts.inviteSubmit': 'Send invitation',

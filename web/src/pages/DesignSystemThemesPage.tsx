@@ -34,6 +34,7 @@ import {
   type ImportDesignSystemFontInput,
   type ImportDesignSystemThemeInput,
 } from '../api/designSystem';
+import type { EffectivePermission } from '../api/profile';
 import { setDesignSystemCatalog } from '../design-system/active';
 import { parseDesignSystemCatalog } from '../design-system/catalog';
 import {
@@ -60,6 +61,7 @@ import {
 } from '../design-system/errors';
 import { useI18n } from '../i18n/I18nProvider';
 import type { Translate, TranslationKey } from '../i18n/translations';
+import { hasEffectivePermission } from '../permissions/effective';
 
 const LABEL_MAX_LENGTH = 100;
 const FONT_LABEL_MAX_LENGTH = 100;
@@ -258,6 +260,7 @@ function ThemePreview({ theme }: { theme: DesignSystemTheme }) {
 interface ThemeRowActionsProps {
   theme: DesignSystemTheme;
   pendingAction: PendingAction | null;
+  canUpdate: boolean;
   onSetDefault: (theme: DesignSystemTheme) => void;
   onRequestDelete: (theme: DesignSystemTheme) => void;
 }
@@ -265,11 +268,12 @@ interface ThemeRowActionsProps {
 function ThemeRowActions({
   theme,
   pendingAction,
+  canUpdate,
   onSetDefault,
   onRequestDelete,
 }: ThemeRowActionsProps) {
   const { t } = useI18n();
-  if (theme.isDefault) {
+  if (!canUpdate || theme.isDefault) {
     return (
       <span className="text-muted-foreground" aria-hidden="true">
         —
@@ -313,11 +317,18 @@ function ThemeRowActions({
 interface ThemeTableProps {
   themes: readonly DesignSystemTheme[];
   pendingAction: PendingAction | null;
+  canUpdate: boolean;
   onSetDefault: (theme: DesignSystemTheme) => void;
   onRequestDelete: (theme: DesignSystemTheme) => void;
 }
 
-function ThemeTable({ themes, pendingAction, onSetDefault, onRequestDelete }: ThemeTableProps) {
+function ThemeTable({
+  themes,
+  pendingAction,
+  canUpdate,
+  onSetDefault,
+  onRequestDelete,
+}: ThemeTableProps) {
   const { t } = useI18n();
   if (themes.length === 0) {
     return <EmptyState icon={<PaletteIcon />} title={t('designSystem.empty')} />;
@@ -357,6 +368,7 @@ function ThemeTable({ themes, pendingAction, onSetDefault, onRequestDelete }: Th
               <ThemeRowActions
                 theme={theme}
                 pendingAction={pendingAction}
+                canUpdate={canUpdate}
                 onSetDefault={onSetDefault}
                 onRequestDelete={onRequestDelete}
               />
@@ -947,10 +959,11 @@ function FontPreview({ font }: { font: DesignSystemFont }) {
 interface FontTableProps {
   fonts: readonly DesignSystemFont[];
   pendingFontKey: string | null;
+  canUpdate: boolean;
   onRequestDelete: (font: DesignSystemFont) => void;
 }
 
-function FontTable({ fonts, pendingFontKey, onRequestDelete }: FontTableProps) {
+function FontTable({ fonts, pendingFontKey, canUpdate, onRequestDelete }: FontTableProps) {
   const { t } = useI18n();
   if (fonts.length === 0) {
     return <EmptyState icon={<PaletteIcon />} title={t('designSystem.fontsEmpty')} />;
@@ -992,7 +1005,7 @@ function FontTable({ fonts, pendingFontKey, onRequestDelete }: FontTableProps) {
               <FontPreview font={font} />
             </TableCell>
             <TableCell>
-              {!font.builtIn && (
+              {canUpdate && !font.builtIn && (
                 <Button
                   type="button"
                   variant="destructive"
@@ -1218,13 +1231,18 @@ function FontImportForm({ designSystemApi, accessToken, onImported }: FontImport
 export interface DesignSystemThemesPageProps {
   designSystemApi: DesignSystemApi;
   accessToken: string;
+  effectivePermissions?: readonly EffectivePermission[];
 }
 
 export function DesignSystemThemesPage({
   designSystemApi,
   accessToken,
+  effectivePermissions,
 }: DesignSystemThemesPageProps) {
   const { t } = useI18n();
+  const canUpdate =
+    effectivePermissions === undefined ||
+    hasEffectivePermission(effectivePermissions, 'identity', 'design-system', 'UPDATE');
   const [state, setState] = useState<ListState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -1519,17 +1537,20 @@ export function DesignSystemThemesPage({
           <ThemeTable
             themes={state.themes}
             pendingAction={pendingAction}
+            canUpdate={canUpdate}
             onSetDefault={(theme) => {
               void handleSetDefault(theme);
             }}
             onRequestDelete={handleRequestDelete}
           />
         </section>
-        <ImportThemeForm
-          designSystemApi={designSystemApi}
-          accessToken={accessToken}
-          onImported={handleImported}
-        />
+        {canUpdate && (
+          <ImportThemeForm
+            designSystemApi={designSystemApi}
+            accessToken={accessToken}
+            onImported={handleImported}
+          />
+        )}
         <section className="space-y-3" aria-labelledby="design-system-fonts-title">
           <h3
             id="design-system-fonts-title"
@@ -1543,13 +1564,16 @@ export function DesignSystemThemesPage({
           <FontTable
             fonts={state.fonts}
             pendingFontKey={pendingFontDelete}
+            canUpdate={canUpdate}
             onRequestDelete={handleRequestFontDelete}
           />
-          <FontImportForm
-            designSystemApi={designSystemApi}
-            accessToken={accessToken}
-            onImported={handleFontImported}
-          />
+          {canUpdate && (
+            <FontImportForm
+              designSystemApi={designSystemApi}
+              accessToken={accessToken}
+              onImported={handleFontImported}
+            />
+          )}
         </section>
         {themeToDelete !== null && (
           <ConfirmDialog

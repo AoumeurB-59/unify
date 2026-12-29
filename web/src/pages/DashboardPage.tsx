@@ -4,19 +4,20 @@ import { PageHeader } from '@/components/patterns/page-header';
 import { StatTile } from '@/components/patterns/stat-tile';
 import { CalendarDaysIcon, ClockIcon, LayersIcon } from 'lucide-react';
 import type { UserProfile } from '../api/profile';
-import { ProfileBadges } from '../components/ProfileBadges';
-import { dashboardSections } from '../dashboard';
+import { ProfileBadge, ProfileBadges } from '../components/ProfileBadges';
+import { dashboardCustomProfileCodes, dashboardSections } from '../dashboard';
 import { formatDate, formatTime } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
+import { indexProfiles, profileColor, profileDisplayDescription } from '../profiles/metadata';
 
 export function DashboardPage({ profile }: { profile: UserProfile }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const now = new Date();
-  const profileCodes =
-    profile.profileDetails.length > 0
-      ? profile.profileDetails.map((details) => details.code)
-      : profile.profiles;
+  const profileCodes = profile.profiles;
   const sections = dashboardSections(profileCodes);
+  const customProfileCodes = dashboardCustomProfileCodes(profileCodes);
+  const metadataByCode = indexProfiles(profile.profileDetails);
+  const hasSpaces = sections.length > 0 || customProfileCodes.length > 0;
 
   return (
     <div className="space-y-6">
@@ -61,7 +62,7 @@ export function DashboardPage({ profile }: { profile: UserProfile }) {
         <h3 id="dashboard-spaces-title" className="m-0">
           {t('dashboard.spacesTitle')}
         </h3>
-        {sections.length === 0 ? (
+        {!hasSpaces ? (
           <EmptyState icon={<LayersIcon />} title={t('dashboard.noSpaces')} />
         ) : (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-4">
@@ -77,6 +78,27 @@ export function DashboardPage({ profile }: { profile: UserProfile }) {
                 <p className="m-0 text-sm text-muted-foreground">{t(section.descriptionKey)}</p>
               </article>
             ))}
+            {customProfileCodes.map((code) => {
+              const metadata = metadataByCode.get(code);
+              const description =
+                profileDisplayDescription(metadata, language) ??
+                t('dashboard.customProfileDescription');
+              const headingId = `space-custom-${code}`;
+              return (
+                <article
+                  key={`custom-${code}`}
+                  data-profile-kind="custom"
+                  data-profile-color={profileColor(metadata)}
+                  className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm"
+                  aria-labelledby={headingId}
+                >
+                  <h4 id={headingId} className="m-0">
+                    <ProfileBadge code={code} metadata={metadata} />
+                  </h4>
+                  <p className="m-0 text-sm text-muted-foreground">{description}</p>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>

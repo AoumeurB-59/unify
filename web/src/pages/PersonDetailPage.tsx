@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/patterns/page-header';
 import type { UserAccountApi } from '../api/accounts';
 import type { Person, PersonApi } from '../api/persons';
 import type { Permission, PermissionMatrixApi } from '../api/permissions';
-import type { ProfileApi, ProfileCode } from '../api/profile';
+import type { EffectivePermission, ProfileApi, ProfileCode } from '../api/profile';
 import { PersonAccountSection } from '../components/PersonAccountSection';
 import { PersonAnonymizeSection } from '../components/PersonAnonymizeSection';
 import { PersonEditableForm, type EditablePersonUpdate } from '../components/PersonEditableForm';
@@ -14,6 +14,7 @@ import { PersonEmailSection } from '../components/PersonEmailSection';
 import { PersonLoadErrorPanel } from '../components/PersonLoadErrorPanel';
 import { formatIsoDate } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
+import { hasEffectivePermission } from '../permissions/effective';
 import {
   classifyPersonLoadError,
   mapUpdatePersonError,
@@ -32,6 +33,7 @@ interface PersonDetailPageProps {
   personId: string;
   onBack: () => void;
   canUpdate?: boolean;
+  effectivePermissions?: readonly EffectivePermission[];
   permissionApi?: PermissionMatrixApi;
   profileApi?: ProfileApi;
   profiles?: readonly ProfileCode[];
@@ -43,6 +45,31 @@ function isPersonUpdatePermission(permission: Permission): boolean {
     permission.feature === 'person' &&
     permission.action === 'UPDATE'
   );
+}
+
+function resolveCanManage(
+  effectivePermissions: readonly EffectivePermission[] | undefined,
+  permissionApi: PermissionMatrixApi | undefined,
+  profileKey: string,
+  matrixAllowsUpdate: boolean | null,
+  canUpdate: boolean,
+): boolean {
+  if (effectivePermissions !== undefined) {
+    return hasEffectivePermission(effectivePermissions, 'person', 'person', 'UPDATE');
+  }
+  if (permissionApi === undefined || profileKey === '') {
+    return canUpdate;
+  }
+  return matrixAllowsUpdate ?? canUpdate;
+}
+
+function resolveCanAnonymize(
+  effectivePermissions: readonly EffectivePermission[] | undefined,
+): boolean {
+  if (effectivePermissions === undefined) {
+    return true;
+  }
+  return hasEffectivePermission(effectivePermissions, 'person', 'person', 'DELETE');
 }
 
 function PersonDetails({ person }: { person: Person }) {
@@ -160,6 +187,7 @@ export function PersonDetailPage({
   personId,
   onBack,
   canUpdate = true,
+  effectivePermissions,
   permissionApi,
   profileApi,
   profiles,
@@ -169,6 +197,7 @@ export function PersonDetailPage({
   const [state, setState] = useState<DetailState>({ status: 'loading' });
   const [matrixAllowsUpdate, setMatrixAllowsUpdate] = useState<boolean | null>(null);
   const profileKey = profiles?.join(',') ?? '';
+  const hasEffectivePermissions = effectivePermissions !== undefined;
 
   useEffect(() => {
     let cancelled = false;
@@ -196,12 +225,12 @@ export function PersonDetailPage({
   }, [accessToken, attempt, personApi, personId]);
 
   useEffect(() => {
-    if (permissionApi === undefined || profileKey === '') {
+    if (permissionApi === undefined || hasEffectivePermissions || profileKey === '') {
       return;
     }
+    const api = permissionApi;
     let cancelled = false;
     const accountProfiles = profileKey.split(',');
-    const api = permissionApi;
 
     async function loadPermissions() {
       try {
@@ -223,12 +252,16 @@ export function PersonDetailPage({
     return () => {
       cancelled = true;
     };
-  }, [accessToken, permissionApi, profileKey]);
+  }, [accessToken, hasEffectivePermissions, permissionApi, profileKey]);
 
-  const canManage =
-    permissionApi === undefined || profileKey === ''
-      ? canUpdate
-      : (matrixAllowsUpdate ?? canUpdate);
+  const canManage = resolveCanManage(
+    effectivePermissions,
+    permissionApi,
+    profileKey,
+    matrixAllowsUpdate,
+    canUpdate,
+  );
+  const canAnonymize = resolveCanAnonymize(effectivePermissions);
 
   function handleRetry() {
     setState({ status: 'loading' });
@@ -269,16 +302,19 @@ export function PersonDetailPage({
             profileApi={profileApi}
             accessToken={accessToken}
             personId={personId}
+            effectivePermissions={effectivePermissions}
           />
         )}
-        <PersonAnonymizeSection
-          personApi={personApi}
-          accessToken={accessToken}
-          personId={personId}
-          onAnonymized={(updated) => {
-            setState({ status: 'ready', person: updated });
-          }}
-        />
+        {canAnonymize && (
+          <PersonAnonymizeSection
+            personApi={personApi}
+            accessToken={accessToken}
+            personId={personId}
+            onAnonymized={(updated) => {
+              setState({ status: 'ready', person: updated });
+            }}
+          />
+        )}
       </>
     );
   }

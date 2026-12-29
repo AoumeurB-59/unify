@@ -11,7 +11,14 @@ import type { PersonApi } from '../api/persons';
 import { ProfileApiError, type ProfileApi, type UserProfile } from '../api/profile';
 import type { AuthenticatedUser } from '../auth/authClient';
 import { useI18n } from '../i18n/I18nProvider';
-import { hasEffectivePermission } from '../permissions/effective';
+import {
+  canReadAudit,
+  canReadDesignSystem,
+  canReadPermissions,
+  canReadPersons,
+  canReadProfiles,
+  hasEffectivePermission,
+} from '../permissions/effective';
 import type { TranslationKey } from '../i18n/translations';
 import { AuditLogPage } from '../pages/AuditLogPage';
 import { DashboardPage } from '../pages/DashboardPage';
@@ -26,7 +33,6 @@ import {
   isAuditRoute,
   isDesignSystemRoute,
   isPermissionsRoute,
-  isPersonsRoute,
   isProfilesRoute,
   type AppRoute,
 } from '../routing';
@@ -83,23 +89,28 @@ function accessDeniedKey(route: AppRoute): TranslationKey {
     : 'persons.error.accessDenied';
 }
 
-function isAdminOnlyRoute(route: AppRoute): boolean {
-  return (
-    isPersonsRoute(route) ||
-    isPermissionsRoute(route) ||
-    isAuditRoute(route) ||
-    isDesignSystemRoute(route)
-  );
-}
-
 function canAccessRoute(profile: UserProfile, route: AppRoute): boolean {
-  if (isAdminOnlyRoute(route)) {
-    return profile.profiles.includes('ADMINISTRATEUR');
+  const permissions = profile.effectivePermissions;
+  switch (route.name) {
+    case 'persons':
+    case 'person-detail':
+      return canReadPersons(permissions);
+    case 'person-create':
+      return (
+        canReadPersons(permissions) &&
+        hasEffectivePermission(permissions, 'person', 'person', 'CREATE')
+      );
+    case 'permissions':
+      return canReadPermissions(permissions);
+    case 'profiles':
+      return canReadProfiles(permissions);
+    case 'audit':
+      return canReadAudit(permissions);
+    case 'design-system':
+      return canReadDesignSystem(permissions);
+    default:
+      return true;
   }
-  if (isProfilesRoute(route)) {
-    return hasEffectivePermission(profile.effectivePermissions, 'identity', 'profile', 'READ');
-  }
-  return true;
 }
 
 interface AuthenticatedRouteProps {
@@ -131,7 +142,6 @@ function AuthenticatedRoute({
   onNavigate,
   onProfileUpdated,
 }: AuthenticatedRouteProps) {
-  const isAdmin = profile.profiles.includes('ADMINISTRATEUR');
   if (!canAccessRoute(profile, route)) {
     return <AccessDeniedPanel messageKey={accessDeniedKey(route)} />;
   }
@@ -152,6 +162,7 @@ function AuthenticatedRoute({
           permissionApi={permissionApi}
           profileApi={profileApi}
           accessToken={accessToken}
+          effectivePermissions={profile.effectivePermissions}
         />
       );
     case 'profiles':
@@ -182,12 +193,19 @@ function AuthenticatedRoute({
     case 'audit':
       return <AuditLogPage auditApi={auditApi} accessToken={accessToken} />;
     case 'design-system':
-      return <DesignSystemThemesPage designSystemApi={designSystemApi} accessToken={accessToken} />;
+      return (
+        <DesignSystemThemesPage
+          designSystemApi={designSystemApi}
+          accessToken={accessToken}
+          effectivePermissions={profile.effectivePermissions}
+        />
+      );
     case 'persons':
       return (
         <PersonsPage
           personApi={personApi}
           accessToken={accessToken}
+          effectivePermissions={profile.effectivePermissions}
           onOpenPerson={(personId) => {
             onNavigate({ name: 'person-detail', personId });
           }}
@@ -217,7 +235,7 @@ function AuthenticatedRoute({
           accountApi={accountApi}
           accessToken={accessToken}
           personId={route.personId}
-          canUpdate={isAdmin}
+          effectivePermissions={profile.effectivePermissions}
           permissionApi={permissionApi}
           profileApi={profileApi}
           profiles={profile.profiles}

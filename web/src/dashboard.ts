@@ -44,3 +44,20 @@ export function dashboardSections(profileCodes: readonly ProfileCode[]): Dashboa
   }
   return sections;
 }
+
+export function isBuiltInProfileCode(code: ProfileCode): boolean {
+  return Object.prototype.hasOwnProperty.call(BUILT_IN_SECTIONS, code);
+}
+
+/** Profils personnalisés détenus, sans doublon et dans l'ordre des Profils du compte. */
+export function dashboardCustomProfileCodes(profileCodes: readonly ProfileCode[]): ProfileCode[] {
+  const seen = new Set<ProfileCode>();
+  const codes: ProfileCode[] = [];
+  for (const code of profileCodes) {
+    if (!isBuiltInProfileCode(code) && !seen.has(code)) {
+      seen.add(code);
+      codes.push(code);
+    }
+  }
+  return codes;
+}
