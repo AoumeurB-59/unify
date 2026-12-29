@@ -2,7 +2,7 @@
 
 Unify est une application privée de gestion associative (adhérents, élèves, familles, activités, finances, pédagogie, événements…). Ce dépôt est un **monorepo** qui démarre par le lot 1 : socle technique, identité, authentification déléguée à Keycloak et autorisations.
 
-> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR/EN avec arabe RTL et anglais LTR, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée et modification par l'Administrateur via `/api/v1/persons`, changement d'e-mail administré `PUT`/`DELETE /api/v1/persons/{id}/email` avec cas direct sans Compte utilisateur et cas différé vérifié), cœur Identité / Autorisations (Comptes utilisateur, Profils cumulables, catalogue et matrice de permissions, contrôle d'accès serveur, `GET /api/v1/me`, édition self-service du profil `PUT /api/v1/me/person` et demande de changement d'e-mail vérifiée `PUT`/`DELETE /api/v1/me/email` avec envoi SMTP par le worker), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`) et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
+> État actuel : **socle monorepo exécutable, Docker Compose, CI bloquante, observabilité OpenTelemetry, authentification Keycloak (realm en code, thème FR/AR/EN avec arabe RTL et anglais LTR, MFA TOTP, SPA OIDC Authorization Code + PKCE, API resource server), module Personne minimal (création, consultation, recherche paginée et modification par l'Administrateur via `/api/v1/persons`, changement d'e-mail administré `PUT`/`DELETE /api/v1/persons/{id}/email` avec cas direct sans Compte utilisateur et cas différé vérifié), cœur Identité / Autorisations (Comptes utilisateur, **Profils intégrés et personnalisés administrables en base** via `/api/v1/profiles` avec garde-fous et suppression, catalogue et **matrice dynamique** de permissions, contrôle d'accès serveur, `GET /api/v1/me` exposant les codes de Profils, les **permissions effectives** et les métadonnées d'affichage des Profils, édition self-service du profil `PUT /api/v1/me/person` et demande de changement d'e-mail vérifiée `PUT`/`DELETE /api/v1/me/email` avec envoi SMTP par le worker en français, arabe ou anglais), commande d'amorçage idempotente du premier Administrateur, journal d'audit append-only à chaîne de hachage (`GET /api/v1/audit-log`), modification historisée et auditée de la matrice des permissions (`/api/v1/permission-matrix`), invitation d'un Compte utilisateur avec activation par l'invité, gestion des Profils et du cycle de vie du Compte utilisateur (suppression RGPD comprise), anonymisation RGPD d'une Personne (`/api/v1/persons/{personId}/account`, `/api/v1/persons/{id}/anonymize`), **anglais comme troisième langue complète** (Web, Keycloak, e-mails techniques, langue des demandes de changement d'e-mail), **MFA obligatoire porté par les métadonnées des Profils** et jeux de données fictifs de démonstration en développement/test sur Java 25 et Spring Boot 4.2.1**. Les modules métier arrivent dans les tickets suivants (voir `docs/specs/lot-1-identite-autorisations.md`).
 > Un `UNIFY_AUDIT_PSEUDONYM_KEY`, un `APP_DB_PASSWORD` et un `UNIFY_AUTH_EVENTS_SECRET` non vides sont requis dans `.env` (voir `.env.example`).
 
 ## Stack
@@ -102,9 +102,11 @@ Procédures détaillées : `docs/operations/runbook.md`.
 - **MFA TOTP et codes de secours** : flux de connexion `unify-browser` avec TOTP ou code de
   secours à usage unique ; l'action `CONFIGURE_TOTP` déclenche la génération des codes de secours
   (affichés une seule fois, régénérables depuis le compte Keycloak). La règle de MFA obligatoire
-  par Profil est portée par `MfaPolicy` dans `identity` (Administrateur et Personnel administratif
-  obligatoires) et le port `IdentityProviderPort` (révocation de sessions et exigence MFA via l'API
-  Admin), prêts à être branchés à l'attribution des Profils.
+  est portée par les métadonnées `mfaRequired` des **Profils** en base (vraie pour Administrateur
+  et Personnel administratif dans le seed, paramétrable pour tout Profil) ; `MfaPolicy` dans
+  `identity` évalue l'union des Profils du compte et le port `IdentityProviderPort` exige le TOTP
+  et révoque les sessions via l'API Admin à l'attribution d'un Profil exigeant le MFA, à
+  l'invitation et au passage de `mfaRequired` de `false` à `true` sur un Profil existant.
 - **Clients OIDC publics** : `unify-web` (SPA React, Authorization Code + PKCE S256) et
   `unify-mobile` (squelette React Native, Authorization Code + PKCE S256), sans secret embarqué.
   `unify-backend` est un client confidentiel de service pour l'API Admin Keycloak (secret fourni
@@ -112,7 +114,10 @@ Procédures détaillées : `docs/operations/runbook.md`.
 - **Thème personnalisé** : `infra/keycloak/themes/unify/` (nom et logo Unify, français, arabe
   RTL et anglais LTR pour connexion, MFA et mots de passe, e-mails techniques FR/AR/EN), aligné
   statiquement sur les défauts du design system Web ; ni la surcharge `design-system.json`, ni les
-  thèmes et polices administrés de la SPA ne s'y appliquent (voir `docs/design-system.md`).
+  thèmes et polices administrés de la SPA ne s'y appliquent (voir `docs/design-system.md`). Le realm
+  déclare `supportedLocales` = `fr`, `ar`, `en` (`defaultLocale` = `fr`) ; sur un realm existant,
+  la mise à jour se fait par l'API Admin selon la procédure `docs/operations/runbook.md`
+  (« Mise à jour d'un realm existant »).
 - **API resource server** : Spring Security valide les JWT Keycloak (émetteur et clé publique via
   `KEYCLOAK_ISSUER_URI` et `KEYCLOAK_JWK_SET_URI`). Les endpoints publics sont `/api/v1/health`,
   `/api/v1/design-system/catalog`, `/api/v1/design-system/fonts/*/file`,
@@ -145,7 +150,7 @@ et cas d'usage, `infrastructure` JPA et REST) ; le schéma est créé par la mig
 | `GET /api/v1/persons`                 | Liste paginée (`page`, `size` de 1 à 100) et recherche `search` sur nom, prénom ou e-mail         |
 | `GET /api/v1/persons/{id}`            | Fiche détaillée d'une Personne (`404` si introuvable), avec `pendingEmail` et `pendingEmailExpiresAt` (nullables) |
 | `PUT /api/v1/persons/{id}`            | Modifie les seuls nom, prénom, date de naissance et téléphone d'une Personne (`200`, fiche actualisée, avec `pendingEmail` et `pendingEmailExpiresAt`) ; e-mail, identifiant, Compte utilisateur et Profils inchangés ; `409 PERSON_ANONYMIZED` si anonymisée |
-| `PUT /api/v1/persons/{id}/email`      | Change l'e-mail d'une Personne (`{email, language?}`, permission `person/person/UPDATE`) : Compte utilisateur présent → demande différée `202` (`pendingEmail`, `pendingEmailExpiresAt`) ou no-op `204` si adresse identique ; sans Compte utilisateur → mise à jour directe `200` (fiche actualisée) ; `400`, `401`, `403`, `404 PERSON_NOT_FOUND`, `409 PERSON_EMAIL_ALREADY_EXISTS`/`PERSON_ANONYMIZED`, `503 IDENTITY_PROVIDER_UNAVAILABLE` |
+| `PUT /api/v1/persons/{id}/email`      | Change l'e-mail d'une Personne (`{email, language?}` avec `language` = `fr`, `ar` ou `en`, `fr` par défaut, permission `person/person/UPDATE`) : Compte utilisateur présent → demande différée `202` (`pendingEmail`, `pendingEmailExpiresAt`) ou no-op `204` si adresse identique ; sans Compte utilisateur → mise à jour directe `200` (fiche actualisée) ; `400`, `401`, `403`, `404 PERSON_NOT_FOUND`, `409 PERSON_EMAIL_ALREADY_EXISTS`/`PERSON_ANONYMIZED`, `503 IDENTITY_PROVIDER_UNAVAILABLE` |
 | `DELETE /api/v1/persons/{id}/email`   | Annule la demande de changement d'e-mail en attente d'une Personne (`204` idempotent, permission `person/person/UPDATE`) ; `PERSON_EMAIL_CHANGE_CANCELLED` seulement si une demande existait |
 | `POST /api/v1/persons/{id}/anonymize` | Anonymisation irréversible des données personnelles sur demande RGPD (`200`, Personne anonymisée) |
 
@@ -164,7 +169,7 @@ La modification d'une Personne par l'Administrateur (`PUT /api/v1/persons/{id}`,
 (`birthDate` obligatoire, ISO `yyyy-MM-dd`, au plus la date du jour, sans borne d'ancienneté). Un
 no-op renvoie `200` sans écriture ni audit ; une modification effective écrit `PERSON_UPDATED` dans la
 même transaction (acteur, Personne pseudonymisée, noms des champs modifiés seulement). L'écran « Fiche
-de la Personne » propose l'édition en français et en arabe RTL ainsi qu'une section e-mail dédiée
+de la Personne » propose l'édition en français, en arabe RTL et en anglais ainsi qu'une section e-mail dédiée
 (demande différée avec état en attente, renvoi et annulation si la Personne a un Compte utilisateur ;
 édition directe sinon).
 
@@ -196,25 +201,34 @@ Validation manuelle (ticket 04, antérieure au contrôle par permission) :
 Le module `backend/identity` porte le **Compte utilisateur** rattaché à une **Personne** (au plus un
 compte par Personne, contrainte unique en base), lié au sujet Keycloak `sub`, avec état
 `ACTIVE`/`DISABLED`, date de création et invitation `PENDING`/`ACCEPTED`. Le domaine `UserAccount`
-garantit le cumul des cinq **Profils** et l'attribution automatique du Profil self-service
-« Élève / Adhérent » ; aucune qualité n'est stockée sur la Personne. Le schéma est créé par la
-migration `V3__create_user_accounts.sql`.
+garantit le cumul des **Profils** du catalogue (les cinq Profils intégrés et les Profils
+personnalisés) et l'attribution automatique et irrévocable du Profil self-service « Élève /
+Adhérent » ; aucune qualité n'est stockée sur la Personne. Le schéma est créé par la migration
+`V3__create_user_accounts.sql` ; la migration `V20__create_profiles_and_profile_permissions.sql`
+crée la table `profiles`, seede les cinq Profils intégrés (codes conservés), remplace les
+contraintes `CHECK` de codes par des clés étrangères vers `profiles(code)` (`RESTRICT` pour
+`user_account_profiles`, `CASCADE` pour `profile_permissions`, aucune pour
+`permission_matrix_changes`), ajoute les permissions `identity/profile/*` et étend les types
+d'événements d'audit (`PROFILE_CREATED`, `PROFILE_UPDATED`, `PROFILE_DELETED`).
 
 Le **catalogue des permissions** (`module`, `fonctionnalité`, action parmi `READ`, `CREATE`,
 `UPDATE`, `DELETE`, `VALIDATE`, `EXPORT`) est déclaré dans le code de chaque module
 (`IdentityPermissions`, `PersonPermissions`) ; la **matrice Profil → permissions** est stockée dans
 `profile_permissions` (migration `V4__create_profile_permissions.sql`) et un test d'intégration
-vérifie que le seed correspond exactement au catalogue, sans permission fantôme. Les droits
-effectifs d'un compte sont l'union des permissions de ses Profils, chacune bornée à son module ;
-ils sont vérifiés côté serveur dans chaque cas d'usage (403 explicite `ACCESS_DENIED` sinon).
-ArchUnit interdit toute dépendance directe entre contextes métier et tout usage d'une permission
-déclarée hors du contexte appelant.
+vérifie que le seed correspond exactement au catalogue, sans permission fantôme. Les permissions
+nécessaires au module identité (`identity/*`, marquées `removable=false`), dont les nouvelles
+`identity/profile/READ`, `CREATE`, `UPDATE` et `DELETE`, sont protégées (non retirables) et
+attribuées par `V20` au seul Profil Administrateur, mais peuvent être accordées à tout autre
+Profil via la matrice. Les droits effectifs d'un compte sont l'union des permissions de ses
+Profils, chacune bornée à son module ; ils sont vérifiés côté serveur dans chaque cas d'usage (403
+explicite `ACCESS_DENIED` sinon). ArchUnit interdit toute dépendance directe entre contextes
+métier et tout usage d'une permission déclarée hors du contexte appelant.
 
 | Endpoint         | Rôle                                                                                                                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/me` | Profil de l'utilisateur authentifié : identité (nom, prénom, date de naissance), e-mail, téléphone facultatif (`phone`, nullable), demande de changement d'e-mail en attente (`pendingEmail`, `pendingEmailExpiresAt`, nullables) et Profils cumulés (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
+| `GET /api/v1/me` | Profil de l'utilisateur authentifié : identité (nom, prénom, date de naissance), e-mail, téléphone facultatif (`phone`, nullable), demande de changement d'e-mail en attente (`pendingEmail`, `pendingEmailExpiresAt`, nullables), **codes des Profils cumulés** (`profiles`), **permissions effectives** (`effectivePermissions`, union triée `{module, feature, action}`) et **métadonnées d'affichage des Profils** (`profileDetails` : `code`, noms et descriptions FR/AR/EN, `color`) (`403` si compte désactivé, `404 ACCOUNT_NOT_FOUND` si aucun compte pour le sujet) |
 | `PUT /api/v1/me/person` | Modifie les seuls nom, prénom, date de naissance et téléphone de la Personne liée au Compte utilisateur actif (`200` avec le profil actualisé) ; aucun identifiant de Personne n'est accepté, l'e-mail reste inchangé ; `birthDate` obligatoire (ISO `yyyy-MM-dd`, non future) ; `400 VALIDATION_ERROR` (`REQUIRED`, `TOO_LONG`, `INVALID_BIRTH_DATE`)/`INVALID_REQUEST`, `401`, `403 ACCESS_DENIED`, `404 ACCOUNT_NOT_FOUND`, `409 PERSON_ANONYMIZED` |
-| `PUT /api/v1/me/email` | Demande le changement de son adresse e-mail (`{email, language?}` : `fr` par défaut, `ar` RTL ; validation `REQUIRED`/`TOO_LONG`/`INVALID_EMAIL`/`INVALID_LANGUAGE`) : `202` avec `pendingEmail` et `pendingEmailExpiresAt` (24 h) après publication des jobs outbox, `204` sans écriture si l'adresse est l'adresse actuelle, `409 PERSON_EMAIL_ALREADY_EXISTS` si déjà utilisée ou ciblée, `409 PERSON_ANONYMIZED`, `401`/`403 ACCESS_DENIED`/`404 ACCOUNT_NOT_FOUND`, `503 IDENTITY_PROVIDER_UNAVAILABLE` |
+| `PUT /api/v1/me/email` | Demande le changement de son adresse e-mail (`{email, language?}` : `fr` par défaut, `ar` RTL ou `en` ; validation `REQUIRED`/`TOO_LONG`/`INVALID_EMAIL`/`INVALID_LANGUAGE`) : `202` avec `pendingEmail` et `pendingEmailExpiresAt` (24 h) après publication des jobs outbox, `204` sans écriture si l'adresse est l'adresse actuelle, `409 PERSON_EMAIL_ALREADY_EXISTS` si déjà utilisée ou ciblée, `409 PERSON_ANONYMIZED`, `401`/`403 ACCESS_DENIED`/`404 ACCOUNT_NOT_FOUND`, `503 IDENTITY_PROVIDER_UNAVAILABLE` |
 | `DELETE /api/v1/me/email` | Annule la demande en attente (`204` idempotent) ; `PERSON_EMAIL_CHANGE_CANCELLED` seulement si une demande existait ; `401`/`403 ACCESS_DENIED`/`404 ACCOUNT_NOT_FOUND` |
 | `POST /api/v1/email-changes/confirm` | Endpoint **public** sans authentification (`{token}`) : consomme la demande correspondant à l'empreinte SHA-256 du jeton et bascule l'adresse. `204` après mise à jour de `Personne.email`, synchronisation Keycloak (`email`, `username`, `emailVerified=true`), révocation de toutes les sessions et renvoi de l'activation si l'invitation est en attente ; `400 INVALID_EMAIL_CHANGE_TOKEN` (jeton inconnu, expiré ou déjà utilisé) ou `VALIDATION_ERROR`/`INVALID_REQUEST`, `409 PERSON_EMAIL_ALREADY_EXISTS`/`PERSON_ANONYMIZED`, `503 IDENTITY_PROVIDER_UNAVAILABLE` (aucune écriture, jeton conservé) |
 
@@ -230,13 +244,13 @@ et pour seul détail la liste stable des noms des champs modifiés (`fields`, ja
 **Personne** anonymisée (colonne `persons.anonymized`) est refusée en `409 PERSON_ANONYMIZED` sans
 écriture ni audit. L'application expose aussi `phone` sur `GET /api/v1/me` et l'écran « Mon profil »
 permet l'édition (nom, prénom, date de naissance, téléphone ; e-mail en lecture seule) en
-français et en arabe RTL.
+français, en arabe RTL et en anglais.
 
 Le **changement d'e-mail vérifié** (ADR 0040, migration
 `V17__create_email_change_requests_and_audit_events.sql`) suit un flux différé en deux temps, sans
 aucune nouvelle **Permission** : la demande self-service (`PUT /api/v1/me/email`, jeton valide et
 Compte utilisateur actif suffisent) enregistre une demande en attente dans `email_change_requests`
-(au plus une par Personne, adresse normalisée, langue `fr`/`ar`, sujet demandeur, canal
+(au plus une par Personne, adresse normalisée, langue `fr`/`ar`/`en`, sujet demandeur, canal
 `SELF_SERVICE`, empreinte SHA-256 du jeton nullable, expiration à 24 h) et publie dans la même
 transaction deux jobs outbox (`EMAIL_CHANGE_VERIFICATION`, `EMAIL_CHANGE_NOTIFICATION`) dont la
 charge utile ne contient que l'identifiant de la demande — ni adresse e-mail ni jeton. Une adresse
@@ -251,7 +265,7 @@ worker, seule son empreinte SHA-256 est stockée).
 La confirmation passe par l'endpoint **public** `POST /api/v1/email-changes/confirm` (`{token}`,
 sans jeton d'authentification), alimenté par la page publique Web `/confirmer-email?token=...`
 (accessible sans session ni garde d'authentification, états chargement/succès/erreurs localisés en
-français et arabe RTL, aucune divulgation d'adresse). La demande est consommée atomiquement (un seul
+français, arabe RTL et anglais, aucune divulgation d'adresse). La demande est consommée atomiquement (un seul
 clic concurrent réussit) après revérification que la Personne n'est pas anonymisée et que l'adresse
 est toujours disponible (`409 PERSON_EMAIL_ALREADY_EXISTS` sinon, sans modification). Les appels
 Keycloak précèdent toute écriture en base : mise à jour de l'identité de connexion (`email`,
@@ -268,14 +282,16 @@ demande en attente et rend son jeton invalide. Le journal d'audit trace aussi
 `PERSON_EMAIL_CHANGE_REQUESTED` (création ou changement d'adresse cible uniquement, détails
 `{channel}` sans aucune valeur d'adresse) et `PERSON_EMAIL_CHANGE_CANCELLED` (annulation explicite
 effective) ; l'écran « Mon profil » propose l'action dédiée « Modifier l'e-mail », affiche l'état en
-attente et permet le renvoi et l'annulation en français et en arabe RTL. L'administration dispose des
+attente et permet le renvoi et l'annulation en français, en arabe RTL et en anglais. L'administration dispose des
 mêmes actions depuis la fiche **Personne** (`PUT`/`DELETE /api/v1/persons/{id}/email`, avec le canal
 `ADMINISTRATION`) et d'une édition directe sans vérification pour une **Personne** sans **Compte
 utilisateur**.
 
-Au lot 1, seul le Profil Administrateur détient des permissions (gestion des comptes `identity/account/*`
-et des Personnes `person/person/{READ,CREATE,UPDATE,DELETE}`) ; aucun autre Profil ne peut gérer les comptes ni
-les Personnes.
+Par défaut, seul le Profil Administrateur détient les permissions de gestion des comptes
+`identity/account/*`, des Personnes `person/person/{READ,CREATE,UPDATE,DELETE}` et des Profils
+`identity/profile/{READ,CREATE,UPDATE,DELETE}` ; ces permissions protégées peuvent être accordées
+à tout autre Profil (intégré ou personnalisé) via la matrice des permissions. Un Profil
+personnalisé créé ne détient aucune permission jusqu'à son attribution explicite dans la matrice.
 
 Validation manuelle : `docs/operations/ticket-05-validation-manuelle.md`.
 
@@ -415,44 +431,51 @@ connexions (ADR 0027) relève du ticket 13 et devra préserver l'intégrité de 
 | `POST /api/v1/internal/auth-events` | Endpoint interne du listener SPI Keycloak, authentifié par `X-Unify-Service-Secret` ; écrit l'événement dans le journal d'audit                   |
 | `GET /api/v1/me/login-history`      | Historique paginé des événements d'authentification de l'utilisateur authentifié (périmètre déduit du jeton, aucun autre utilisateur consultable) |
 
-### Matrice des permissions : modification historisée et auditée (ADR 0021)
+### Matrice des permissions : modification historisée et auditée (ADR 0021, ADR 0043)
 
-L'**Administrateur** consulte la matrice Profil → permissions (`profile_permissions`, migrée par
-`V4`, `V6` et `V8`) et les droits effectifs de chaque Profil, puis attribue ou retire une permission
-à un Profil sans changer le code. Toute permission manipulée doit appartenir au catalogue déclaré
-par les modules (une permission inconnue est refusée en `400 VALIDATION_ERROR` /
-`UNKNOWN_PERMISSION`) et une permission nécessaire au fonctionnement du module identité
-(`identity/*`, marquée `removable=false`) ne peut pas être retirée (`409 PROTECTED_PERMISSION`).
-Chaque modification est historisée dans `permission_matrix_changes` (état avant/après, auteur, date,
-table en ajout seul pour le rôle applicatif `unify_app`) et tracée dans le journal d'audit
-(`PERMISSION_MATRIX_UPDATED`) dans la même transaction ; elle prend effet sur le contrôle d'accès
-des appels suivants, sans cache.
+L'**Administrateur** (ou tout Profil autorisé via `identity/permission-matrix/READ`/`UPDATE`)
+consulte la matrice Profil → permissions (`profile_permissions`, migrée par `V4`, `V6`, `V8` et
+`V20`) et les droits effectifs de chaque Profil (intégrés dans l'ordre canonique puis Profils
+personnalisés par date de création), puis attribue ou retire une permission à tout Profil du
+catalogue (intégré ou personnalisé) sans changer son code. Toute permission manipulée doit
+appartenir au catalogue déclaré par les modules (une permission inconnue est refusée en `400
+VALIDATION_ERROR` / `UNKNOWN_PERMISSION`, un code de Profil inconnu en `404 PROFILE_NOT_FOUND`) et
+une permission nécessaire au fonctionnement du module identité (`identity/*`, marquée
+`removable=false`, dont `identity/profile/{READ,CREATE,UPDATE,DELETE}`) ne peut pas être retirée
+(`409 PROTECTED_PERMISSION`). Chaque modification est historisée dans `permission_matrix_changes`
+(état avant/après, auteur, date, table en ajout seul pour le rôle applicatif `unify_app`) et tracée
+dans le journal d'audit (`PERMISSION_MATRIX_UPDATED`) dans la même transaction ; elle prend effet
+sur le contrôle d'accès des appels suivants, sans cache. L'historique est conservé après suppression
+d'un Profil personnalisé : les réponses exposent son code technique et l'interface affiche ce code
+à la place du libellé.
 
 | Endpoint                                                                                      | Rôle                                                                                                      |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/permission-matrix`                                                               | Matrice des cinq Profils, droits effectifs et catalogue complet ; exige `identity/permission-matrix/READ` |
-| `GET /api/v1/permission-matrix/profiles/{profile}/effective-permissions`                      | Droits effectifs d'un Profil ; exige `identity/permission-matrix/READ`                                    |
+| `GET /api/v1/permission-matrix`                                                               | Matrice de tous les Profils, droits effectifs et catalogue complet ; exige `identity/permission-matrix/READ` |
+| `GET /api/v1/permission-matrix/profiles/{profile}/effective-permissions`                      | Droits effectifs d'un Profil (`{profile}` = code technique) ; exige `identity/permission-matrix/READ`     |
 | `POST /api/v1/permission-matrix/profiles/{profile}/permissions`                               | Attribue une permission du catalogue à un Profil ; exige `identity/permission-matrix/UPDATE`              |
 | `DELETE /api/v1/permission-matrix/profiles/{profile}/permissions/{module}/{feature}/{action}` | Retire une permission non protégée à un Profil ; exige `identity/permission-matrix/UPDATE`                |
-| `GET /api/v1/permission-matrix/history`                                                       | Historique paginé des modifications (avant/après, auteur, date) ; exige `identity/permission-matrix/READ` |
+| `GET /api/v1/permission-matrix/history`                                                       | Historique paginé des modifications (avant/après, auteur, date, code du Profil même supprimé) ; exige `identity/permission-matrix/READ` |
 
-Seul le Profil Administrateur détient ces permissions au lot 1 ; tout autre Profil reçoit `403
-ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
-`docs/operations/ticket-08-validation-manuelle.md`.
+Par défaut, seul le Profil Administrateur détient ces permissions ; tout autre Profil reçoit `403
+ACCESS_DENIED` (refus consigné dans le journal d'audit) tant qu'elles ne lui ont pas été accordées.
+Validation manuelle historique : `docs/operations/ticket-08-validation-manuelle.md` ; validation du
+chantier Profils administrables : `docs/operations/profils-administrables-et-anglais-validation-manuelle.md`.
 
 ### Invitation d'un Compte utilisateur et activation par l'invité (ADR 0021, ADR 0034)
 
 Depuis la fiche d'une **Personne**, l'**Administrateur** invite un **Compte utilisateur** en
-choisissant un ou plusieurs Profils ; le Profil self-service « Élève / Adhérent » est ajouté
-automatiquement. L'application crée l'utilisateur dans Keycloak via l'API Admin **sans mot de
-passe**, impose le MFA TOTP aux Profils à privilèges (`ADMINISTRATEUR`,
-`PERSONNEL_ADMINISTRATIF`) puis déclenche l'e-mail d'action émis par Keycloak (actions requises
-`UPDATE_PASSWORD` et `VERIFY_EMAIL`, lien à usage unique et de durée limitée —
-`actionTokenGeneratedByAdminLifespan` du realm, 12 heures). L'invité reçoit l'e-mail dans Mailpit,
-définit mot de passe et vérifie son e-mail ; à sa première connexion authentifiée à l'API (par
-exemple `GET /api/v1/me`), l'invitation passe de `PENDING` à `ACCEPTED` et l'événement
-`INVITATION_ACCEPTED` est consigné dans le journal d'audit. Les autres Profils peuvent activer le
-MFA TOTP volontairement depuis le compte Keycloak.
+choisissant un ou plusieurs Profils (intégrés ou personnalisés) ; le Profil self-service « Élève /
+Adhérent » est ajouté automatiquement. L'application crée l'utilisateur dans Keycloak via l'API
+Admin **sans mot de passe**, impose le MFA TOTP dès qu'au moins un Profil demandé porte
+`mfaRequired=true` dans ses métadonnées, puis déclenche l'e-mail d'action émis par Keycloak (actions
+requises `UPDATE_PASSWORD` et `VERIFY_EMAIL`, lien à usage unique et de durée limitée —
+`actionTokenGeneratedByAdminLifespan` du realm, 12 heures). Un code de Profil inconnu renvoie `404
+PROFILE_NOT_FOUND`. L'invité reçoit l'e-mail dans Mailpit, définit mot de passe et vérifie son
+e-mail ; à sa première connexion authentifiée à l'API (par exemple `GET /api/v1/me`), l'invitation
+passe de `PENDING` à `ACCEPTED` et l'événement `INVITATION_ACCEPTED` est consigné dans le journal
+d'audit. Les Profils dont `mfaRequired=false` peuvent activer le MFA TOTP volontairement depuis le
+compte Keycloak.
 
 Une Personne ne peut avoir qu'un seul Compte utilisateur (`409 ACCOUNT_ALREADY_EXISTS_FOR_PERSON`
 pour une seconde invitation). Une invitation non encore acceptée peut être renvoyée
@@ -470,19 +493,21 @@ un message explicite.
 | `GET /api/v1/persons/{personId}/account`                    | Consulte l'état du Compte utilisateur et de l'invitation (`PENDING`/`ACCEPTED`) ; exige `identity/account/READ`  |
 | `POST /api/v1/persons/{personId}/account/invitation/resend` | Renvoie l'e-mail d'action d'une invitation en attente ; exige `identity/account/UPDATE`                          |
 
-Seul le Profil Administrateur détient ces permissions au lot 1 ; tout autre Profil reçoit `403
-ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
+Par défaut, seul le Profil Administrateur détient ces permissions ; tout autre Profil reçoit `403
+ACCESS_DENIED` (refus consigné dans le journal d'audit) tant que `identity/account/*` ne lui a pas
+été accordée dans la matrice. Validation manuelle :
 `docs/operations/ticket-09-validation-manuelle.md`.
 
-### Gestion des Profils et cycle de vie du Compte utilisateur (ADR 0021, ADR 0030, ADR 0034)
+### Gestion des Profils et cycle de vie du Compte utilisateur (ADR 0021, ADR 0030, ADR 0034, ADR 0043)
 
-L'**Administrateur** attribue ou retire un **Profil** à un **Compte utilisateur** ; le Profil
-self-service « Élève / Adhérent » est toujours détenu et ne peut jamais être retiré
-(`409 SELF_SERVICE_PROFILE_REQUIRED`). Les droits effectifs suivent immédiatement le changement
-car le contrôle d'accès relit les Profils du compte à chaque appel. Si l'attribution rend le
-compte porteur d'un Profil à privilèges (`ADMINISTRATEUR`, `PERSONNEL_ADMINISTRATIF`), le MFA TOTP
-obligatoire est exigé dans Keycloak (`CONFIGURE_TOTP`) et les sessions actives sont révoquées afin
-qu'il s'applique dès la connexion suivante.
+L'**Administrateur** (ou tout Profil portant `identity/account/UPDATE`) attribue ou retire un
+**Profil** du catalogue (intégré ou personnalisé) à un **Compte utilisateur** ; le Profil
+self-service « Élève / Adhérent » est toujours détenu et ne peut jamais être retiré (`409
+SELF_SERVICE_PROFILE_REQUIRED`). Un code de Profil inconnu renvoie `404 PROFILE_NOT_FOUND`. Les
+droits effectifs suivent immédiatement le changement car le contrôle d'accès relit les Profils du
+compte à chaque appel. Si l'attribution rend le compte porteur d'un Profil exigeant le MFA
+(`mfaRequired=true`), le MFA TOTP obligatoire est exigé dans Keycloak (`CONFIGURE_TOTP`) et les
+sessions actives sont révoquées afin qu'il s'applique dès la connexion suivante.
 
 La désactivation est appliquée d'abord dans Keycloak via l'API Admin (utilisateur désactivé et
 sessions actives révoquées), puis dans l'application (`status = DISABLED`) : un jeton encore valide
@@ -499,14 +524,15 @@ journal d'audit append-only (migration `V10__add_account_lifecycle_audit_events.
 
 | Endpoint                                                       | Rôle                                                                                                       |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `POST /api/v1/persons/{personId}/account/profiles`             | Attribue un Profil supplémentaire (`200`, Compte utilisateur mis à jour) ; exige `identity/account/UPDATE` |
-| `DELETE /api/v1/persons/{personId}/account/profiles/{profile}` | Retire un Profil (sauf Élève / Adhérent) ; exige `identity/account/UPDATE`                                 |
+| `POST /api/v1/persons/{personId}/account/profiles`             | Attribue un Profil supplémentaire du catalogue (intégré ou personnalisé) (`200`, Compte utilisateur mis à jour) ; exige `identity/account/UPDATE` |
+| `DELETE /api/v1/persons/{personId}/account/profiles/{profile}` | Retire un Profil du catalogue (sauf Élève / Adhérent) ; exige `identity/account/UPDATE`                   |
 | `POST /api/v1/persons/{personId}/account/deactivate`           | Désactive le Compte utilisateur dans Keycloak et l'application ; exige `identity/account/UPDATE`           |
 | `POST /api/v1/persons/{personId}/account/reactivate`           | Réactive un Compte utilisateur désactivé ; exige `identity/account/UPDATE`                                 |
 | `POST /api/v1/persons/{personId}/account/sessions/revoke`      | Révoque les sessions actives via l'API Admin Keycloak (`204`) ; exige `identity/account/UPDATE`            |
 
-Seul le Profil Administrateur détient `identity/account/UPDATE` au lot 1 ; tout autre Profil reçoit
-`403 ACCESS_DENIED` et le refus est consigné dans le journal d'audit. Validation manuelle :
+Par défaut, seul le Profil Administrateur détient `identity/account/UPDATE` ; tout autre Profil
+reçoit `403 ACCESS_DENIED` (refus consigné dans le journal d'audit) tant que cette permission ne
+lui a pas été accordée. Validation manuelle :
 `docs/operations/ticket-10-validation-manuelle.md`.
 
 ### Suppression de Compte utilisateur et anonymisation RGPD (ADR 0027, ADR 0030)
@@ -529,10 +555,112 @@ après anonymisation grâce à l'identifiant pseudonymisé HMAC-SHA256 de la Per
 
 Si l'API Admin Keycloak est indisponible lors de la suppression ou lors de l'anonymisation d'une
 Personne rattachée à un Compte utilisateur, aucun état applicatif n'est modifié et l'erreur est
-`503 IDENTITY_PROVIDER_UNAVAILABLE`. Seul le Profil Administrateur détient ces permissions au lot 1 ;
-tout autre Profil reçoit `403 ACCESS_DENIED` et le refus est consigné dans le journal d'audit.
-Migration `V11__add_rgpd_audit_events_and_person_permission.sql`. Validation manuelle :
+`503 IDENTITY_PROVIDER_UNAVAILABLE`. Par défaut, seul le Profil Administrateur détient ces
+permissions ; tout autre Profil reçoit `403 ACCESS_DENIED` (refus consigné dans le journal d'audit)
+tant que ces permissions ne lui ont pas été accordées. Migration
+`V11__add_rgpd_audit_events_and_person_permission.sql`. Validation manuelle :
 `docs/operations/ticket-11-validation-manuelle.md`.
+
+### Profils administrables en base (ADR 0043)
+
+Les **Profils** ne sont plus figés en code : la migration `V20__create_profiles_and_profile_permissions.sql`
+crée la table `profiles` et y seede les cinq **Profils intégrés** avec leurs codes réservés et
+inchangés (`ADMINISTRATEUR`, `PERSONNEL_ADMINISTRATIF`, `INTERVENANT`, `ELEVE_ADHERENT`,
+`PARENT_RESPONSABLE_LEGAL`), leurs libellés FR/AR/EN, leurs couleurs (`primary`, `warning`, `info`,
+`success`, `danger`) et leur règle MFA (vraie pour Administrateur et Personnel administratif, fausse
+pour les trois autres). Les contraintes `CHECK` limitant `profile` aux cinq codes sont remplacées
+par des clés étrangères vers `profiles(code)` (`RESTRICT` pour `user_account_profiles`, `CASCADE`
+pour `profile_permissions`, aucune pour `permission_matrix_changes` afin de conserver l'historique
+après suppression d'un Profil). Un **Profil** porte un code technique immuable (`A-Z0-9_`, 50
+caractères maximum, généré à la création depuis le nom français et suffixé en cas de collision),
+des noms obligatoires dans les trois langues (80 caractères maximum, uniques par langue sans
+distinction de casse ni espaces de bord), des descriptions facultatives dans les trois langues (500
+caractères maximum), une couleur parmi les six variantes de badge (`neutral`, `primary`, `info`,
+`success`, `warning`, `danger` ; `neutral` par défaut) et l'indicateur `mfaRequired` (`true` par
+défaut). Un **Profil personnalisé** naît **sans aucune permission** et se configure dans la matrice
+unique ; les codes des cinq Profils intégrés sont réservés et un Profil créé ne peut jamais les
+recevoir.
+
+Garde-fous : l'**Administrateur** est entièrement figé (modification refusée `409
+PROFILE_IMMUTABLE`), aucun **Profil intégré** ne peut être supprimé (`409 PROFILE_UNDELETABLE`), et
+un **Profil personnalisé** ne peut être supprimé que s'il est porté par zéro **Compte utilisateur**
+(`409 PROFILE_ASSIGNED` sinon, avec le nombre de comptes dans le message). Un code inconnu renvoie
+`404 PROFILE_NOT_FOUND` (détail, modification, suppression, attribution/retrait, matrice). La
+suppression retire ses permissions en cascade mais conserve l'historique de la matrice, qui expose
+alors le code technique à la place du libellé. Le Profil « Élève / Adhérent » reste attribué
+automatiquement et irrévocablement à tout **Compte utilisateur**. Les champs sont validés avec
+`400 VALIDATION_ERROR` et `details[].code` parmi `REQUIRED`, `TOO_LONG`, `INVALID_COLOR`,
+`NAME_ALREADY_EXISTS` (`details[].field` nommant `nameFr`, `nameAr`, `nameEn`, `descriptionFr`,
+`descriptionAr`, `descriptionEn`, `color`). Les mutations sont auditées dans la même transaction
+(`PROFILE_CREATED`, `PROFILE_UPDATED` avec les champs modifiés, `PROFILE_DELETED`) ; une opération
+refusée n'écrit aucun événement de mutation.
+
+Les quatre permissions protégées `identity/profile/READ`, `CREATE`, `UPDATE` et `DELETE` sont
+ajoutées au catalogue et attribuées par `V20` au seul Profil Administrateur ; elles sont non
+retirables de la matrice mais accordables à tout autre Profil (intégré ou personnalisé). La matrice
+`/api/v1/permission-matrix` liste dynamiquement tous les Profils (intégrés canoniques puis
+personnalisés par date de création) et accepte tout code existant dans ses chemins ; les comptes
+utilisateur et `/api/v1/me` référencent les Profils par code chaîne. `GET /api/v1/me` expose aussi
+`effectivePermissions` (union triée `{module, feature, action}`) et `profileDetails` (noms et
+descriptions FR/AR/EN et couleur de chaque Profil du compte).
+
+MFA porté par le Profil : passer `mfaRequired` de `false` à `true` sur un Profil existant exige
+immédiatement le TOTP dans Keycloak (`requireMfa`/`CONFIGURE_TOTP`) pour les Comptes utilisateur
+actifs porteurs et révoque les sessions actives de ceux qui n'étaient pas déjà soumis au MFA ;
+repasser à `false` ne force pas la suppression d'un TOTP déjà configuré. L'attribution d'un Profil
+exigeant le MFA et l'invitation restent guidées par les métadonnées des Profils.
+
+| Endpoint                         | Rôle                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/v1/profiles`           | Liste tous les Profils (intégrés dans l'ordre canonique puis personnalisés par date de création) avec `code`, `nameFr`/`nameAr`/`nameEn`, `descriptionFr`/`descriptionAr`/`descriptionEn`, `color`, `mfaRequired`, `builtIn`, `immutable` et `accountCount` ; exige `identity/profile/READ`                                                                 |
+| `GET /api/v1/profiles/{code}`    | Détail d'un Profil ; `404 PROFILE_NOT_FOUND` si le code est inconnu ; exige `identity/profile/READ`                                                                                                                                                                                                                                                  |
+| `POST /api/v1/profiles`          | Crée un **Profil personnalisé** (`201`, code généré, sans permission) à partir de `nameFr`/`nameAr`/`nameEn`, descriptions facultatives, `color`, `mfaRequired` ; `400 VALIDATION_ERROR` avec détails par champ ; exige `identity/profile/CREATE` (permission vérifiée avant toute validation de corps)                                              |
+| `PUT /api/v1/profiles/{code}`    | Modifie les champs mutables d'un Profil (`200`) ; `409 PROFILE_IMMUTABLE` pour Administrateur ; `404 PROFILE_NOT_FOUND` ; effet MFA immédiat au passage à `true` (`503 IDENTITY_PROVIDER_UNAVAILABLE` si Keycloak indisponible) ; exige `identity/profile/UPDATE`                                                                                   |
+| `DELETE /api/v1/profiles/{code}` | Supprime un **Profil personnalisé** non attribué (`204`) ; `409 PROFILE_UNDELETABLE` pour un Profil intégré ; `409 PROFILE_ASSIGNED` pour un Profil encore porté ; permissions supprimées en cascade et historique conservé ; exige `identity/profile/DELETE`                                                                                        |
+
+Côté Web, l'écran `/profils` (entrée de navigation visible avec `identity/profile/READ`) liste les
+Profils avec badge, noms, couleur, MFA et nombre de comptes porteurs ; il propose la création, la
+modification trilingue et la suppression avec confirmation selon `CREATE`/`UPDATE`/`DELETE`, garde
+l'Administrateur en lecture seule, ne propose pas de suppression pour les Profils intégrés et
+bloque un Profil personnalisé attribué. La matrice affiche une colonne dynamique par Profil (y
+compris personnalisés) et l'historique affiche le code si le Profil n'existe plus ; le tableau de
+bord conserve une section par Profil intégré détenu et affiche une carte générique par Profil
+personnalisé détenu (titre et couleur du Profil, description dans la langue active sinon française
+sinon phrase générique localisée). Contrat complet : `docs/api/openapi.yaml` ; validation manuelle :
+`docs/operations/profils-administrables-et-anglais-validation-manuelle.md`.
+
+### Anglais troisième langue (ADR 0044)
+
+L'**anglais** est la troisième langue complète du produit, à côté du français (langue par défaut)
+et de l'arabe (RTL) : l'interface Web dispose des dictionnaires complets `fr`, `ar` et `en` avec
+parité de clés vérifiée par test, le sélecteur propose `Français`, `العربية` et `English`, et la
+langue active met à jour `lang` et `dir` (`ar` seul est RTL, `fr` et `en` sont LTR) ainsi que la
+pile typographique du design system (pile latine pour `fr` et `en`, pile arabe pour `ar`). Le choix
+reste stocké dans le navigateur (`localStorage`, clé `unify.language`), transmis à Keycloak via
+`ui_locales` à la connexion et joint aux demandes de changement d'e-mail ; aucune préférence n'est
+persistée côté serveur et la langue par défaut reste le français quelle que soit la langue du
+navigateur. Les **paramètres régionaux restent français/France dans les trois langues** : dates
+`JJ/MM/AAAA`, heure sur 24 h, nombres français, devise EUR, fuseau `Europe/Paris`, calendrier
+grégorien. Les champs techniques `message` des erreurs API et le contrat OpenAPI restent en
+français.
+
+Le realm Keycloak (`infra/keycloak/realm-unify.json`) déclare `supportedLocales` = `fr`, `ar`, `en`
+avec `defaultLocale` = `fr` ; les thèmes de connexion et d'e-mail fournissent
+`messages_{fr,ar,en}.properties` avec les mêmes clés et des modèles sans texte codé en dur hors
+`msg(...)`, de sorte que la connexion, le MFA et les e-mails Keycloak (activation, réinitialisation,
+actions requises) sont disponibles en anglais. Sur un realm existant, la mise à jour se fait via
+l'API Admin et un redémarrage de Keycloak selon `docs/operations/runbook.md` (« Mise à jour d'un
+realm existant »).
+
+Le **worker** envoie les e-mails de changement d'e-mail (vérification et notification) en français,
+arabe RTL ou anglais selon la langue de la demande. Les endpoints `PUT /api/v1/me/email` et
+`PUT /api/v1/persons/{id}/email` acceptent `language` = `fr`, `ar` ou `en` (absent ou `null` =
+`fr` ; toute autre valeur est refusée en `400 VALIDATION_ERROR` avec `INVALID_LANGUAGE`). La
+migration `V21__extend_email_change_requests_language_to_english.sql` étend la contrainte
+`ck_email_change_requests_language` à `('fr', 'ar', 'en')` sans modifier `V17`. Les libellés des
+Profils sont trilingues (noms obligatoires, descriptions facultatives, repli français pour la
+description puis phrase générique localisée) et les noms/descriptions saisis par l'administration
+ne sont pas traduits automatiquement.
 
 ## Développement local (hors conteneurs)
 
@@ -555,9 +683,10 @@ Le worker lit le relais SMTP existant (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `S
 ainsi que `WEB_BASE_URL` (base des liens de confirmation `/confirmer-email?token=...`) ; par défaut
 il cible Mailpit sur `localhost:1025` et `http://localhost:5173`. Les jobs `EMAIL_CHANGE_VERIFICATION`
 et `EMAIL_CHANGE_NOTIFICATION` consomment les demandes en attente, génèrent et stockent l'empreinte
-du jeton, envoient les e-mails localisés FR/AR (RTL), ignorent une demande supprimée/remplacée/expirée
-et reprennent après échec SMTP dans la limite de `max_attempts`. La purge périodique
-`PURGE_RETENTION` supprime aussi les demandes expirées au-delà de leur durée de vie de 24 h.
+du jeton, envoient les e-mails localisés FR/AR (RTL)/EN, ignorent une demande
+supprimée/remplacée/expirée et reprennent après échec SMTP dans la limite de `max_attempts`. La
+purge périodique `PURGE_RETENTION` supprime aussi les demandes expirées au-delà de leur durée de
+vie de 24 h.
 
 La couverture JaCoCo doit toujours refléter uniquement le dernier run : le POM parent configure
 le lancement de l'agent avec `append=false`, qui remplace `target/jacoco.exec` à chaque exécution
@@ -616,7 +745,7 @@ PR, validations lourdes à la demande (workflows GitHub Actions manuels `e2e-com
   fumée `npm run test:e2e` ignore `compose/**` et `perf/**`.
 - **Playwright rapide par PR** : `npm run test:e2e` (job `e2e`) exécute la fumée et des parcours
   sans Docker avec API interceptée (`page.route`) : écran de connexion vers l'autorisation OIDC,
-  tableau de bord et profil authentifiés, bascule arabe/RTL.
+  tableau de bord et profil authentifiés, bascule arabe/RTL et anglais/LTR.
 - **Sécurité API** : les tests d'intégration JUnit de `SecurityIntegrationTest` et le verrouillage
   anti-force brute sur le Keycloak réel (`KeycloakRealmIntegrationTest`) font partie de
   `./mvnw -B verify` (en-têtes, CORS, porteur sans état/CSRF, validation des entrées, IDOR) sur une
@@ -648,14 +777,13 @@ design system configurable dans `web/src/design-system/` : tokens sémantiques, 
 Encre » versionnés (palettes claire/sombre explicites, Geist / IBM Plex Sans Arabic / Geist Mono
 auto-hébergées, rayon 0,75 rem) et surcharge facultative par déploiement via `design-system.json`
 à la racine du build Web (sans reconstruction, appliquée uniquement à la SPA). Les tokens shadcn
-(`--background`, `--primary`, `--border`…) dérivent de ces variables ; le thème clair/sombre, le
-choix français/arabe avec RTL et la persistance des préférences restent inchangés. Le catalogue
-de thèmes administré (quatre thèmes livrés, import JSON, thème par défaut, suppression hors
-défaut, écran `/administration/design-system`), la sélection locale par l'utilisateur et le
-catalogue de polices administré (import `.woff2`, fichier public versionné, registre fusionné
-livrées + importées) complètent ce dispositif (ADR 0041 et ADR 0042) ; la surcharge
-`design-system.json` reste le repli. Référence complète : `docs/design-system.md` (ADR 0039,
-ADR 0041 et ADR 0042).
+(`--background`, `--primary`, `--border`…) dérivent de ces variables ; le thème clair/sombre et la
+persistance des préférences restent inchangés. Le catalogue de thèmes administré (quatre thèmes
+livrés, import JSON, thème par défaut, suppression hors défaut, écran
+`/administration/design-system`), la sélection locale par l'utilisateur et le catalogue de polices
+administré (import `.woff2`, fichier public versionné, registre fusionné livrées + importées)
+complètent ce dispositif (ADR 0041 et ADR 0042) ; la surcharge `design-system.json` reste le repli.
+Référence complète : `docs/design-system.md` (ADR 0039, ADR 0041 et ADR 0042).
 
 La SPA utilise `oidc-client-ts` en Authorization Code + PKCE (client public `unify-web`). En
 développement elle cible `http://localhost:8180/realms/unify` ; surchargez au build avec
@@ -666,20 +794,32 @@ déconnexion passe par l'endpoint de fin de session Keycloak. L'expiration du je
 renouvellement silencieux tenté, sinon retour à l'écran de connexion avec un message dédié.
 
 L'espace authentifié (`/` tableau de bord, `/profil` page profil, `/personnes` administration des
-Personnes et `/permissions` matrice des permissions, ces deux dernières réservées à
-l'Administrateur) appelle l'API via
+Personnes, `/permissions` matrice des permissions, `/profils` administration des Profils, `/audit`
+journal d'audit et `/administration/design-system` design system) appelle l'API via
 `VITE_API_BASE_URL` (défaut `http://localhost:8080`, surchargeable au build Docker Compose) avec
-le jeton d'accès en `Authorization: Bearer`. Il propose un tableau de bord adapté aux Profils, le
-profil (identité, e-mail, Profils attribués, demande de changement d'e-mail vérifiée avec état en
-attente, renvoi et annulation), l'administration des Personnes (liste paginée avec
-recherche par nom, prénom ou e-mail, création via un formulaire validé, fiche détaillée), la
-matrice des permissions (droits effectifs de chaque Profil, attribution ou retrait avec
-confirmation, permissions du module identité présentées comme verrouillées, historique paginé des
-modifications), le choix français/arabe avec RTL complet (direction, police arabe du design system
-auto-hébergée, mise en page en propriétés logiques, langue transmise à Keycloak via `ui_locales`)
-et le thème clair/sombre (système par défaut, préférence conservée dans `localStorage`, retour
-possible au suivi du système). Les formats régionaux restent français quelle que soit la langue :
-date JJ/MM/AAAA, heure 24 h, devise EUR, fuseau `Europe/Paris`.
+le jeton d'accès en `Authorization: Bearer`. La navigation, les routes et les actions sont pilotées
+par les **permissions effectives** de `GET /api/v1/me` (et non plus par le code `ADMINISTRATEUR`) :
+**Personnes** avec `person/person/READ` ou `identity/account/READ`, **Matrice** avec
+`identity/permission-matrix/READ`, **Profils** avec `identity/profile/READ`, **Audit** avec
+`identity/audit/READ`, **Design system** avec `identity/design-system/READ` ; les boutons d'action
+ne s'affichent qu'avec la permission `CREATE`, `UPDATE` ou `DELETE` correspondante et le serveur
+reste l'autorité (`403`). Il propose un tableau de bord adapté aux Profils (sections des Profils
+intégrés dans l'ordre canonique, puis carte générique par Profil personnalisé détenu avec sa
+description localisée), le profil (identité, e-mail, Profils attribués et leurs badges lus depuis
+l'API, demande de changement d'e-mail vérifiée avec état en attente, renvoi et annulation),
+l'administration des Personnes (liste paginée avec recherche par nom, prénom ou e-mail, création
+via un formulaire validé, fiche détaillée avec comptes et Profils), l'administration des Profils
+(liste avec nombre de porteurs, création et modification trilingues, suppression d'un Profil
+personnalisé non attribué, Administrateur en lecture seule, Profils intégrés sans suppression), la
+matrice des permissions (colonnes dynamiques pour tous les Profils, droits effectifs, attribution
+ou retrait avec confirmation, permissions protégées présentées comme verrouillées, historique
+paginé avec repli sur le code d'un Profil supprimé), le choix **français / العربية / English**
+avec RTL pour l'arabe uniquement, LTR et pile latine pour le français et l'anglais (langue
+transmise à Keycloak via `ui_locales`, préférence conservée dans `localStorage`, aucune persistance
+serveur, français par défaut) et le thème clair/sombre (système par défaut, préférence conservée
+dans `localStorage`, retour possible au suivi du système). Les formats régionaux restent
+français/France dans les trois langues : date JJ/MM/AAAA, heure 24 h, nombres français, devise
+EUR, fuseau `Europe/Paris`, calendrier grégorien.
 
 ### Mobile
 
@@ -783,7 +923,8 @@ Chaque contexte du backend est organisé en couches `domain` (POJO purs), `appli
 - [Validation manuelle du ticket 19 — Jeux de données de démonstration (dev/test)](docs/operations/ticket-19-validation-manuelle.md)
 - [Validation manuelle du ticket 20 — Parcours E2E sur pile réelle](docs/operations/ticket-20-validation-manuelle.md)
 - [Validation manuelle du ticket 21 — Sécurité, performance et documentation](docs/operations/ticket-21-validation-manuelle.md)
-- [ADR](docs/adr/) — notamment 0018 (monorepo), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0026 (objectifs performance), 0031 (GitHub Actions), 0034 (authentification déléguée Keycloak), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1), 0038 (stratégie de tests : CI par PR rapide, validations à la demande), 0039 (design system Web configurable), 0040 (changement d'e-mail vérifié par l'application et le worker), 0041 (catalogue administré de thèmes du design system), 0042 (polices administrées du design system et suppression élargie des thèmes)
+- [Validation manuelle — Profils administrables et anglais](docs/operations/profils-administrables-et-anglais-validation-manuelle.md)
+- [ADR](docs/adr/) — notamment 0018 (monorepo), 0021 (permissions : catalogue et matrice), 0023 (observabilité OpenTelemetry et Grafana), 0025 (qualité CI), 0026 (objectifs performance), 0031 (GitHub Actions), 0034 (authentification déléguée Keycloak), 0035 (architecture hexagonale), 0037 (Java 25 / Spring Boot 4.2.1), 0038 (stratégie de tests : CI par PR rapide, validations à la demande), 0039 (design system Web configurable), 0040 (changement d'e-mail vérifié par l'application et le worker), 0041 (catalogue administré de thèmes du design system), 0042 (polices administrées du design system et suppression élargie des thèmes), 0043 (Profils administrables en base), 0044 (anglais comme troisième langue)
 
 ## Sauvegardes
 
