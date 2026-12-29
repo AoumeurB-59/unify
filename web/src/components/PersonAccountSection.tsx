@@ -10,6 +10,7 @@ import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
 import type { UserAccount, UserAccountApi } from '../api/accounts';
 import {
   SELF_SERVICE_PROFILE_CODE,
+  type EffectivePermission,
   type ProfileApi,
   type ProfileCatalogEntry,
   type ProfileCode,
@@ -23,6 +24,7 @@ import {
 import { formatDate, formatTime } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
 import type { Language, TranslationKey, TranslationParams } from '../i18n/translations';
+import { hasEffectivePermission } from '../permissions/effective';
 import { indexProfiles, profileLabel, type ProfileMetadataByCode } from '../profiles/metadata';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ProfileBadge } from './ProfileBadges';
@@ -210,10 +212,17 @@ interface AccountProfileListProps {
   profiles: ProfileCode[];
   metadataByCode: ProfileMetadataByCode;
   busy: boolean;
+  canUpdate: boolean;
   onRemove: (profile: ProfileCode) => void;
 }
 
-function AccountProfileList({ profiles, metadataByCode, busy, onRemove }: AccountProfileListProps) {
+function AccountProfileList({
+  profiles,
+  metadataByCode,
+  busy,
+  canUpdate,
+  onRemove,
+}: AccountProfileListProps) {
   const { t, language } = useI18n();
   const label = t('accounts.profilesLabel');
   return (
@@ -228,7 +237,7 @@ function AccountProfileList({ profiles, metadataByCode, busy, onRemove }: Accoun
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary px-3 py-1.5"
             >
               <ProfileBadge code={code} metadata={metadata} />
-              {code !== SELF_SERVICE_PROFILE_CODE && (
+              {canUpdate && code !== SELF_SERVICE_PROFILE_CODE && (
                 <Button
                   type="button"
                   variant="outline"
@@ -325,6 +334,8 @@ interface AccountDetailsProps {
   catalog: readonly ProfileCatalogEntry[];
   metadataByCode: ProfileMetadataByCode;
   busy: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
   onResend: () => void;
   onAssign: (profile: ProfileCode) => void;
   onRemove: (profile: ProfileCode) => void;
@@ -337,6 +348,8 @@ function AccountDetails({
   catalog,
   metadataByCode,
   busy,
+  canUpdate,
+  canDelete,
   onResend,
   onAssign,
   onRemove,
@@ -356,62 +369,72 @@ function AccountDetails({
           profiles={account.profiles}
           metadataByCode={metadataByCode}
           busy={busy}
+          canUpdate={canUpdate}
           onRemove={onRemove}
         />
-        <ProfileAssignForm
-          available={available}
-          metadataByCode={metadataByCode}
-          catalogAvailable={catalog.length > 0}
-          busy={busy}
-          onAssign={onAssign}
-        />
+        {canUpdate && (
+          <ProfileAssignForm
+            available={available}
+            metadataByCode={metadataByCode}
+            catalogAvailable={catalog.length > 0}
+            busy={busy}
+            onAssign={onAssign}
+          />
+        )}
       </div>
-      <div className="space-y-3">
-        <h4 className="m-0">{t('accounts.actionsTitle')}</h4>
-        <div className="flex flex-wrap gap-3">
-          {account.invitationStatus === 'PENDING' && (
-            <Button type="button" variant="secondary" disabled={busy} onClick={onResend}>
-              {t('accounts.resendInvitation')}
-            </Button>
-          )}
-          {account.status === 'ACTIVE' ? (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                onRequestAction({ kind: 'deactivate' });
-              }}
-            >
-              {t('accounts.deactivate')}
-            </Button>
-          ) : (
-            <Button type="button" disabled={busy} onClick={onReactivate}>
-              {t('accounts.reactivate')}
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => {
-              onRequestAction({ kind: 'revokeSessions' });
-            }}
-          >
-            {t('accounts.revokeSessions')}
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={busy}
-            onClick={() => {
-              onRequestAction({ kind: 'deleteAccount' });
-            }}
-          >
-            {t('accounts.deleteAccount')}
-          </Button>
+      {(canUpdate || canDelete) && (
+        <div className="space-y-3">
+          <h4 className="m-0">{t('accounts.actionsTitle')}</h4>
+          <div className="flex flex-wrap gap-3">
+            {canUpdate && account.invitationStatus === 'PENDING' && (
+              <Button type="button" variant="secondary" disabled={busy} onClick={onResend}>
+                {t('accounts.resendInvitation')}
+              </Button>
+            )}
+            {canUpdate &&
+              (account.status === 'ACTIVE' ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    onRequestAction({ kind: 'deactivate' });
+                  }}
+                >
+                  {t('accounts.deactivate')}
+                </Button>
+              ) : (
+                <Button type="button" disabled={busy} onClick={onReactivate}>
+                  {t('accounts.reactivate')}
+                </Button>
+              ))}
+            {canUpdate && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  onRequestAction({ kind: 'revokeSessions' });
+                }}
+              >
+                {t('accounts.revokeSessions')}
+              </Button>
+            )}
+            {canDelete && (
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={busy}
+                onClick={() => {
+                  onRequestAction({ kind: 'deleteAccount' });
+                }}
+              >
+                {t('accounts.deleteAccount')}
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }
@@ -421,6 +444,22 @@ interface PersonAccountSectionProps {
   profileApi: ProfileApi;
   accessToken: string;
   personId: string;
+  effectivePermissions?: readonly EffectivePermission[];
+}
+
+function accountPermissions(effectivePermissions: readonly EffectivePermission[] | undefined): {
+  create: boolean;
+  update: boolean;
+  delete: boolean;
+} {
+  if (effectivePermissions === undefined) {
+    return { create: true, update: true, delete: true };
+  }
+  return {
+    create: hasEffectivePermission(effectivePermissions, 'identity', 'account', 'CREATE'),
+    update: hasEffectivePermission(effectivePermissions, 'identity', 'account', 'UPDATE'),
+    delete: hasEffectivePermission(effectivePermissions, 'identity', 'account', 'DELETE'),
+  };
 }
 
 export function PersonAccountSection({
@@ -428,8 +467,14 @@ export function PersonAccountSection({
   profileApi,
   accessToken,
   personId,
+  effectivePermissions,
 }: PersonAccountSectionProps) {
   const { t, language } = useI18n();
+  const {
+    create: canCreateAccount,
+    update: canUpdateAccount,
+    delete: canDeleteAccount,
+  } = accountPermissions(effectivePermissions);
   const [state, setState] = useState<AccountState>({ status: 'loading' });
   const [catalog, setCatalog] = useState<ProfileCatalogEntry[]>([]);
   const [attempt, setAttempt] = useState(0);
@@ -634,18 +679,24 @@ export function PersonAccountSection({
           </Alert>
         )}
         {state.status === 'absent' ? (
-          <InviteAccountForm
-            catalog={catalog}
-            metadataByCode={metadataByCode}
-            submitting={submitting}
-            onSubmit={handleInvite}
-          />
+          canCreateAccount ? (
+            <InviteAccountForm
+              catalog={catalog}
+              metadataByCode={metadataByCode}
+              submitting={submitting}
+              onSubmit={handleInvite}
+            />
+          ) : (
+            <p className="m-0 text-sm text-muted-foreground">{t('accounts.inviteNotAllowed')}</p>
+          )
         ) : (
           <AccountDetails
             account={state.account}
             catalog={catalog}
             metadataByCode={metadataByCode}
             busy={submitting}
+            canUpdate={canUpdateAccount}
+            canDelete={canDeleteAccount}
             onResend={handleResend}
             onAssign={handleAssign}
             onRemove={handleRequestRemove}

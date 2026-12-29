@@ -148,7 +148,7 @@ describe('DashboardPage avec métadonnées API', () => {
     expect(screen.getByRole('heading', { level: 4, name: 'Administration' })).toBeInTheDocument();
   }, 30_000);
 
-  it('n’affiche pas de section pour un Profil personnalisé', () => {
+  it('affiche une carte générique pour un Profil personnalisé sans espace fonctionnel', () => {
     renderDashboard(['ADMINISTRATEUR'], 'fr', {
       profiles: ['ADMINISTRATEUR', 'PROFIL_PERSONNALISE'],
       profileDetails: [
@@ -166,10 +166,13 @@ describe('DashboardPage avec métadonnées API', () => {
       ],
     });
 
-    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getAllByRole('article')).toHaveLength(2);
     expect(screen.getByRole('heading', { level: 4, name: 'Administration' })).toBeInTheDocument();
     expect(
-      screen.queryByRole('heading', { level: 4, name: 'Profil personnalisé' }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('heading', { level: 4, name: 'Profil personnalisé' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Ce Profil personnalisé ouvre accès aux fonctionnalités autorisées.'),
+    ).toBeInTheDocument();
   }, 30_000);
 });

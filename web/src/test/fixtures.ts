@@ -122,12 +122,22 @@ export function profileDetailsFor(codes: readonly string[]): ProfileDetails[] {
 
 export const TEST_EFFECTIVE_PERMISSIONS: EffectivePermission[] = [
   { module: 'identity', feature: 'account', action: 'READ' },
+  { module: 'identity', feature: 'account', action: 'CREATE' },
+  { module: 'identity', feature: 'account', action: 'UPDATE' },
+  { module: 'identity', feature: 'account', action: 'DELETE' },
   { module: 'identity', feature: 'permission-matrix', action: 'READ' },
+  { module: 'identity', feature: 'permission-matrix', action: 'UPDATE' },
   { module: 'identity', feature: 'profile', action: 'READ' },
   { module: 'identity', feature: 'profile', action: 'CREATE' },
   { module: 'identity', feature: 'profile', action: 'UPDATE' },
   { module: 'identity', feature: 'profile', action: 'DELETE' },
+  { module: 'identity', feature: 'audit', action: 'READ' },
+  { module: 'identity', feature: 'design-system', action: 'READ' },
+  { module: 'identity', feature: 'design-system', action: 'UPDATE' },
   { module: 'person', feature: 'person', action: 'READ' },
+  { module: 'person', feature: 'person', action: 'CREATE' },
+  { module: 'person', feature: 'person', action: 'UPDATE' },
+  { module: 'person', feature: 'person', action: 'DELETE' },
 ];
 
 export const TEST_PROFILE: UserProfile = {
@@ -146,10 +156,14 @@ export const TEST_PROFILE: UserProfile = {
 
 export function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
   const profiles = overrides.profiles ?? TEST_PROFILE.profiles;
+  const effectivePermissions =
+    overrides.effectivePermissions ??
+    (overrides.profiles === undefined ? TEST_EFFECTIVE_PERMISSIONS : []);
   return {
     ...TEST_PROFILE,
     ...overrides,
     profiles,
+    effectivePermissions,
     profileDetails: overrides.profileDetails ?? profileDetailsFor(profiles),
   };
 }
