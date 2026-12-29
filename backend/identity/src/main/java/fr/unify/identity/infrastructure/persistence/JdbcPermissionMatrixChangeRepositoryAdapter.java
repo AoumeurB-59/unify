@@ -3,7 +3,6 @@ package fr.unify.identity.infrastructure.persistence;
 import fr.unify.identity.application.PermissionMatrixChangePage;
 import fr.unify.identity.application.PermissionMatrixChangeRepository;
 import fr.unify.identity.domain.PermissionMatrixChange;
-import fr.unify.identity.domain.Profile;
 import fr.unify.shared.domain.Permission;
 import fr.unify.shared.domain.PermissionAction;
 import java.sql.ResultSet;
@@ -53,7 +52,7 @@ public class JdbcPermissionMatrixChangeRepositoryAdapter
             OffsetDateTime.ofInstant(change.occurredAt(), ZoneOffset.UTC),
             change.actor(),
             change.personPseudonym(),
-            change.profile().name(),
+            change.profile(),
             change.permission().module(),
             change.permission().feature(),
             change.permission().action().name(),
@@ -92,7 +91,7 @@ public class JdbcPermissionMatrixChangeRepositoryAdapter
         resultSet.getObject("occurred_at", OffsetDateTime.class).toInstant(),
         resultSet.getString("actor"),
         resultSet.getString("person_pseudonym"),
-        Profile.valueOf(resultSet.getString("profile")),
+        resultSet.getString("profile"),
         permission,
         resultSet.getBoolean("granted_before"),
         resultSet.getBoolean("granted_after"));

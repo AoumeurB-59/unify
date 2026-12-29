@@ -3,7 +3,6 @@ package fr.unify.identity.application;
 import fr.unify.identity.domain.AuditEventType;
 import fr.unify.identity.domain.IdentityPermissions;
 import fr.unify.identity.domain.PermissionMatrixChange;
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.application.AuthorizationPort;
 import fr.unify.shared.domain.Permission;
@@ -20,9 +19,10 @@ import java.util.UUID;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Cas d'usage d'attribution et de retrait d'une permission à un Profil dans la matrice (ADR 0021),
- * réservé aux détenteurs de la permission {@code identity/permission-matrix/UPDATE}. Toute
- * permission manipulée doit appartenir au catalogue déclaré ; une permission nécessaire au
+ * Cas d'usage d'attribution et de retrait d'une permission à un Profil dans la matrice (ADR 0021,
+ * ADR 0043), réservé aux détenteurs de la permission {@code identity/permission-matrix/UPDATE}.
+ * Tout code de Profil existant est accepté ; un code inconnu renvoie {@code 404 PROFILE_NOT_FOUND}.
+ * Toute permission manipulée doit appartenir au catalogue déclaré ; une permission nécessaire au
  * fonctionnement du module {@code identity} ne peut pas être retirée. Chaque modification est
  * historisée (avant/après, auteur, date) et tracée dans le journal d'audit dans la même
  * transaction.
@@ -31,6 +31,7 @@ public class UpdatePermissionMatrixUseCase {
 
   private final PermissionMatrixRepository matrix;
   private final PermissionMatrixChangeRepository changes;
+  private final ProfileRepository profiles;
   private final PermissionCatalogPort catalog;
   private final AuthorizationPort authorization;
   private final CurrentSubjectPort currentSubject;
@@ -42,6 +43,7 @@ public class UpdatePermissionMatrixUseCase {
   public UpdatePermissionMatrixUseCase(
       PermissionMatrixRepository matrix,
       PermissionMatrixChangeRepository changes,
+      ProfileRepository profiles,
       PermissionCatalogPort catalog,
       AuthorizationPort authorization,
       CurrentSubjectPort currentSubject,
@@ -51,6 +53,7 @@ public class UpdatePermissionMatrixUseCase {
       Clock clock) {
     this.matrix = Objects.requireNonNull(matrix, "matrix");
     this.changes = Objects.requireNonNull(changes, "changes");
+    this.profiles = Objects.requireNonNull(profiles, "profiles");
     this.catalog = Objects.requireNonNull(catalog, "catalog");
     this.authorization = Objects.requireNonNull(authorization, "authorization");
     this.currentSubject = Objects.requireNonNull(currentSubject, "currentSubject");
@@ -62,9 +65,10 @@ public class UpdatePermissionMatrixUseCase {
 
   @Transactional
   public ProfilePermissionsView grant(
-      Profile profile, String module, String feature, PermissionAction action) {
-    Objects.requireNonNull(profile, "profile");
+      String profile, String module, String feature, PermissionAction action) {
     authorization.require(IdentityPermissions.PERMISSION_MATRIX_UPDATE);
+    Objects.requireNonNull(profile, "profile");
+    requireExistingProfile(profile);
     Permission permission = requireCatalogPermission(module, feature, action);
     Set<Permission> current = currentPermissions(profile);
     if (current.contains(permission)) {
@@ -75,9 +79,10 @@ public class UpdatePermissionMatrixUseCase {
 
   @Transactional
   public ProfilePermissionsView revoke(
-      Profile profile, String module, String feature, PermissionAction action) {
-    Objects.requireNonNull(profile, "profile");
+      String profile, String module, String feature, PermissionAction action) {
     authorization.require(IdentityPermissions.PERMISSION_MATRIX_UPDATE);
+    Objects.requireNonNull(profile, "profile");
+    requireExistingProfile(profile);
     Permission permission = requireCatalogPermission(module, feature, action);
     if (IdentityPermissions.isProtected(permission)) {
       throw new ProtectedPermissionException(profile, permission);
@@ -89,6 +94,10 @@ public class UpdatePermissionMatrixUseCase {
     return applyChange(profile, permission, current, false);
   }
 
+  private void requireExistingProfile(String profile) {
+    profiles.findByCode(profile).orElseThrow(() -> new ProfileNotFoundException(profile));
+  }
+
   private Permission requireCatalogPermission(
       String module, String feature, PermissionAction action) {
     return catalog
@@ -96,13 +105,13 @@ public class UpdatePermissionMatrixUseCase {
         .orElseThrow(() -> new UnknownPermissionException(module, feature, action));
   }
 
-  private Set<Permission> currentPermissions(Profile profile) {
-    Map<Profile, Set<Permission>> byProfile = matrix.findPermissionsByProfile(Set.of(profile));
+  private Set<Permission> currentPermissions(String profile) {
+    Map<String, Set<Permission>> byProfile = matrix.findPermissionsByProfile(Set.of(profile));
     return byProfile.getOrDefault(profile, Set.of());
   }
 
   private ProfilePermissionsView applyChange(
-      Profile profile, Permission permission, Set<Permission> current, boolean granting) {
+      String profile, Permission permission, Set<Permission> current, boolean granting) {
     boolean grantedBefore = !granting;
     boolean grantedAfter = granting;
     Actor actor = resolveActor();
@@ -129,7 +138,7 @@ public class UpdatePermissionMatrixUseCase {
             AuditEventType.PERMISSION_MATRIX_UPDATED,
             actor.personId(),
             Map.of(
-                "profile", profile.name(),
+                "profile", profile,
                 "permission", permission.label(),
                 "change", granting ? "GRANTED" : "REVOKED",
                 "before", Boolean.toString(grantedBefore),

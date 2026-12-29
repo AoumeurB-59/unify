@@ -1,6 +1,5 @@
 package fr.unify.identity.infrastructure.rest;
 
-import fr.unify.identity.domain.Profile;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Demande d'attribution d'un Profil supplémentaire à un Compte utilisateur. */
@@ -8,7 +7,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record AssignProfileRequest(
     @Schema(
             description =
-                "Profil applicatif à attribuer ; le Profil self-service Élève / Adhérent est"
-                    + " toujours détenu.",
+                "Code technique d'un Profil existant à attribuer ; le Profil self-service Élève /"
+                    + " Adhérent est toujours détenu.",
+            example = "INTERVENANT",
             requiredMode = Schema.RequiredMode.REQUIRED)
-        Profile profile) {}
+        String profile) {}

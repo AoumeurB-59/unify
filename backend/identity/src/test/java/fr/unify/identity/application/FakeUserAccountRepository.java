@@ -1,6 +1,5 @@
 package fr.unify.identity.application;
 
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -84,7 +83,18 @@ final class FakeUserAccountRepository implements UserAccountRepository {
   }
 
   @Override
-  public Optional<UserAccount> findAnyByProfile(Profile profile) {
+  public Optional<UserAccount> findAnyByProfile(String profile) {
     return accounts.values().stream().filter(account -> account.hasProfile(profile)).findFirst();
+  }
+
+  @Override
+  public Map<String, Long> countAccountsByProfile() {
+    Map<String, Long> counts = new LinkedHashMap<>();
+    for (UserAccount account : accounts.values()) {
+      for (String profile : account.profiles()) {
+        counts.merge(profile, 1L, Long::sum);
+      }
+    }
+    return counts;
   }
 }

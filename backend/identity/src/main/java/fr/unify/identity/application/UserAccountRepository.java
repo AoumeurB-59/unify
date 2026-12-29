@@ -1,9 +1,9 @@
 package fr.unify.identity.application;
 
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -36,6 +36,13 @@ public interface UserAccountRepository {
 
   boolean existsByPersonId(UUID personId);
 
-  /** Retourne un Compte utilisateur portant le Profil demandé, s'il en existe au moins un. */
-  Optional<UserAccount> findAnyByProfile(Profile profile);
+  /**
+   * Retourne un Compte utilisateur portant le code de Profil demandé, s'il en existe au moins un.
+   */
+  Optional<UserAccount> findAnyByProfile(String profileCode);
+
+  /**
+   * Compte les Comptes utilisateur porteurs de chaque code de Profil présent dans les attributions.
+   */
+  Map<String, Long> countAccountsByProfile();
 }

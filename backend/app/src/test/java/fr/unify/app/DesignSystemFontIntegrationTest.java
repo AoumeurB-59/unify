@@ -909,7 +909,7 @@ class DesignSystemFontIntegrationTest extends SharedIntegrationTest {
     return Boolean.TRUE.equals(result);
   }
 
-  private UUID createAccount(Profile profile, String subject, String email) {
+  private UUID createAccount(String profile, String subject, String email) {
     Person person =
         personRepository.save(Person.create("Font", "Test", LocalDate.of(1990, 1, 1), email, null));
     userAccountRepository.save(

@@ -35,6 +35,7 @@ class UpdatePermissionMatrixUseCaseTest {
   private final FakePermissionMatrixRepository matrix = new FakePermissionMatrixRepository();
   private final FakePermissionMatrixChangeRepository changes =
       new FakePermissionMatrixChangeRepository();
+  private final FakeProfileRepository profiles = FakeProfileRepository.withBuiltIns();
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final List<Permission> requiredPermissions = new ArrayList<>();
@@ -51,6 +52,7 @@ class UpdatePermissionMatrixUseCaseTest {
         new UpdatePermissionMatrixUseCase(
             matrix,
             changes,
+            profiles,
             catalog,
             permission -> {
               requiredPermissions.add(permission);

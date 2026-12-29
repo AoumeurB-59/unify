@@ -4,11 +4,16 @@ import type { ProfileCode } from '../api/profile';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
 import { makeProfile } from '../test/fixtures';
+import type { UserProfile } from '../api/profile';
 import { DashboardPage } from './DashboardPage';
 
-function renderDashboard(profiles: ProfileCode[], language: 'fr' | 'ar' = 'fr') {
+function renderDashboard(
+  profiles: ProfileCode[],
+  language: 'fr' | 'ar' | 'en' = 'fr',
+  profileOverrides: Partial<UserProfile> = {},
+) {
   window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
-  const profile = makeProfile({ profiles });
+  const profile = makeProfile({ profiles, ...profileOverrides });
   return render(
     <PreferencesProvider>
       <DashboardPage profile={profile} />
@@ -80,6 +85,15 @@ describe('DashboardPage en français', () => {
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 
+  it('conserve l’ordre canonique des sections intégrées quel que soit l’ordre des métadonnées', () => {
+    renderDashboard(['PARENT_RESPONSABLE_LEGAL', 'ADMINISTRATEUR']);
+
+    const headings = screen
+      .getAllByRole('heading', { level: 4 })
+      .map((heading) => heading.textContent);
+    expect(headings).toEqual(['Administration', 'Espace Parent / Responsable légal']);
+  });
+
   it('signale l’absence d’espace si aucun Profil n’est attribué', () => {
     renderDashboard([]);
 
@@ -110,4 +124,52 @@ describe('DashboardPage en arabe', () => {
     expect(screen.getByText('مسؤول')).toBeInTheDocument();
     expect(screen.getByText('تلميذ / منخرط')).toBeInTheDocument();
   });
+});
+
+describe('DashboardPage avec métadonnées API', () => {
+  it('affiche les libellés et couleurs des Profils issus de profileDetails en anglais', () => {
+    renderDashboard(['ADMINISTRATEUR', 'ELEVE_ADHERENT'], 'en');
+
+    const profilesList = screen.getByRole('list', { name: 'Assigned profiles' });
+    const admin = within(profilesList).getByText('Administrator');
+    expect(admin).toBeInTheDocument();
+    expect(admin.closest('[data-slot="badge"]')?.className).toContain('text-primary');
+    const eleve = within(profilesList).getByText('Student / Member');
+    expect(eleve.closest('[data-slot="badge"]')?.className).toContain('text-success');
+    expect(screen.getByRole('heading', { level: 4, name: 'Administration' })).toBeInTheDocument();
+  }, 30_000);
+
+  it('retombe sur les codes de Profils et dérive les sections quand profileDetails est vide', () => {
+    renderDashboard(['ADMINISTRATEUR', 'ELEVE_ADHERENT'], 'fr', { profileDetails: [] });
+
+    const profilesList = screen.getByRole('list', { name: 'Profils attribués' });
+    expect(within(profilesList).getByText('ADMINISTRATEUR')).toBeInTheDocument();
+    expect(within(profilesList).getByText('ELEVE_ADHERENT')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: 'Administration' })).toBeInTheDocument();
+  }, 30_000);
+
+  it('n’affiche pas de section pour un Profil personnalisé', () => {
+    renderDashboard(['ADMINISTRATEUR'], 'fr', {
+      profiles: ['ADMINISTRATEUR', 'PROFIL_PERSONNALISE'],
+      profileDetails: [
+        ...makeProfile().profileDetails.slice(0, 1),
+        {
+          code: 'PROFIL_PERSONNALISE',
+          nameFr: 'Profil personnalisé',
+          nameAr: 'ملف مخصص',
+          nameEn: 'Custom profile',
+          descriptionFr: null,
+          descriptionAr: null,
+          descriptionEn: null,
+          color: 'neutral',
+        },
+      ],
+    });
+
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 4, name: 'Administration' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 4, name: 'Profil personnalisé' }),
+    ).not.toBeInTheDocument();
+  }, 30_000);
 });

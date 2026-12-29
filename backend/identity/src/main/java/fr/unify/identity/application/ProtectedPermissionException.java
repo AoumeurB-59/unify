@@ -1,6 +1,5 @@
 package fr.unify.identity.application;
 
-import fr.unify.identity.domain.Profile;
 import fr.unify.shared.domain.Permission;
 
 /**
@@ -8,7 +7,7 @@ import fr.unify.shared.domain.Permission;
  */
 public final class ProtectedPermissionException extends RuntimeException {
 
-  public ProtectedPermissionException(Profile profile, Permission permission) {
+  public ProtectedPermissionException(String profile, Permission permission) {
     super(
         "La permission "
             + permission.label()

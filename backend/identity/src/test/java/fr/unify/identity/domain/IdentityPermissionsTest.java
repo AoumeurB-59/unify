@@ -26,6 +26,10 @@ class IdentityPermissionsTest {
             "identity/account/CREATE",
             "identity/account/UPDATE",
             "identity/account/DELETE",
+            "identity/profile/READ",
+            "identity/profile/CREATE",
+            "identity/profile/UPDATE",
+            "identity/profile/DELETE",
             "identity/audit/READ",
             "identity/permission-matrix/READ",
             "identity/permission-matrix/UPDATE",
@@ -39,6 +43,10 @@ class IdentityPermissionsTest {
     assertThat(IdentityPermissions.isProtected(IdentityPermissions.ACCOUNT_CREATE)).isTrue();
     assertThat(IdentityPermissions.isProtected(IdentityPermissions.ACCOUNT_UPDATE)).isTrue();
     assertThat(IdentityPermissions.isProtected(IdentityPermissions.ACCOUNT_DELETE)).isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.PROFILE_READ)).isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.PROFILE_CREATE)).isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.PROFILE_UPDATE)).isTrue();
+    assertThat(IdentityPermissions.isProtected(IdentityPermissions.PROFILE_DELETE)).isTrue();
     assertThat(IdentityPermissions.isProtected(IdentityPermissions.AUDIT_READ)).isTrue();
     assertThat(IdentityPermissions.isProtected(IdentityPermissions.PERMISSION_MATRIX_READ))
         .isTrue();

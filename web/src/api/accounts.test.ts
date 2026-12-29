@@ -49,7 +49,10 @@ describe('parseUserAccount', () => {
     expect(() => parseUserAccount({ ...ACCOUNT, invitationStatus: 'CANCELLED' })).toThrow(
       AccountApiError,
     );
-    expect(() => parseUserAccount({ ...ACCOUNT, profiles: ['INCONNU'] })).toThrow(AccountApiError);
+    expect(parseUserAccount({ ...ACCOUNT, profiles: ['PROFIL_PERSONNALISE'] }).profiles).toEqual([
+      'PROFIL_PERSONNALISE',
+    ]);
+    expect(() => parseUserAccount({ ...ACCOUNT, profiles: [''] })).toThrow(AccountApiError);
     expect(() => parseUserAccount({ ...ACCOUNT, profiles: 'INTERVENANT' })).toThrow(
       AccountApiError,
     );

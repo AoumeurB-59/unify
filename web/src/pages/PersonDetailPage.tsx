@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/patterns/page-header';
 import type { UserAccountApi } from '../api/accounts';
 import type { Person, PersonApi } from '../api/persons';
 import type { Permission, PermissionMatrixApi } from '../api/permissions';
-import type { ProfileCode } from '../api/profile';
+import type { ProfileApi, ProfileCode } from '../api/profile';
 import { PersonAccountSection } from '../components/PersonAccountSection';
 import { PersonAnonymizeSection } from '../components/PersonAnonymizeSection';
 import { PersonEditableForm, type EditablePersonUpdate } from '../components/PersonEditableForm';
@@ -33,6 +33,7 @@ interface PersonDetailPageProps {
   onBack: () => void;
   canUpdate?: boolean;
   permissionApi?: PermissionMatrixApi;
+  profileApi?: ProfileApi;
   profiles?: readonly ProfileCode[];
 }
 
@@ -160,6 +161,7 @@ export function PersonDetailPage({
   onBack,
   canUpdate = true,
   permissionApi,
+  profileApi,
   profiles,
 }: PersonDetailPageProps) {
   const { t } = useI18n();
@@ -261,11 +263,14 @@ export function PersonDetailPage({
             setState({ status: 'ready', person: updated });
           }}
         />
-        <PersonAccountSection
-          accountApi={accountApi}
-          accessToken={accessToken}
-          personId={personId}
-        />
+        {profileApi !== undefined && (
+          <PersonAccountSection
+            accountApi={accountApi}
+            profileApi={profileApi}
+            accessToken={accessToken}
+            personId={personId}
+          />
+        )}
         <PersonAnonymizeSection
           personApi={personApi}
           accessToken={accessToken}

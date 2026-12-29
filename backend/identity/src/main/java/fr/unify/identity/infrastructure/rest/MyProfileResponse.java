@@ -1,7 +1,6 @@
 package fr.unify.identity.infrastructure.rest;
 
 import fr.unify.identity.application.MyProfile;
-import fr.unify.identity.domain.Profile;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -12,7 +11,8 @@ import java.util.UUID;
 @Schema(
     description =
         "Profil de l'utilisateur authentifié : identité, e-mail, téléphone facultatif, demande de"
-            + " changement d'e-mail en attente et Profils cumulés.")
+            + " changement d'e-mail en attente, codes des Profils, permissions effectives et"
+            + " métadonnées d'affichage des Profils.")
 public record MyProfileResponse(
     @Schema(format = "uuid", requiredMode = Schema.RequiredMode.REQUIRED) UUID personId,
     @Schema(description = "Nom de famille.", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -43,10 +43,21 @@ public record MyProfileResponse(
         Instant pendingEmailExpiresAt,
     @Schema(
             description =
-                "Profils attribués au compte, triés ; inclut toujours le Profil self-service"
-                    + " Élève / Adhérent.",
+                "Codes des Profils attribués au compte, triés ; inclut toujours le Profil"
+                    + " self-service Élève / Adhérent.",
             requiredMode = Schema.RequiredMode.REQUIRED)
-        List<Profile> profiles) {
+        List<String> profiles,
+    @Schema(
+            description =
+                "Union triée des permissions des Profils du compte, au format module /"
+                    + " fonctionnalité / action.",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+        List<EffectivePermissionResponse> effectivePermissions,
+    @Schema(
+            description =
+                "Métadonnées d'affichage trilingues et couleur de chaque Profil du compte.",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+        List<ProfileDetailsResponse> profileDetails) {
 
   static MyProfileResponse from(MyProfile profile) {
     return new MyProfileResponse(
@@ -58,6 +69,8 @@ public record MyProfileResponse(
         profile.phone(),
         profile.pendingEmail(),
         profile.pendingEmailExpiresAt(),
-        List.copyOf(profile.profiles()));
+        List.copyOf(profile.profiles()),
+        profile.effectivePermissions().stream().map(EffectivePermissionResponse::from).toList(),
+        profile.profileDetails().stream().map(ProfileDetailsResponse::from).toList());
   }
 }

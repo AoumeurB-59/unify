@@ -27,12 +27,14 @@ class AssignProfileUseCaseTest {
   private static final String ACCOUNT_SUBJECT = "subject-account";
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
+  private final FakeProfileRepository profiles = FakeProfileRepository.withBuiltIns();
   private final FakeIdentityProvider identityProvider = new FakeIdentityProvider();
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final List<Permission> requiredPermissions = new ArrayList<>();
   private final AssignProfileUseCase useCase =
       new AssignProfileUseCase(
           accounts,
+          profiles,
           identityProvider,
           requiredPermissions::add,
           () -> Optional.of(ADMIN_SUBJECT),
@@ -150,7 +152,12 @@ class AssignProfileUseCaseTest {
         };
     AssignProfileUseCase denied =
         new AssignProfileUseCase(
-            accounts, identityProvider, denying, () -> Optional.of(ADMIN_SUBJECT), auditLog);
+            accounts,
+            profiles,
+            identityProvider,
+            denying,
+            () -> Optional.of(ADMIN_SUBJECT),
+            auditLog);
 
     assertThatThrownBy(() -> denied.assign(PERSON_ID, Profile.ADMINISTRATEUR))
         .isInstanceOf(AccessDeniedException.class);
@@ -163,7 +170,7 @@ class AssignProfileUseCaseTest {
   void refusesWhenNoActorIsAuthenticatedAfterAuthorization() {
     AssignProfileUseCase anonymous =
         new AssignProfileUseCase(
-            accounts, identityProvider, permission -> {}, Optional::empty, auditLog);
+            accounts, profiles, identityProvider, permission -> {}, Optional::empty, auditLog);
 
     assertThatThrownBy(() -> anonymous.assign(PERSON_ID, Profile.PARENT_RESPONSABLE_LEGAL))
         .isInstanceOf(IllegalStateException.class);

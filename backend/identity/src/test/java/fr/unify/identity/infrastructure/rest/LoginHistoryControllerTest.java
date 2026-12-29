@@ -169,7 +169,12 @@ class LoginHistoryControllerTest {
           }
 
           @Override
-          public Optional<UserAccount> findAnyByProfile(Profile profile) {
+          public java.util.Map<String, Long> countAccountsByProfile() {
+            return java.util.Map.of();
+          }
+
+          @Override
+          public Optional<UserAccount> findAnyByProfile(String profile) {
             return Optional.empty();
           }
         };

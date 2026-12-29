@@ -18,6 +18,8 @@ public class UpdateMyPersonUseCase {
 
   private final CurrentSubjectPort currentSubject;
   private final UserAccountRepository accounts;
+  private final ProfileRepository profiles;
+  private final PermissionMatrixRepository permissions;
   private final PersonProfileUpdatePort personUpdater;
   private final AuditLogRecorder auditLog;
   private final AcceptPendingInvitationUseCase acceptPendingInvitation;
@@ -26,12 +28,16 @@ public class UpdateMyPersonUseCase {
   public UpdateMyPersonUseCase(
       CurrentSubjectPort currentSubject,
       UserAccountRepository accounts,
+      ProfileRepository profiles,
+      PermissionMatrixRepository permissions,
       PersonProfileUpdatePort personUpdater,
       AuditLogRecorder auditLog,
       AcceptPendingInvitationUseCase acceptPendingInvitation,
       PendingEmailChangeLookup pendingEmailChanges) {
     this.currentSubject = Objects.requireNonNull(currentSubject, "currentSubject");
     this.accounts = Objects.requireNonNull(accounts, "accounts");
+    this.profiles = Objects.requireNonNull(profiles, "profiles");
+    this.permissions = Objects.requireNonNull(permissions, "permissions");
     this.personUpdater = Objects.requireNonNull(personUpdater, "personUpdater");
     this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
     this.acceptPendingInvitation =
@@ -63,15 +69,6 @@ public class UpdateMyPersonUseCase {
     }
     PersonSummary person = result.person();
     Optional<PendingEmailChange> pending = pendingEmailChanges.find(account.personId());
-    return new MyProfile(
-        person.id(),
-        person.lastName(),
-        person.firstName(),
-        person.birthDate(),
-        person.email(),
-        person.phone(),
-        pending.map(PendingEmailChange::pendingEmail).orElse(null),
-        pending.map(PendingEmailChange::pendingEmailExpiresAt).orElse(null),
-        resolved.profiles());
+    return MyProfileAssembler.assemble(resolved, person, pending, profiles, permissions);
   }
 }

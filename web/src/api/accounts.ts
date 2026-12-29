@@ -1,5 +1,5 @@
 import { apiConfig, type FetchLike } from './config';
-import { PROFILE_CODES, type ProfileCode } from './profile';
+import type { ProfileCode } from './profile';
 
 export type { FetchLike } from './config';
 
@@ -82,11 +82,18 @@ function parseEnum<T extends string>(value: unknown, allowed: readonly T[]): T {
   return value as T;
 }
 
+function parseProfileCode(value: unknown): ProfileCode {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw invalidResponse();
+  }
+  return value;
+}
+
 function parseProfiles(value: unknown): ProfileCode[] {
   if (!Array.isArray(value)) {
     throw invalidResponse();
   }
-  return (value as unknown[]).map((item) => parseEnum(item, PROFILE_CODES));
+  return (value as unknown[]).map((item) => parseProfileCode(item));
 }
 
 export function parseUserAccount(value: unknown): UserAccount {

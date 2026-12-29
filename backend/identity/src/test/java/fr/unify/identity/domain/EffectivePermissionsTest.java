@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import fr.unify.shared.domain.Permission;
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -14,14 +13,14 @@ class EffectivePermissionsTest {
 
   @Test
   void unionsPermissionsOfAllProfilesWithoutDuplicates() {
-    Map<Profile, Set<Permission>> matrix =
+    Map<String, Set<Permission>> matrix =
         Map.of(
             Profile.ADMINISTRATEUR, Set.of(IdentityPermissions.ACCOUNT_READ),
             Profile.INTERVENANT,
                 Set.of(IdentityPermissions.ACCOUNT_READ, IdentityPermissions.ACCOUNT_UPDATE));
 
     Set<Permission> effective =
-        EffectivePermissions.union(EnumSet.of(Profile.ADMINISTRATEUR, Profile.INTERVENANT), matrix);
+        EffectivePermissions.union(Set.of(Profile.ADMINISTRATEUR, Profile.INTERVENANT), matrix);
 
     assertThat(effective)
         .containsExactlyInAnyOrder(
@@ -32,7 +31,7 @@ class EffectivePermissionsTest {
   void grantsNothingToProfilesWithoutPermissions() {
     assertThat(
             EffectivePermissions.union(
-                EnumSet.of(Profile.ELEVE_ADHERENT, Profile.PARENT_RESPONSABLE_LEGAL), Map.of()))
+                Set.of(Profile.ELEVE_ADHERENT, Profile.PARENT_RESPONSABLE_LEGAL), Map.of()))
         .isEmpty();
   }
 
@@ -40,10 +39,9 @@ class EffectivePermissionsTest {
   void keepsPermissionsScopedToTheirModule() {
     Permission personRead =
         new Permission("person", "person", fr.unify.shared.domain.PermissionAction.READ);
-    Map<Profile, Set<Permission>> matrix = Map.of(Profile.ADMINISTRATEUR, Set.of(personRead));
+    Map<String, Set<Permission>> matrix = Map.of(Profile.ADMINISTRATEUR, Set.of(personRead));
 
-    Set<Permission> effective =
-        EffectivePermissions.union(EnumSet.of(Profile.ADMINISTRATEUR), matrix);
+    Set<Permission> effective = EffectivePermissions.union(Set.of(Profile.ADMINISTRATEUR), matrix);
 
     assertThat(effective).contains(personRead);
     assertThat(effective)
@@ -55,7 +53,7 @@ class EffectivePermissionsTest {
   void ignoresNullProfilesAndNullPermissionEntries() {
     Permission personRead =
         new Permission("person", "person", fr.unify.shared.domain.PermissionAction.READ);
-    Map<Profile, Set<Permission>> matrix =
+    Map<String, Set<Permission>> matrix =
         Map.of(Profile.ADMINISTRATEUR, new java.util.HashSet<>(Arrays.asList(personRead, null)));
 
     assertThat(EffectivePermissions.union(Arrays.asList(Profile.ADMINISTRATEUR, null), matrix))

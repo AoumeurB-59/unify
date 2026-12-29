@@ -17,13 +17,11 @@ import fr.unify.person.domain.PersonPermissions;
 import fr.unify.shared.application.AccessDeniedException;
 import fr.unify.shared.domain.Permission;
 import java.time.LocalDate;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -223,7 +221,7 @@ class IdentityIntegrationTest extends SharedIntegrationTest {
             "select profile, module, feature, action from profile_permissions");
     Set<Permission> seeded = new HashSet<>();
     for (Map<String, Object> row : rows) {
-      assertThat(row.get("profile")).isEqualTo(Profile.ADMINISTRATEUR.name());
+      assertThat(row.get("profile")).isEqualTo(Profile.ADMINISTRATEUR);
       seeded.add(
           new Permission(
               (String) row.get("module"),
@@ -234,8 +232,8 @@ class IdentityIntegrationTest extends SharedIntegrationTest {
     assertThat(seeded).containsExactlyInAnyOrderElementsOf(catalog);
     assertThat(seeded).hasSameSizeAs(catalog);
 
-    Map<Profile, Set<Permission>> matrix =
-        permissionMatrixRepository.findPermissionsByProfile(EnumSet.allOf(Profile.class));
+    Map<String, Set<Permission>> matrix =
+        permissionMatrixRepository.findPermissionsByProfile(Profile.CANONICAL_CODES);
     assertThat(matrix).containsOnlyKeys(Profile.ADMINISTRATEUR);
     assertThat(matrix.get(Profile.ADMINISTRATEUR)).containsExactlyInAnyOrderElementsOf(catalog);
   }
@@ -270,6 +268,20 @@ class IdentityIntegrationTest extends SharedIntegrationTest {
     assertThat(body.path("email").asString()).isEqualTo("marie.dupont@example.test");
     assertThat(body.path("profiles").toString())
         .isEqualTo("[\"ADMINISTRATEUR\",\"ELEVE_ADHERENT\",\"PARENT_RESPONSABLE_LEGAL\"]");
+    assertThat(body.path("effectivePermissions").size()).isEqualTo(17);
+    assertThat(body.path("effectivePermissions").toString())
+        .contains(
+            "{\"module\":\"identity\",\"feature\":\"profile\",\"action\":\"READ\"}",
+            "{\"module\":\"person\",\"feature\":\"person\",\"action\":\"UPDATE\"}");
+    assertThat(body.path("profileDetails").size()).isEqualTo(3);
+    JsonNode adminDetails = body.path("profileDetails").get(0);
+    assertThat(adminDetails.path("code").asString()).isEqualTo("ADMINISTRATEUR");
+    assertThat(adminDetails.path("nameFr").asString()).isEqualTo("Administrateur");
+    assertThat(adminDetails.path("nameAr").asString()).isEqualTo("مسؤول");
+    assertThat(adminDetails.path("nameEn").asString()).isEqualTo("Administrator");
+    assertThat(adminDetails.path("color").asString()).isEqualTo("primary");
+    assertThat(body.path("profileDetails").get(2).path("code").asString())
+        .isEqualTo("PARENT_RESPONSABLE_LEGAL");
   }
 
   @Test
@@ -320,29 +332,16 @@ class IdentityIntegrationTest extends SharedIntegrationTest {
     assertThat(
             document.path("paths").path("/api/v1/persons").path("get").path("responses").has("403"))
         .isTrue();
-    Set<String> profileValues =
-        new HashSet<>(
-            document
-                .path("components")
-                .path("schemas")
-                .path("MyProfileResponse")
-                .path("properties")
-                .path("profiles")
-                .path("items")
-                .path("enum")
-                .valueStream()
-                .map(JsonNode::asString)
-                .collect(Collectors.toSet()));
-    assertThat(profileValues)
-        .containsExactlyInAnyOrder(
-            "ADMINISTRATEUR",
-            "PERSONNEL_ADMINISTRATIF",
-            "INTERVENANT",
-            "ELEVE_ADHERENT",
-            "PARENT_RESPONSABLE_LEGAL");
+    JsonNode myProfileProperties =
+        document.path("components").path("schemas").path("MyProfileResponse").path("properties");
+    assertThat(myProfileProperties.has("effectivePermissions")).isTrue();
+    assertThat(myProfileProperties.has("profileDetails")).isTrue();
+    assertThat(myProfileProperties.path("profiles").path("items").has("enum")).isFalse();
+    assertThat(myProfileProperties.path("profiles").path("items").path("type").asString())
+        .isEqualTo("string");
   }
 
-  private UserAccount createAccount(UUID personId, String subject, Set<Profile> profiles) {
+  private UserAccount createAccount(UUID personId, String subject, Set<String> profiles) {
     return userAccountRepository.save(UserAccount.create(personId, subject, profiles));
   }
 

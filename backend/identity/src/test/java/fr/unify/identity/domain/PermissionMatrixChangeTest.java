@@ -81,7 +81,7 @@ class PermissionMatrixChangeTest {
   }
 
   private static PermissionMatrixChange create(
-      UUID id, String actor, String personPseudonym, Profile profile, Permission permission) {
+      UUID id, String actor, String personPseudonym, String profile, Permission permission) {
     return create(id, actor, personPseudonym, profile, permission, false, true);
   }
 
@@ -89,7 +89,7 @@ class PermissionMatrixChangeTest {
       UUID id,
       String actor,
       String personPseudonym,
-      Profile profile,
+      String profile,
       Permission permission,
       boolean grantedBefore,
       boolean grantedAfter) {

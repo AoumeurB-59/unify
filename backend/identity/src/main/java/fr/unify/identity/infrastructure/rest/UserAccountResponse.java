@@ -2,7 +2,6 @@ package fr.unify.identity.infrastructure.rest;
 
 import fr.unify.identity.domain.AccountStatus;
 import fr.unify.identity.domain.InvitationStatus;
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -22,10 +21,10 @@ public record UserAccountResponse(
         InvitationStatus invitationStatus,
     @Schema(
             description =
-                "Profils attribués au compte, triés ; inclut toujours le Profil self-service"
-                    + " Élève / Adhérent.",
+                "Codes des Profils attribués au compte, triés ; inclut toujours le Profil"
+                    + " self-service Élève / Adhérent.",
             requiredMode = Schema.RequiredMode.REQUIRED)
-        List<Profile> profiles,
+        List<String> profiles,
     @Schema(
             format = "date-time",
             description = "Date/heure de création du compte (UTC).",

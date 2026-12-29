@@ -222,8 +222,8 @@ class SecurityIntegrationTest extends SharedIntegrationTest {
     assertError(get("/api/v1/audit-log?eventType=INCONNU", adminToken), 400, "INVALID_REQUEST");
     assertError(
         get("/api/v1/permission-matrix/profiles/INCONNU/effective-permissions", adminToken),
-        400,
-        "INVALID_REQUEST");
+        404,
+        "PROFILE_NOT_FOUND");
     assertError(post("/api/v1/persons", adminToken, "{"), 400, "INVALID_REQUEST");
 
     EntityExchangeResult<String> invalidPeriod =
@@ -394,7 +394,7 @@ class SecurityIntegrationTest extends SharedIntegrationTest {
   }
 
   private UUID saveAccount(
-      String email, String lastName, String firstName, String subject, Set<Profile> profiles) {
+      String email, String lastName, String firstName, String subject, Set<String> profiles) {
     Person person =
         personRepository.save(
             Person.create(lastName, firstName, LocalDate.of(1990, 1, 1), email, null));

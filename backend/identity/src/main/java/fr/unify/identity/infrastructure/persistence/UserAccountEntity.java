@@ -2,7 +2,6 @@ package fr.unify.identity.infrastructure.persistence;
 
 import fr.unify.identity.domain.AccountStatus;
 import fr.unify.identity.domain.InvitationStatus;
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -54,8 +53,7 @@ class UserAccountEntity {
       name = "user_account_profiles",
       joinColumns = @JoinColumn(name = "user_account_id"))
   @Column(name = "profile", nullable = false, length = 50)
-  @Enumerated(EnumType.STRING)
-  private Set<Profile> profiles = new HashSet<>();
+  private Set<String> profiles = new HashSet<>();
 
   protected UserAccountEntity() {
     // Requis par Hibernate.
@@ -68,7 +66,7 @@ class UserAccountEntity {
       AccountStatus status,
       InvitationStatus invitationStatus,
       Instant createdAt,
-      Set<Profile> profiles) {
+      Set<String> profiles) {
     this.id = id;
     this.personId = personId;
     this.subject = subject;

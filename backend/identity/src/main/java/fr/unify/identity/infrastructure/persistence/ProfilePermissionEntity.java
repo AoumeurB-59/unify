@@ -1,6 +1,5 @@
 package fr.unify.identity.infrastructure.persistence;
 
-import fr.unify.identity.domain.Profile;
 import fr.unify.shared.domain.Permission;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
@@ -21,7 +20,7 @@ class ProfilePermissionEntity {
     this.id = id;
   }
 
-  Profile profile() {
+  String profile() {
     return id.getProfile();
   }
 

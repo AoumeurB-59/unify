@@ -24,6 +24,7 @@ import fr.unify.identity.application.PersonProfileAnonymizedException;
 import fr.unify.identity.application.PersonProfileValidationException;
 import fr.unify.identity.application.ProfileAlreadyAssignedException;
 import fr.unify.identity.application.ProfileNotAssignedException;
+import fr.unify.identity.application.ProfileNotFoundException;
 import fr.unify.identity.application.SelfServiceProfileRequiredException;
 import fr.unify.identity.application.ThemeDefaultException;
 import fr.unify.identity.application.ThemeLabelAlreadyExistsException;
@@ -52,6 +53,7 @@ public class IdentityExceptionHandler {
   public static final String IDENTITY_PROVIDER_UNAVAILABLE = "IDENTITY_PROVIDER_UNAVAILABLE";
   public static final String PROFILE_ALREADY_ASSIGNED = "PROFILE_ALREADY_ASSIGNED";
   public static final String PROFILE_NOT_ASSIGNED = "PROFILE_NOT_ASSIGNED";
+  public static final String PROFILE_NOT_FOUND = "PROFILE_NOT_FOUND";
   public static final String SELF_SERVICE_PROFILE_REQUIRED = "SELF_SERVICE_PROFILE_REQUIRED";
   public static final String ACCOUNT_ALREADY_DISABLED = "ACCOUNT_ALREADY_DISABLED";
   public static final String ACCOUNT_ALREADY_ACTIVE = "ACCOUNT_ALREADY_ACTIVE";
@@ -126,6 +128,12 @@ public class IdentityExceptionHandler {
         exception.errors().stream()
             .map(error -> new ApiError.FieldError(error.field(), error.code()))
             .toList());
+  }
+
+  @ExceptionHandler(ProfileNotFoundException.class)
+  ResponseEntity<ApiError> handleProfileNotFound(ProfileNotFoundException exception) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(ApiError.of(PROFILE_NOT_FOUND, "Profil introuvable."));
   }
 
   @ExceptionHandler(ProfileAlreadyAssignedException.class)

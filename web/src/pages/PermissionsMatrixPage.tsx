@@ -27,8 +27,9 @@ import {
   type PermissionTarget,
   type ProfilePermissions,
 } from '../api/permissions';
-import { PROFILE_LABEL_KEYS, type ProfileCode } from '../api/profile';
+import type { ProfileApi, ProfileCode, ProfileDetails } from '../api/profile';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ProfileBadge } from '../components/ProfileBadges';
 import { formatDateTime, formatPersonName } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
 import type { TranslationKey, TranslationParams } from '../i18n/translations';
@@ -39,6 +40,7 @@ import {
   type PermissionLoadErrorReason,
 } from '../permissions/errors';
 import { permissionLabel, samePermission } from '../permissions/labels';
+import { indexProfiles, profileLabel, type ProfileMetadataByCode } from '../profiles/metadata';
 
 const HISTORY_TABLE_ID = 'permissions-history-title';
 const MATRIX_TABLE_ID = 'permissions-matrix-title';
@@ -60,7 +62,7 @@ const DIALOG_KEYS: Record<
 
 type MatrixState =
   | { status: 'loading' }
-  | { status: 'ready'; matrix: PermissionMatrix }
+  | { status: 'ready'; matrix: PermissionMatrix; profileDetails: readonly ProfileDetails[] }
   | { status: 'error'; reason: PermissionLoadErrorReason };
 
 type HistoryState =
@@ -81,10 +83,17 @@ interface Feedback {
 
 interface PermissionsMatrixPageProps {
   permissionApi: PermissionMatrixApi;
+  profileApi: ProfileApi;
   accessToken: string;
 }
 
-function EffectivePermissionsSection({ profiles }: { profiles: ProfilePermissions[] }) {
+function EffectivePermissionsSection({
+  profiles,
+  metadataByCode,
+}: {
+  profiles: ProfilePermissions[];
+  metadataByCode: ProfileMetadataByCode;
+}) {
   const { t } = useI18n();
   return (
     <section className="space-y-3" aria-labelledby={EFFECTIVE_TABLE_ID}>
@@ -101,7 +110,10 @@ function EffectivePermissionsSection({ profiles }: { profiles: ProfilePermission
               aria-labelledby={headingId}
             >
               <h4 id={headingId} className="m-0">
-                {t(PROFILE_LABEL_KEYS[profilePermissions.profile])}
+                <ProfileBadge
+                  code={profilePermissions.profile}
+                  metadata={metadataByCode.get(profilePermissions.profile)}
+                />
               </h4>
               {profilePermissions.effectivePermissions.length === 0 ? (
                 <p className="m-0 text-sm text-muted-foreground">{t('permissions.noEffective')}</p>
@@ -126,6 +138,7 @@ interface PermissionCellProps {
   permission: Permission;
   profile: ProfileCode;
   profilePermissions: ProfilePermissions;
+  metadataByCode: ProfileMetadataByCode;
   onRequestChange: (change: PendingChange) => void;
 }
 
@@ -133,12 +146,13 @@ function PermissionCell({
   permission,
   profile,
   profilePermissions,
+  metadataByCode,
   onRequestChange,
 }: PermissionCellProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const granted = profilePermissions.permissions.some((item) => samePermission(item, permission));
   const label = permissionLabel(t, permission);
-  const profileLabel = t(PROFILE_LABEL_KEYS[profile]);
+  const profileName = profileLabel(metadataByCode, profile, language);
 
   if (!granted) {
     return (
@@ -150,7 +164,7 @@ function PermissionCell({
             size="sm"
             aria-label={t('permissions.grantAction', {
               permission: label,
-              profile: profileLabel,
+              profile: profileName,
             })}
             onClick={() => {
               onRequestChange({ profile, permission, action: 'grant' });
@@ -174,7 +188,7 @@ function PermissionCell({
             size="sm"
             aria-label={t('permissions.revokeAction', {
               permission: label,
-              profile: profileLabel,
+              profile: profileName,
             })}
             onClick={() => {
               onRequestChange({ profile, permission, action: 'revoke' });
@@ -190,10 +204,15 @@ function PermissionCell({
 
 interface PermissionMatrixTableProps {
   matrix: PermissionMatrix;
+  metadataByCode: ProfileMetadataByCode;
   onRequestChange: (change: PendingChange) => void;
 }
 
-function PermissionMatrixTable({ matrix, onRequestChange }: PermissionMatrixTableProps) {
+function PermissionMatrixTable({
+  matrix,
+  metadataByCode,
+  onRequestChange,
+}: PermissionMatrixTableProps) {
   const { t } = useI18n();
   if (matrix.catalog.length === 0) {
     return <EmptyState icon={<KeyRoundIcon />} title={t('permissions.emptyCatalog')} />;
@@ -206,7 +225,10 @@ function PermissionMatrixTable({ matrix, onRequestChange }: PermissionMatrixTabl
           <TableHead scope="col">{t('permissions.columnPermission')}</TableHead>
           {matrix.profiles.map((profilePermissions) => (
             <TableHead key={profilePermissions.profile} scope="col">
-              {t(PROFILE_LABEL_KEYS[profilePermissions.profile])}
+              <ProfileBadge
+                code={profilePermissions.profile}
+                metadata={metadataByCode.get(profilePermissions.profile)}
+              />
             </TableHead>
           ))}
         </TableRow>
@@ -233,6 +255,7 @@ function PermissionMatrixTable({ matrix, onRequestChange }: PermissionMatrixTabl
                   permission={permission}
                   profile={profilePermissions.profile}
                   profilePermissions={profilePermissions}
+                  metadataByCode={metadataByCode}
                   onRequestChange={onRequestChange}
                 />
               ))}
@@ -255,12 +278,13 @@ function GrantBadge({ granted }: { granted: boolean }) {
 
 interface HistoryTableProps {
   page: PermissionMatrixChangePage;
+  metadataByCode: ProfileMetadataByCode;
   onPrevious: () => void;
   onNext: () => void;
 }
 
-function HistoryTable({ page, onPrevious, onNext }: HistoryTableProps) {
-  const { t } = useI18n();
+function HistoryTable({ page, metadataByCode, onPrevious, onNext }: HistoryTableProps) {
+  const { t, language } = useI18n();
   if (page.items.length === 0) {
     return <EmptyState icon={<HistoryIcon />} title={t('permissions.historyEmpty')} />;
   }
@@ -286,7 +310,7 @@ function HistoryTable({ page, onPrevious, onNext }: HistoryTableProps) {
     {
       key: 'profile',
       header: t('permissions.historyColumnProfile'),
-      cell: (change) => t(PROFILE_LABEL_KEYS[change.profile]),
+      cell: (change) => profileLabel(metadataByCode, change.profile, language),
     },
     {
       key: 'permission',
@@ -344,12 +368,19 @@ function HistoryTable({ page, onPrevious, onNext }: HistoryTableProps) {
 
 interface HistorySectionProps {
   state: HistoryState;
+  metadataByCode: ProfileMetadataByCode;
   onRetry: () => void;
   onPrevious: () => void;
   onNext: () => void;
 }
 
-function HistorySection({ state, onRetry, onPrevious, onNext }: HistorySectionProps) {
+function HistorySection({
+  state,
+  metadataByCode,
+  onRetry,
+  onPrevious,
+  onNext,
+}: HistorySectionProps) {
   const { t } = useI18n();
   let content;
   if (state.status === 'loading') {
@@ -363,7 +394,14 @@ function HistorySection({ state, onRetry, onPrevious, onNext }: HistorySectionPr
         <ErrorPanel message={message} />
       );
   } else {
-    content = <HistoryTable page={state.page} onPrevious={onPrevious} onNext={onNext} />;
+    content = (
+      <HistoryTable
+        page={state.page}
+        metadataByCode={metadataByCode}
+        onPrevious={onPrevious}
+        onNext={onNext}
+      />
+    );
   }
   return (
     <section className="space-y-3" aria-labelledby={HISTORY_TABLE_ID}>
@@ -377,6 +415,7 @@ function HistorySection({ state, onRetry, onPrevious, onNext }: HistorySectionPr
 
 interface PermissionConfirmDialogProps {
   change: PendingChange;
+  metadataByCode: ProfileMetadataByCode;
   submitting: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -384,18 +423,19 @@ interface PermissionConfirmDialogProps {
 
 function PermissionConfirmDialog({
   change,
+  metadataByCode,
   submitting,
   onConfirm,
   onCancel,
 }: PermissionConfirmDialogProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const copy = DIALOG_KEYS[change.action];
   return (
     <ConfirmDialog
       title={t(copy.title)}
       message={t(copy.message, {
         permission: permissionLabel(t, change.permission),
-        profile: t(PROFILE_LABEL_KEYS[change.profile]),
+        profile: profileLabel(metadataByCode, change.profile, language),
       })}
       confirmLabel={t('permissions.dialog.confirm')}
       cancelLabel={t('permissions.dialog.cancel')}
@@ -418,8 +458,12 @@ function replaceProfilePermissions(
   };
 }
 
-export function PermissionsMatrixPage({ permissionApi, accessToken }: PermissionsMatrixPageProps) {
-  const { t } = useI18n();
+export function PermissionsMatrixPage({
+  permissionApi,
+  profileApi,
+  accessToken,
+}: PermissionsMatrixPageProps) {
+  const { t, language } = useI18n();
   const [matrixState, setMatrixState] = useState<MatrixState>({ status: 'loading' });
   const [matrixAttempt, setMatrixAttempt] = useState(0);
   const [historyState, setHistoryState] = useState<HistoryState>({ status: 'loading' });
@@ -429,15 +473,21 @@ export function PermissionsMatrixPage({ permissionApi, accessToken }: Permission
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<Feedback | null>(null);
   const [mutationError, setMutationError] = useState<TranslationKey | null>(null);
+  const metadataByCode = indexProfiles(
+    matrixState.status === 'ready' ? matrixState.profileDetails : [],
+  );
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadMatrix() {
       try {
-        const matrix = await permissionApi.getMatrix(accessToken);
+        const [matrix, profileDetails] = await Promise.all([
+          permissionApi.getMatrix(accessToken),
+          profileApi.listProfiles(accessToken).catch(() => [] as ProfileDetails[]),
+        ]);
         if (!cancelled) {
-          setMatrixState({ status: 'ready', matrix });
+          setMatrixState({ status: 'ready', matrix, profileDetails });
         }
       } catch (error) {
         if (!cancelled) {
@@ -450,7 +500,7 @@ export function PermissionsMatrixPage({ permissionApi, accessToken }: Permission
     return () => {
       cancelled = true;
     };
-  }, [accessToken, matrixAttempt, permissionApi]);
+  }, [accessToken, matrixAttempt, permissionApi, profileApi]);
 
   useEffect(() => {
     let cancelled = false;
@@ -529,14 +579,18 @@ export function PermissionsMatrixPage({ permissionApi, accessToken }: Permission
           : await permissionApi.revokePermission(accessToken, change.profile, target);
       setMatrixState((current) =>
         current.status === 'ready'
-          ? { status: 'ready', matrix: replaceProfilePermissions(current.matrix, result) }
+          ? {
+              status: 'ready',
+              matrix: replaceProfilePermissions(current.matrix, result),
+              profileDetails: current.profileDetails,
+            }
           : current,
       );
-      const profileLabel = t(PROFILE_LABEL_KEYS[change.profile]);
+      const profileName = profileLabel(metadataByCode, change.profile, language);
       setSuccess({
         key:
           change.action === 'grant' ? 'permissions.success.granted' : 'permissions.success.revoked',
-        params: { profile: profileLabel },
+        params: { profile: profileName },
       });
       setPending(null);
       setHistoryPage(0);
@@ -577,7 +631,10 @@ export function PermissionsMatrixPage({ permissionApi, accessToken }: Permission
             <AlertDescription>{t(mutationError)}</AlertDescription>
           </Alert>
         )}
-        <EffectivePermissionsSection profiles={matrixState.matrix.profiles} />
+        <EffectivePermissionsSection
+          profiles={matrixState.matrix.profiles}
+          metadataByCode={metadataByCode}
+        />
         <section className="space-y-3" aria-labelledby={MATRIX_TABLE_ID}>
           <h3 id={MATRIX_TABLE_ID} className="m-0">
             {t('permissions.matrixTitle')}
@@ -585,11 +642,13 @@ export function PermissionsMatrixPage({ permissionApi, accessToken }: Permission
           <p className="m-0 text-sm text-muted-foreground">{t('permissions.lockedHint')}</p>
           <PermissionMatrixTable
             matrix={matrixState.matrix}
+            metadataByCode={metadataByCode}
             onRequestChange={handleRequestChange}
           />
         </section>
         <HistorySection
           state={historyState}
+          metadataByCode={metadataByCode}
           onRetry={handleRetryHistory}
           onPrevious={handlePreviousHistory}
           onNext={handleNextHistory}
@@ -597,6 +656,7 @@ export function PermissionsMatrixPage({ permissionApi, accessToken }: Permission
         {pending !== null && (
           <PermissionConfirmDialog
             change={pending}
+            metadataByCode={metadataByCode}
             submitting={submitting}
             onConfirm={() => {
               void handleConfirmChange();

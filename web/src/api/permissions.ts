@@ -1,5 +1,5 @@
 import { apiConfig, type FetchLike } from './config';
-import { PROFILE_CODES, type ProfileCode } from './profile';
+import type { ProfileCode } from './profile';
 
 export type { FetchLike } from './config';
 
@@ -175,10 +175,10 @@ function parsePermissionAction(value: unknown): PermissionAction {
 }
 
 function parseProfileCode(value: unknown): ProfileCode {
-  if (typeof value !== 'string' || !(PROFILE_CODES as readonly string[]).includes(value)) {
+  if (typeof value !== 'string' || value.trim().length === 0) {
     throw invalidResponse();
   }
-  return value as ProfileCode;
+  return value;
 }
 
 export function parsePermission(value: unknown): Permission {

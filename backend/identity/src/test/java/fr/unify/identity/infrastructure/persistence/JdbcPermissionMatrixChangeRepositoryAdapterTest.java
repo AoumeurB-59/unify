@@ -145,7 +145,7 @@ class JdbcPermissionMatrixChangeRepositoryAdapterTest {
   }
 
   private static PermissionMatrixChange append(
-      Instant occurredAt, Profile profile, Permission permission, boolean before, boolean after) {
+      Instant occurredAt, String profile, Permission permission, boolean before, boolean after) {
     return adapter.append(
         PermissionMatrixChange.create(
             UUID.randomUUID(),

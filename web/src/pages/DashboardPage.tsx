@@ -12,7 +12,11 @@ import { useI18n } from '../i18n/I18nProvider';
 export function DashboardPage({ profile }: { profile: UserProfile }) {
   const { t } = useI18n();
   const now = new Date();
-  const sections = dashboardSections(profile.profiles);
+  const profileCodes =
+    profile.profileDetails.length > 0
+      ? profile.profileDetails.map((details) => details.code)
+      : profile.profiles;
+  const sections = dashboardSections(profileCodes);
 
   return (
     <div className="space-y-6">
@@ -44,7 +48,11 @@ export function DashboardPage({ profile }: { profile: UserProfile }) {
         </h3>
         <Card>
           <CardContent>
-            <ProfileBadges profiles={profile.profiles} label={t('dashboard.profilesTitle')} />
+            <ProfileBadges
+              profiles={profile.profiles}
+              profileDetails={profile.profileDetails}
+              label={t('dashboard.profilesTitle')}
+            />
           </CardContent>
         </Card>
       </section>

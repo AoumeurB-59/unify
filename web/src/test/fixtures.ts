@@ -17,8 +17,114 @@ import type {
   ProfilePermissions,
 } from '../api/permissions';
 import type { Person, PersonApi, PersonPage } from '../api/persons';
-import type { ProfileApi, UserProfile } from '../api/profile';
+import type {
+  EffectivePermission,
+  ProfileApi,
+  ProfileCatalogEntry,
+  ProfileDetails,
+  UserProfile,
+} from '../api/profile';
 import type { AuthClient, AuthenticatedUser } from '../auth/authClient';
+
+export function makeProfileDetails(overrides: Partial<ProfileDetails> = {}): ProfileDetails {
+  return {
+    code: 'ADMINISTRATEUR',
+    nameFr: 'Administrateur',
+    nameAr: 'مسؤول',
+    nameEn: 'Administrator',
+    descriptionFr: null,
+    descriptionAr: null,
+    descriptionEn: null,
+    color: 'primary',
+    ...overrides,
+  };
+}
+
+export const TEST_PROFILE_CATALOG: ProfileCatalogEntry[] = [
+  {
+    ...makeProfileDetails(),
+    mfaRequired: true,
+    builtIn: true,
+    immutable: true,
+    accountCount: 2,
+  },
+  {
+    ...makeProfileDetails({
+      code: 'PERSONNEL_ADMINISTRATIF',
+      nameFr: 'Personnel administratif',
+      nameAr: 'الطاقم الإداري',
+      nameEn: 'Administrative staff',
+      color: 'warning',
+    }),
+    mfaRequired: true,
+    builtIn: true,
+    immutable: false,
+    accountCount: 1,
+  },
+  {
+    ...makeProfileDetails({
+      code: 'INTERVENANT',
+      nameFr: 'Intervenant',
+      nameAr: 'متدخل',
+      nameEn: 'Instructor',
+      color: 'info',
+    }),
+    mfaRequired: false,
+    builtIn: true,
+    immutable: false,
+    accountCount: 1,
+  },
+  {
+    ...makeProfileDetails({
+      code: 'ELEVE_ADHERENT',
+      nameFr: 'Élève / Adhérent',
+      nameAr: 'تلميذ / منخرط',
+      nameEn: 'Student / Member',
+      color: 'success',
+    }),
+    mfaRequired: false,
+    builtIn: true,
+    immutable: false,
+    accountCount: 3,
+  },
+  {
+    ...makeProfileDetails({
+      code: 'PARENT_RESPONSABLE_LEGAL',
+      nameFr: 'Parent / Responsable légal',
+      nameAr: 'ولي الأمر / المسؤول القانوني',
+      nameEn: 'Parent / Legal guardian',
+      color: 'danger',
+    }),
+    mfaRequired: false,
+    builtIn: true,
+    immutable: false,
+    accountCount: 1,
+  },
+];
+
+export function profileDetailsFor(codes: readonly string[]): ProfileDetails[] {
+  const byCode = new Map(TEST_PROFILE_CATALOG.map((entry) => [entry.code, entry]));
+  return codes
+    .map((code) => byCode.get(code))
+    .filter((entry): entry is ProfileCatalogEntry => entry !== undefined)
+    .map((entry) => ({
+      code: entry.code,
+      nameFr: entry.nameFr,
+      nameAr: entry.nameAr,
+      nameEn: entry.nameEn,
+      descriptionFr: entry.descriptionFr,
+      descriptionAr: entry.descriptionAr,
+      descriptionEn: entry.descriptionEn,
+      color: entry.color,
+    }));
+}
+
+export const TEST_EFFECTIVE_PERMISSIONS: EffectivePermission[] = [
+  { module: 'identity', feature: 'account', action: 'READ' },
+  { module: 'identity', feature: 'permission-matrix', action: 'READ' },
+  { module: 'identity', feature: 'profile', action: 'READ' },
+  { module: 'person', feature: 'person', action: 'READ' },
+];
 
 export const TEST_PROFILE: UserProfile = {
   personId: '00000000-0000-0000-0000-000000000001',
@@ -30,10 +136,18 @@ export const TEST_PROFILE: UserProfile = {
   pendingEmail: null,
   pendingEmailExpiresAt: null,
   profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
+  effectivePermissions: TEST_EFFECTIVE_PERMISSIONS,
+  profileDetails: profileDetailsFor(['ADMINISTRATEUR', 'ELEVE_ADHERENT']),
 };
 
 export function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
-  return { ...TEST_PROFILE, ...overrides };
+  const profiles = overrides.profiles ?? TEST_PROFILE.profiles;
+  return {
+    ...TEST_PROFILE,
+    ...overrides,
+    profiles,
+    profileDetails: overrides.profileDetails ?? profileDetailsFor(profiles),
+  };
 }
 
 export const TEST_USER: AuthenticatedUser = {
@@ -79,6 +193,7 @@ export function makeProfileApi(profile: UserProfile = TEST_PROFILE): ProfileApi 
     ),
     cancelEmailChange: vi.fn(() => Promise.resolve()),
     confirmEmailChange: vi.fn(() => Promise.resolve()),
+    listProfiles: vi.fn<ProfileApi['listProfiles']>().mockResolvedValue(TEST_PROFILE_CATALOG),
   };
 }
 

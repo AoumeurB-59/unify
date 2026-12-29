@@ -9,6 +9,7 @@ describe('traductions', () => {
 
     expect(arabicKeys).toEqual(frenchKeys);
     expect(englishKeys).toEqual(frenchKeys);
+    expect(frenchKeys).not.toContain('profile.ADMINISTRATEUR');
     for (const key of frenchKeys) {
       expect(TRANSLATIONS.fr[key as keyof typeof TRANSLATIONS.fr].trim().length).toBeGreaterThan(0);
       expect(TRANSLATIONS.ar[key as keyof typeof TRANSLATIONS.ar].trim().length).toBeGreaterThan(0);
@@ -29,12 +30,6 @@ describe('traductions', () => {
     expect(translate('fr', 'nav.dashboard')).toBe('Tableau de bord');
     expect(translate('ar', 'nav.dashboard')).toBe('لوحة التحكم');
     expect(translate('en', 'nav.dashboard')).toBe('Dashboard');
-    expect(translate('ar', 'profile.ADMINISTRATEUR')).toBe('مسؤول');
-    expect(translate('en', 'profile.ADMINISTRATEUR')).toBe('Administrator');
-    expect(translate('en', 'profile.PERSONNEL_ADMINISTRATIF')).toBe('Administrative staff');
-    expect(translate('en', 'profile.INTERVENANT')).toBe('Instructor');
-    expect(translate('en', 'profile.ELEVE_ADHERENT')).toBe('Student / Member');
-    expect(translate('en', 'profile.PARENT_RESPONSABLE_LEGAL')).toBe('Parent / Legal guardian');
   });
 
   it('interpole les paramètres et laisse le gabarit intact si le paramètre manque', () => {

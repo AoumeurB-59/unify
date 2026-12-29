@@ -36,6 +36,8 @@ class UpdateMyPersonUseCaseTest {
           "+33 6 12 34 56 78");
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
+  private final FakeProfileRepository profiles = FakeProfileRepository.withBuiltIns();
+  private final FakePermissionMatrixRepository permissions = new FakePermissionMatrixRepository();
   private final FakeAuditLogRecorder auditLog = new FakeAuditLogRecorder();
   private final FakeEmailChangeRequestRepository emailChanges =
       new FakeEmailChangeRequestRepository();
@@ -60,6 +62,8 @@ class UpdateMyPersonUseCaseTest {
       new UpdateMyPersonUseCase(
           () -> subject,
           accounts,
+          profiles,
+          permissions,
           personProfileUpdatePort,
           auditLog,
           acceptPendingInvitation,

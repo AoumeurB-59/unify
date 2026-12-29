@@ -1,6 +1,5 @@
 package fr.unify.identity.application;
 
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.application.AccessDeniedException;
 import fr.unify.shared.application.AuthorizationPort;
@@ -48,7 +47,7 @@ public final class IdentityAuthorizationService implements AuthorizationPort {
     }
     AccountAccess.requireActive(subject, account, auditLog);
     account = acceptPendingInvitation.acceptIfPending(subject, account);
-    Map<Profile, Set<Permission>> matrix = permissions.findPermissionsByProfile(account.profiles());
+    Map<String, Set<Permission>> matrix = permissions.findPermissionsByProfile(account.profiles());
     Set<Permission> effective = account.effectivePermissions(matrix);
     if (!effective.contains(permission)) {
       auditLog.recordAccessDenied(

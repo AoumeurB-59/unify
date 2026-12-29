@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TEST_PROFILE } from '../test/fixtures';
+import { TEST_PROFILE_CATALOG } from '../test/fixtures';
 import {
   DEFAULT_API_BASE_URL,
   HttpProfileApi,
@@ -7,6 +8,8 @@ import {
   buildApiConfig,
   parseMyProfile,
   parsePendingEmailChange,
+  parseProfileCatalog,
+  parseProfileDetails,
   type FetchLike,
 } from './profile';
 
@@ -82,11 +85,66 @@ describe('parseMyProfile', () => {
     );
   });
 
-  it('rejette une liste de Profils invalide', () => {
+  it('accepte des codes de Profils dynamiques et rejette une liste invalide', () => {
+    expect(
+      parseMyProfile({ ...TEST_PROFILE, profiles: ['ADMINISTRATEUR', 'PROFIL_PERSONNALISE'] })
+        .profiles,
+    ).toEqual(['ADMINISTRATEUR', 'PROFIL_PERSONNALISE']);
     expect(() => parseMyProfile({ ...TEST_PROFILE, profiles: 'ADMINISTRATEUR' })).toThrow(
       ProfileApiError,
     );
-    expect(() => parseMyProfile({ ...TEST_PROFILE, profiles: ['INCONNU'] })).toThrow(
+    expect(() => parseMyProfile({ ...TEST_PROFILE, profiles: [42] })).toThrow(ProfileApiError);
+    expect(() => parseMyProfile({ ...TEST_PROFILE, profiles: [''] })).toThrow(ProfileApiError);
+  });
+
+  it('lit les permissions effectives et les métadonnées d’affichage des Profils', () => {
+    expect(parseMyProfile(TEST_PROFILE).effectivePermissions).toEqual(
+      TEST_PROFILE.effectivePermissions,
+    );
+    expect(parseMyProfile(TEST_PROFILE).profileDetails).toEqual(TEST_PROFILE.profileDetails);
+    expect(() =>
+      parseMyProfile({ ...TEST_PROFILE, effectivePermissions: [{ module: 'identity' }] }),
+    ).toThrow(ProfileApiError);
+    expect(() => parseMyProfile({ ...TEST_PROFILE, effectivePermissions: undefined })).toThrow(
+      ProfileApiError,
+    );
+    expect(() =>
+      parseMyProfile({ ...TEST_PROFILE, profileDetails: [{ code: 'X', color: 'rose' }] }),
+    ).toThrow(ProfileApiError);
+    expect(() => parseMyProfile({ ...TEST_PROFILE, profileDetails: undefined })).toThrow(
+      ProfileApiError,
+    );
+  });
+});
+
+describe('parseProfileDetails et parseProfileCatalog', () => {
+  it('lit les métadonnées trilingues et la couleur', () => {
+    expect(parseProfileDetails(TEST_PROFILE.profileDetails[0])).toEqual(
+      TEST_PROFILE.profileDetails[0],
+    );
+    expect(
+      parseProfileDetails({
+        ...TEST_PROFILE.profileDetails[0],
+        descriptionFr: null,
+        descriptionAr: null,
+        descriptionEn: null,
+      }),
+    ).toMatchObject({ descriptionFr: null, descriptionAr: null, descriptionEn: null });
+  });
+
+  it('rejette une couleur hors palette ou un champ manquant', () => {
+    expect(() =>
+      parseProfileDetails({ ...TEST_PROFILE.profileDetails[0], color: 'rainbow' }),
+    ).toThrow(ProfileApiError);
+    expect(() => parseProfileDetails({ ...TEST_PROFILE.profileDetails[0], nameEn: 42 })).toThrow(
+      ProfileApiError,
+    );
+  });
+
+  it('lit un catalogue complet de Profils', () => {
+    expect(parseProfileCatalog(TEST_PROFILE_CATALOG)).toEqual(TEST_PROFILE_CATALOG);
+    expect(() => parseProfileCatalog(null)).toThrow(ProfileApiError);
+    expect(() => parseProfileCatalog([{ ...TEST_PROFILE_CATALOG[0], accountCount: -1 }])).toThrow(
       ProfileApiError,
     );
   });
@@ -337,6 +395,35 @@ describe('HttpProfileApi', () => {
       },
     });
     await expect(api.cancelEmailChange('jeton-123')).rejects.toMatchObject({
+      status: 403,
+      code: 'ACCESS_DENIED',
+    });
+  });
+
+  it('appelle GET /api/v1/profiles avec le jeton d’accès et retourne le catalogue', async () => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(TEST_PROFILE_CATALOG));
+    const api = new HttpProfileApi('http://api.example.test', fetchImpl);
+
+    await expect(api.listProfiles('jeton-123')).resolves.toEqual(TEST_PROFILE_CATALOG);
+    expect(fetchImpl).toHaveBeenCalledWith('http://api.example.test/api/v1/profiles', {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: 'Bearer jeton-123',
+      },
+    });
+  });
+
+  it('propage les erreurs stables du catalogue des Profils', async () => {
+    const fetchImpl = vi
+      .fn<FetchLike>()
+      .mockResolvedValue(
+        jsonResponse({ code: 'ACCESS_DENIED', message: 'Accès refusé.', details: [] }, 403),
+      );
+    const api = new HttpProfileApi('http://api.example.test', fetchImpl);
+
+    await expect(api.listProfiles('jeton')).rejects.toMatchObject({
+      name: 'ProfileApiError',
       status: 403,
       code: 'ACCESS_DENIED',
     });

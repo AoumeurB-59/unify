@@ -8,7 +8,12 @@ import { SelectNative } from '@/components/ui/select-native';
 import { ErrorPanel } from '@/components/patterns/error-panel';
 import { LoadingSkeleton } from '@/components/patterns/loading-skeleton';
 import type { UserAccount, UserAccountApi } from '../api/accounts';
-import { PROFILE_CODES, PROFILE_LABEL_KEYS, type ProfileCode } from '../api/profile';
+import {
+  SELF_SERVICE_PROFILE_CODE,
+  type ProfileApi,
+  type ProfileCatalogEntry,
+  type ProfileCode,
+} from '../api/profile';
 import {
   accountLoadErrorKey,
   classifyAccountLoadError,
@@ -17,13 +22,13 @@ import {
 } from '../accounts/errors';
 import { formatDate, formatTime } from '../formats/formatters';
 import { useI18n } from '../i18n/I18nProvider';
-import type { TranslationKey, TranslationParams } from '../i18n/translations';
+import type { Language, TranslationKey, TranslationParams } from '../i18n/translations';
+import { indexProfiles, profileLabel, type ProfileMetadataByCode } from '../profiles/metadata';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ProfileBadge } from './ProfileBadges';
 
 const TITLE_ID = 'person-account-title';
 const ASSIGN_SELECT_ID = 'person-account-assign-profile';
-const SELF_SERVICE_PROFILE: ProfileCode = 'ELEVE_ADHERENT';
 
 type AccountErrorReason = Exclude<AccountLoadErrorReason, 'absent'>;
 
@@ -74,28 +79,36 @@ function formatCreatedAt(createdAt: string): string {
   return `${formatDate(date)} ${formatTime(date)}`;
 }
 
-type Translate = (key: TranslationKey, params?: TranslationParams) => string;
-
 function pendingActionMessageParams(
   action: PendingAction | null,
-  t: Translate,
+  metadataByCode: ProfileMetadataByCode,
+  language: Language,
 ): TranslationParams | undefined {
   if (action?.kind !== 'removeProfile') {
     return undefined;
   }
-  return { profile: t(PROFILE_LABEL_KEYS[action.profile]) };
+  return { profile: profileLabel(metadataByCode, action.profile, language) };
 }
 
 interface InviteAccountFormProps {
+  catalog: readonly ProfileCatalogEntry[];
+  metadataByCode: ProfileMetadataByCode;
   submitting: boolean;
   onSubmit: (profiles: ProfileCode[]) => void;
 }
 
-function InviteAccountForm({ submitting, onSubmit }: InviteAccountFormProps) {
-  const { t } = useI18n();
+function InviteAccountForm({
+  catalog,
+  metadataByCode,
+  submitting,
+  onSubmit,
+}: InviteAccountFormProps) {
+  const { t, language } = useI18n();
   const [selected, setSelected] = useState<ReadonlySet<ProfileCode>>(
-    () => new Set([SELF_SERVICE_PROFILE]),
+    () => new Set([SELF_SERVICE_PROFILE_CODE]),
   );
+  const inviteCodes: readonly ProfileCode[] =
+    catalog.length > 0 ? catalog.map((profile) => profile.code) : [SELF_SERVICE_PROFILE_CODE];
 
   function handleToggle(code: ProfileCode, checked: boolean) {
     setSelected((current) => {
@@ -111,7 +124,7 @@ function InviteAccountForm({ submitting, onSubmit }: InviteAccountFormProps) {
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    onSubmit(PROFILE_CODES.filter((code) => selected.has(code)));
+    onSubmit(inviteCodes.filter((code) => selected.has(code)));
   }
 
   return (
@@ -128,8 +141,8 @@ function InviteAccountForm({ submitting, onSubmit }: InviteAccountFormProps) {
         <legend className="px-1 text-sm font-semibold text-muted-foreground">
           {t('accounts.profilesLegend')}
         </legend>
-        {PROFILE_CODES.map((code) => {
-          const isSelfService = code === SELF_SERVICE_PROFILE;
+        {inviteCodes.map((code) => {
+          const isSelfService = code === SELF_SERVICE_PROFILE_CODE;
           return (
             <div key={code} className="flex flex-col gap-0.5">
               <Label className="flex min-h-11 cursor-pointer items-center gap-2 font-normal text-foreground">
@@ -141,7 +154,7 @@ function InviteAccountForm({ submitting, onSubmit }: InviteAccountFormProps) {
                     handleToggle(code, event.target.checked);
                   }}
                 />
-                <span>{t(PROFILE_LABEL_KEYS[code])}</span>
+                <span>{profileLabel(metadataByCode, code, language)}</span>
               </Label>
               {isSelfService && (
                 <p className="m-0 ps-7 text-sm text-muted-foreground">
@@ -195,31 +208,34 @@ function AccountSummary({ account }: AccountSummaryProps) {
 
 interface AccountProfileListProps {
   profiles: ProfileCode[];
+  metadataByCode: ProfileMetadataByCode;
   busy: boolean;
   onRemove: (profile: ProfileCode) => void;
 }
 
-function AccountProfileList({ profiles, busy, onRemove }: AccountProfileListProps) {
-  const { t } = useI18n();
+function AccountProfileList({ profiles, metadataByCode, busy, onRemove }: AccountProfileListProps) {
+  const { t, language } = useI18n();
   const label = t('accounts.profilesLabel');
   return (
     <div className="space-y-3">
       <h4 className="m-0">{label}</h4>
       <ul className="flex list-none flex-col gap-2 p-0" aria-label={label}>
         {profiles.map((code) => {
-          const profileLabel = t(PROFILE_LABEL_KEYS[code]);
+          const metadata = metadataByCode.get(code);
           return (
             <li
               key={code}
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary px-3 py-1.5"
             >
-              <ProfileBadge profile={code} />
-              {code !== SELF_SERVICE_PROFILE && (
+              <ProfileBadge code={code} metadata={metadata} />
+              {code !== SELF_SERVICE_PROFILE_CODE && (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  aria-label={t('accounts.removeProfileFor', { profile: profileLabel })}
+                  aria-label={t('accounts.removeProfileFor', {
+                    profile: profileLabel(metadataByCode, code, language),
+                  })}
                   disabled={busy}
                   onClick={() => {
                     onRemove(code);
@@ -238,13 +254,24 @@ function AccountProfileList({ profiles, busy, onRemove }: AccountProfileListProp
 
 interface ProfileAssignFormProps {
   available: ProfileCode[];
+  metadataByCode: ProfileMetadataByCode;
+  catalogAvailable: boolean;
   busy: boolean;
   onAssign: (profile: ProfileCode) => void;
 }
 
-function ProfileAssignForm({ available, busy, onAssign }: ProfileAssignFormProps) {
-  const { t } = useI18n();
+function ProfileAssignForm({
+  available,
+  metadataByCode,
+  catalogAvailable,
+  busy,
+  onAssign,
+}: ProfileAssignFormProps) {
+  const { t, language } = useI18n();
   const [chosenProfile, setChosenProfile] = useState<ProfileCode | null>(null);
+  if (!catalogAvailable) {
+    return null;
+  }
   const firstAvailable = available[0];
 
   if (firstAvailable === undefined) {
@@ -255,7 +282,7 @@ function ProfileAssignForm({ available, busy, onAssign }: ProfileAssignFormProps
     chosenProfile !== null && available.includes(chosenProfile) ? chosenProfile : firstAvailable;
 
   function handleSelect(value: string) {
-    const next = PROFILE_CODES.find((code) => code === value);
+    const next = available.find((code) => code === value);
     if (next !== undefined) {
       setChosenProfile(next);
     }
@@ -281,7 +308,7 @@ function ProfileAssignForm({ available, busy, onAssign }: ProfileAssignFormProps
         >
           {available.map((code) => (
             <option key={code} value={code}>
-              {t(PROFILE_LABEL_KEYS[code])}
+              {profileLabel(metadataByCode, code, language)}
             </option>
           ))}
         </SelectNative>
@@ -295,6 +322,8 @@ function ProfileAssignForm({ available, busy, onAssign }: ProfileAssignFormProps
 
 interface AccountDetailsProps {
   account: UserAccount;
+  catalog: readonly ProfileCatalogEntry[];
+  metadataByCode: ProfileMetadataByCode;
   busy: boolean;
   onResend: () => void;
   onAssign: (profile: ProfileCode) => void;
@@ -305,6 +334,8 @@ interface AccountDetailsProps {
 
 function AccountDetails({
   account,
+  catalog,
+  metadataByCode,
   busy,
   onResend,
   onAssign,
@@ -313,14 +344,27 @@ function AccountDetails({
   onRequestAction,
 }: AccountDetailsProps) {
   const { t } = useI18n();
-  const available = PROFILE_CODES.filter((code) => !account.profiles.includes(code));
+  const available = catalog
+    .map((profile) => profile.code)
+    .filter((code) => !account.profiles.includes(code));
 
   return (
     <>
       <AccountSummary account={account} />
       <div className="grid gap-5 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm md:grid-cols-2">
-        <AccountProfileList profiles={account.profiles} busy={busy} onRemove={onRemove} />
-        <ProfileAssignForm available={available} busy={busy} onAssign={onAssign} />
+        <AccountProfileList
+          profiles={account.profiles}
+          metadataByCode={metadataByCode}
+          busy={busy}
+          onRemove={onRemove}
+        />
+        <ProfileAssignForm
+          available={available}
+          metadataByCode={metadataByCode}
+          catalogAvailable={catalog.length > 0}
+          busy={busy}
+          onAssign={onAssign}
+        />
       </div>
       <div className="space-y-3">
         <h4 className="m-0">{t('accounts.actionsTitle')}</h4>
@@ -374,40 +418,47 @@ function AccountDetails({
 
 interface PersonAccountSectionProps {
   accountApi: UserAccountApi;
+  profileApi: ProfileApi;
   accessToken: string;
   personId: string;
 }
 
 export function PersonAccountSection({
   accountApi,
+  profileApi,
   accessToken,
   personId,
 }: PersonAccountSectionProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [state, setState] = useState<AccountState>({ status: 'loading' });
+  const [catalog, setCatalog] = useState<ProfileCatalogEntry[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [success, setSuccess] = useState<Feedback | null>(null);
   const [actionError, setActionError] = useState<TranslationKey | null>(null);
+  const metadataByCode = indexProfiles(catalog);
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
-      try {
-        const account = await accountApi.getAccount(accessToken, personId);
-        if (!cancelled) {
-          setState({ status: 'ready', account });
-        }
-      } catch (error) {
-        if (!cancelled) {
-          const reason = classifyAccountLoadError(error);
-          if (reason === 'absent') {
-            setState({ status: 'absent' });
-          } else {
-            setState({ status: 'error', reason });
-          }
+      const [accountResult, profilesResult] = await Promise.allSettled([
+        accountApi.getAccount(accessToken, personId),
+        profileApi.listProfiles(accessToken),
+      ]);
+      if (cancelled) {
+        return;
+      }
+      setCatalog(profilesResult.status === 'fulfilled' ? profilesResult.value : []);
+      if (accountResult.status === 'fulfilled') {
+        setState({ status: 'ready', account: accountResult.value });
+      } else {
+        const reason = classifyAccountLoadError(accountResult.reason);
+        if (reason === 'absent') {
+          setState({ status: 'absent' });
+        } else {
+          setState({ status: 'error', reason });
         }
       }
     }
@@ -416,7 +467,7 @@ export function PersonAccountSection({
     return () => {
       cancelled = true;
     };
-  }, [accessToken, accountApi, attempt, personId]);
+  }, [accessToken, accountApi, attempt, personId, profileApi]);
 
   function showAccount(account: UserAccount) {
     setState({ status: 'ready', account });
@@ -462,7 +513,7 @@ export function PersonAccountSection({
   }
 
   function handleAssign(profile: ProfileCode) {
-    const label = t(PROFILE_LABEL_KEYS[profile]);
+    const label = profileLabel(metadataByCode, profile, language);
     void runMutation(
       () => accountApi.assignProfile(accessToken, personId, profile),
       { key: 'accounts.success.profileAssigned', params: { profile: label } },
@@ -471,7 +522,7 @@ export function PersonAccountSection({
   }
 
   function handleRemove(profile: ProfileCode) {
-    const label = t(PROFILE_LABEL_KEYS[profile]);
+    const label = profileLabel(metadataByCode, profile, language);
     void runMutation(
       () => accountApi.removeProfile(accessToken, personId, profile),
       { key: 'accounts.success.profileRemoved', params: { profile: label } },
@@ -583,10 +634,17 @@ export function PersonAccountSection({
           </Alert>
         )}
         {state.status === 'absent' ? (
-          <InviteAccountForm submitting={submitting} onSubmit={handleInvite} />
+          <InviteAccountForm
+            catalog={catalog}
+            metadataByCode={metadataByCode}
+            submitting={submitting}
+            onSubmit={handleInvite}
+          />
         ) : (
           <AccountDetails
             account={state.account}
+            catalog={catalog}
+            metadataByCode={metadataByCode}
             busy={submitting}
             onResend={handleResend}
             onAssign={handleAssign}
@@ -600,7 +658,7 @@ export function PersonAccountSection({
   }
 
   const dialog = pendingAction === null ? null : DIALOG_KEYS[pendingAction.kind];
-  const dialogParams = pendingActionMessageParams(pendingAction, t);
+  const dialogParams = pendingActionMessageParams(pendingAction, metadataByCode, language);
 
   return (
     <section className="space-y-4" aria-labelledby={TITLE_ID}>

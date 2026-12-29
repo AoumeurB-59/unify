@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import fr.unify.identity.application.AuditEvent;
 import fr.unify.identity.application.AuditLogRecorder;
+import fr.unify.identity.application.FakeProfileRepository;
 import fr.unify.identity.application.GetPermissionMatrixUseCase;
 import fr.unify.identity.application.ListPermissionMatrixChangesUseCase;
 import fr.unify.identity.application.PermissionMatrixChangePage;
@@ -28,7 +29,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +106,12 @@ class PermissionMatrixControllerTest {
           }
 
           @Override
-          public Optional<UserAccount> findAnyByProfile(Profile profile) {
+          public java.util.Map<String, Long> countAccountsByProfile() {
+            return java.util.Map.of();
+          }
+
+          @Override
+          public Optional<UserAccount> findAnyByProfile(String profile) {
             return Optional.empty();
           }
         };
@@ -130,12 +136,14 @@ class PermissionMatrixControllerTest {
                 throw new AccessDeniedException("refus");
               }
             };
+    FakeProfileRepository profiles = FakeProfileRepository.withBuiltIns();
     GetPermissionMatrixUseCase getUseCase =
-        new GetPermissionMatrixUseCase(matrix, () -> catalog, authorization);
+        new GetPermissionMatrixUseCase(matrix, profiles, () -> catalog, authorization);
     UpdatePermissionMatrixUseCase updateUseCase =
         new UpdatePermissionMatrixUseCase(
             matrix,
             changes,
+            profiles,
             () -> catalog,
             authorization,
             () -> Optional.of(SUBJECT),
@@ -484,20 +492,20 @@ class PermissionMatrixControllerTest {
 
   private static final class InMemoryMatrix implements PermissionMatrixRepository {
 
-    private final Map<Profile, Set<Permission>> grants = new EnumMap<>(Profile.class);
+    private final Map<String, Set<Permission>> grants = new HashMap<>();
 
-    void grant(Profile profile, Permission... permissions) {
+    void grant(String profile, Permission... permissions) {
       grants.put(profile, new HashSet<>(List.of(permissions)));
     }
 
-    Set<Permission> permissions(Profile profile) {
+    Set<Permission> permissions(String profile) {
       return Set.copyOf(grants.getOrDefault(profile, Set.of()));
     }
 
     @Override
-    public Map<Profile, Set<Permission>> findPermissionsByProfile(Collection<Profile> profiles) {
-      Map<Profile, Set<Permission>> result = new EnumMap<>(Profile.class);
-      for (Profile profile : profiles) {
+    public Map<String, Set<Permission>> findPermissionsByProfile(Collection<String> profiles) {
+      Map<String, Set<Permission>> result = new HashMap<>();
+      for (String profile : profiles) {
         Set<Permission> granted = grants.get(profile);
         if (granted != null) {
           result.put(profile, Set.copyOf(granted));
@@ -507,12 +515,12 @@ class PermissionMatrixControllerTest {
     }
 
     @Override
-    public void add(Profile profile, Permission permission) {
+    public void add(String profile, Permission permission) {
       grants.computeIfAbsent(profile, ignored -> new HashSet<>()).add(permission);
     }
 
     @Override
-    public void remove(Profile profile, Permission permission) {
+    public void remove(String profile, Permission permission) {
       Set<Permission> granted = grants.get(profile);
       if (granted != null) {
         granted.remove(permission);

@@ -456,7 +456,7 @@ class EmailChangeConfirmationIntegrationTest extends SharedIntegrationTest {
   }
 
   private SeededPerson seedPersonWithAccount(
-      String email, Profile profile, boolean invitationAccepted, boolean disabled) {
+      String email, String profile, boolean invitationAccepted, boolean disabled) {
     Person person =
         personRepository.save(Person.create("Dupont", "Marie", BIRTH_DATE, email, null));
     String subject =

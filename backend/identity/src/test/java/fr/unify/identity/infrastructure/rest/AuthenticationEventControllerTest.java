@@ -8,7 +8,6 @@ import fr.unify.identity.application.RecordAuthenticationEventUseCase;
 import fr.unify.identity.application.UserAccountRepository;
 import fr.unify.identity.domain.AuditEntry;
 import fr.unify.identity.domain.AuditEventType;
-import fr.unify.identity.domain.Profile;
 import fr.unify.identity.domain.UserAccount;
 import fr.unify.shared.infrastructure.rest.ApiExceptionHandler;
 import java.time.Instant;
@@ -64,7 +63,12 @@ class AuthenticationEventControllerTest {
           }
 
           @Override
-          public Optional<UserAccount> findAnyByProfile(Profile profile) {
+          public java.util.Map<String, Long> countAccountsByProfile() {
+            return java.util.Map.of();
+          }
+
+          @Override
+          public Optional<UserAccount> findAnyByProfile(String profile) {
             return Optional.empty();
           }
         };

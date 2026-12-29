@@ -99,7 +99,10 @@ describe('parseProfilePermissions et parsePermissionMatrix', () => {
   });
 
   it('rejette un Profil inconnu et les listes invalides', () => {
-    expect(() => parseProfilePermissions({ ...PROFILE_PERMISSIONS, profile: 'INCONNU' })).toThrow(
+    expect(
+      parseProfilePermissions({ ...PROFILE_PERMISSIONS, profile: 'PROFIL_PERSONNALISE' }).profile,
+    ).toBe('PROFIL_PERSONNALISE');
+    expect(() => parseProfilePermissions({ ...PROFILE_PERMISSIONS, profile: '' })).toThrow(
       PermissionMatrixApiError,
     );
     expect(() =>

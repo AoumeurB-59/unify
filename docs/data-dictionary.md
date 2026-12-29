@@ -44,6 +44,7 @@
 | `V15`   | `V15__add_person_anonymization_marker_and_update_audit_event.sql` | Colonne `anonymized` sur `persons` (marqueur d'anonymisation persistant, avec reprise des Personnes déjà anonymisées) et ajout du type d'événement d'audit `PERSON_UPDATED` (modification self-service du profil). |
 | `V16`   | `V16__seed_person_update_permission.sql` | Ajout de la permission `person/person/UPDATE` (modification des informations d'une Personne par l'Administrateur) au seul Profil Administrateur. |
 | `V17`   | `V17__create_email_change_requests_and_audit_events.sql` | Table `email_change_requests` (demandes de changement d'e-mail en attente de vérification, au plus une par Personne, adresse cible unique, empreinte SHA-256 du jeton nullable, expiration à 24 h) et ajout des types d'événements d'audit `PERSON_EMAIL_CHANGE_REQUESTED` et `PERSON_EMAIL_CHANGE_CANCELLED`. Aucune nouvelle permission. |
+| `V20`   | `V20__create_profiles_and_profile_permissions.sql` | Table `profiles` (Profils intégrés et personnalisés : noms et descriptions trilingues, couleur parmi six variantes, `mfa_required`, unicité des noms par langue insensible à la casse et aux espaces), seed des cinq Profils intégrés, remplacement des `CHECK` limitant `profile` par des clés étrangères (`RESTRICT` pour `user_account_profiles`, `CASCADE` pour `profile_permissions`, aucune pour `permission_matrix_changes`), seed des permissions protégées `identity/profile/{READ,CREATE,UPDATE,DELETE}` à l'Administrateur et ajout des événements d'audit `PROFILE_CREATED`, `PROFILE_UPDATED`, `PROFILE_DELETED` (ADR 0043). |
 | `V21`   | `V21__extend_email_change_requests_language_to_english.sql` | Extension de la contrainte `ck_email_change_requests_language` de `email_change_requests` à la langue `en` (`fr`, `ar`, `en`) pour les e-mails techniques du changement d'e-mail (ADR 0044). |
 
 ### Table technique `flyway_schema_history`
@@ -236,6 +237,34 @@ SHA-256), `ix_email_change_requests_expires_at` (purge par expiration).
   sans **Compte utilisateur** supprime également toute demande résiduelle et purge les demandes
   expirées avant le contrôle d'unicité.
 
+## Table `profiles`
+
+**Profils** applicatifs stockés en base (ADR 0043, migration `V20`) : les cinq **Profils intégrés**
+(`ADMINISTRATEUR`, `PERSONNEL_ADMINISTRATIF`, `INTERVENANT`, `ELEVE_ADHERENT`,
+`PARENT_RESPONSABLE_LEGAL`, codes réservés et indestructibles) et les futurs **Profils
+personnalisés**. Les noms sont obligatoires dans les trois langues et uniques par langue
+(comparaison insensible à la casse et aux espaces de début et de fin) ; les descriptions sont
+facultatives (500 caractères maximum) ; la couleur appartient aux six variantes de badge du design
+system ; la règle MFA est portée par le Profil (vraie pour `ADMINISTRATEUR` et
+`PERSONNEL_ADMINISTRATIF`, fausse pour les trois autres).
+
+| Colonne          | Type           | Contraintes                                                              | Rôle |
+| ---------------- | -------------- | ------------------------------------------------------------------------ | ---- |
+| `code`           | `varchar(50)`  | `pk_profiles`, `ck_profiles_code_format` (`A-Z0-9_`)                     | Code technique immuable ; clé primaire |
+| `name_fr`        | `varchar(80)`  | `not null`, `ck_profiles_name_fr_not_blank`, index unique `uq_profiles_name_fr_norm` sur `lower(btrim(name_fr))` | Nom français obligatoire |
+| `name_ar`        | `varchar(80)`  | `not null`, `ck_profiles_name_ar_not_blank`, index unique `uq_profiles_name_ar_norm` sur `lower(btrim(name_ar))` | Nom arabe obligatoire |
+| `name_en`        | `varchar(80)`  | `not null`, `ck_profiles_name_en_not_blank`, index unique `uq_profiles_name_en_norm` sur `lower(btrim(name_en))` | Nom anglais obligatoire |
+| `description_fr` | `varchar(500)` | nullable, `ck_profiles_description_fr_not_blank`                          | Description française facultative (`NULL` si absente) |
+| `description_ar` | `varchar(500)` | nullable, `ck_profiles_description_ar_not_blank`                          | Description arabe facultative (`NULL` si absente) |
+| `description_en` | `varchar(500)` | nullable, `ck_profiles_description_en_not_blank`                          | Description anglaise facultative (`NULL` si absente) |
+| `color`          | `varchar(20)`  | `not null`, défaut `neutral`, `ck_profiles_color` (`neutral`, `primary`, `info`, `success`, `warning`, `danger`) | Variante de badge du design system |
+| `mfa_required`   | `boolean`      | `not null`, défaut `true`                                                | MFA obligatoire pour les Comptes portant ce Profil |
+| `created_at`     | `timestamptz`  | `not null`, défaut `now()`                                               | Date/heure de création (UTC), ordre des Profils personnalisés |
+
+Les cinq Profils intégrés sont seedés par `V20` avec leurs libellés FR/AR/EN, leurs couleurs et leur
+règle MFA ; `builtIn` et `immutable` (vrai seul pour `ADMINISTRATEUR`) sont dérivés de leur code dans
+le domaine. Le rôle applicatif `unify_app` dispose du DML sur `profiles`.
+
 ## Table `user_accounts`
 
 **Compte utilisateur** (ADR 0021, ADR 0022) : rattaché à une **Personne** (au plus un compte par
@@ -272,15 +301,16 @@ sont pas supprimés.
 
 ## Table `user_account_profiles`
 
-**Profils** cumulables d'un Compte utilisateur (ADR 0021) : un compte porte un ou plusieurs Profils
-parmi les cinq valeurs `ADMINISTRATEUR`, `PERSONNEL_ADMINISTRATIF`, `INTERVENANT`,
-`ELEVE_ADHERENT` et `PARENT_RESPONSABLE_LEGAL`. Le Profil `ELEVE_ADHERENT` (self-service) est
-toujours attribué par le domaine.
+**Profils** cumulables d'un Compte utilisateur (ADR 0021, ADR 0043) : un compte porte des codes
+de Profils existants du catalogue `profiles` (les cinq Profils intégrés et les Profils
+personnalisés). Le Profil `ELEVE_ADHERENT` (self-service) est toujours attribué par le domaine et
+jamais retirable ; un compte portant `PARENT_RESPONSABLE_LEGAL` porte donc toujours aussi
+`ELEVE_ADHERENT`.
 
 | Colonne           | Type          | Contraintes                                             | Rôle |
 | ----------------- | ------------- | ------------------------------------------------------- | ---- |
 | `user_account_id` | `uuid`        | `not null`, `fk_user_account_profiles_account` (`ON DELETE CASCADE`), `pk_user_account_profiles` | Compte utilisateur |
-| `profile`         | `varchar(50)` | `not null`, `ck_user_account_profiles_profile`, `pk_user_account_profiles` | Profil applicatif |
+| `profile`         | `varchar(50)` | `not null`, `fk_user_account_profiles_profile` (`REFERENCES profiles(code) ON DELETE RESTRICT`), `pk_user_account_profiles` | Code du Profil applicatif (suppression d'un Profil porté refusée) |
 
 Le Profil self-service `ELEVE_ADHERENT` est toujours présent et ne peut jamais être retiré ; les
 changements de Profils sont tracés dans `audit_logs` (`ACCOUNT_PROFILES_CHANGED`, avec le Profil
@@ -295,17 +325,18 @@ et qu'aucune permission fantôme n'existe.
 
 | Colonne   | Type           | Contraintes                                                | Rôle |
 | --------- | -------------- | ---------------------------------------------------------- | ---- |
-| `profile` | `varchar(50)`  | `not null`, `ck_profile_permissions_profile`, `pk_profile_permissions` | Profil bénéficiaire |
+| `profile` | `varchar(50)`  | `not null`, `fk_profile_permissions_profile` (`REFERENCES profiles(code) ON DELETE CASCADE`), `pk_profile_permissions` | Code du Profil bénéficiaire (permissions supprimées en cascade avec un Profil personnalisé) |
 | `module`  | `varchar(100)` | `not null`, `ck_profile_permissions_module_not_blank`, `pk_profile_permissions` | Module déclarant la permission (`identity`, `person`) |
-| `feature` | `varchar(100)` | `not null`, `ck_profile_permissions_feature_not_blank`, `pk_profile_permissions` | Fonctionnalité du module (`account`, `audit`, `permission-matrix`, `person`) |
+| `feature` | `varchar(100)` | `not null`, `ck_profile_permissions_feature_not_blank`, `pk_profile_permissions` | Fonctionnalité du module (`account`, `profile`, `audit`, `permission-matrix`, `person`) |
 | `action`  | `varchar(20)`  | `not null`, `ck_profile_permissions_action` (`READ`, `CREATE`, `UPDATE`, `DELETE`, `VALIDATE`, `EXPORT`), `pk_profile_permissions` | Action permise |
 
-Seed du lot 1 : le seul Profil `ADMINISTRATEUR` détient
-`identity/account/{READ,CREATE,UPDATE,DELETE}`, `identity/audit/READ`,
-`identity/permission-matrix/{READ,UPDATE}` et `person/person/{READ,CREATE,UPDATE,DELETE}` ; aucun autre Profil
-ne détient de permission. Le changement d'e-mail self-service n'ajoute aucune permission (un jeton
-valide et un Compte utilisateur actif suffisent). Les permissions du module `identity` sont protégées : elles ne peuvent
-pas être retirées de la matrice via l'API (ticket 08).
+Le seul Profil `ADMINISTRATEUR` détient, après `V20`, `identity/account/{READ,CREATE,UPDATE,DELETE}`,
+`identity/profile/{READ,CREATE,UPDATE,DELETE}`, `identity/audit/READ`,
+`identity/permission-matrix/{READ,UPDATE}` et `person/person/{READ,CREATE,UPDATE,DELETE}` ; aucun
+autre Profil ne détient de permission initialement. Le changement d'e-mail self-service n'ajoute
+aucune permission (un jeton valide et un Compte utilisateur actif suffisent). Les permissions du
+module `identity` (y compris `identity/profile/*`) sont protégées : elles ne peuvent pas être
+retirées de la matrice via l'API, mais peuvent être accordées à un autre Profil.
 
 ## Table `audit_logs`
 
@@ -323,7 +354,7 @@ applicatif `unify_app` ne dispose que de `SELECT` et `INSERT`.
 | `sequence`         | `bigint`       | `not null`, `uq_audit_logs_sequence`, `GENERATED ALWAYS AS IDENTITY` | Ordre strictement croissant dans la chaîne |
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de l'événement (UTC, microseconde) |
 | `actor`            | `varchar(320)` | `not null`, `ck_audit_logs_actor_not_blank`               | Acteur : sujet Keycloak `sub`, `system`, `anonymous` ou `keycloak` |
-| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `PERSON_UPDATED`, `PERSON_EMAIL_CHANGE_REQUESTED`, `PERSON_EMAIL_CHANGE_CANCELLED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`) | Type d'événement d'audit (dont `PERSON_UPDATED` : modification d'une Personne, self-service ou administration, détails limités aux noms des champs modifiés ; `PERSON_EMAIL_CHANGE_REQUESTED` / `PERSON_EMAIL_CHANGE_CANCELLED` : demande/annulation de changement d'e-mail (canaux `SELF_SERVICE` et `ADMINISTRATION`), détails `{channel}` sans aucune valeur d'adresse) |
+| `event_type`       | `varchar(64)`  | `not null`, `ck_audit_logs_event_type` (`FIRST_ADMINISTRATOR_BOOTSTRAPPED`, `ACCESS_DENIED`, `PERMISSION_MATRIX_UPDATED`, `INVITATION_SENT`, `INVITATION_RESENT`, `INVITATION_ACCEPTED`, `ACCOUNT_CREATED`, `ACCOUNT_PROFILES_CHANGED`, `ACCOUNT_DISABLED`, `ACCOUNT_REACTIVATED`, `ACCOUNT_SESSIONS_REVOKED`, `ACCOUNT_DELETED`, `PERSON_ANONYMIZED`, `PERSON_UPDATED`, `PERSON_EMAIL_CHANGE_REQUESTED`, `PERSON_EMAIL_CHANGE_CANCELLED`, `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `MFA_ENABLED`, `MFA_DISABLED`, `RECOVERY_CODE_USED`, `PASSWORD_RESET`, `PROFILE_CREATED`, `PROFILE_UPDATED`, `PROFILE_DELETED`) | Type d'événement d'audit (dont `PERSON_UPDATED` : modification d'une Personne, self-service ou administration, détails limités aux noms des champs modifiés ; `PERSON_EMAIL_CHANGE_REQUESTED` / `PERSON_EMAIL_CHANGE_CANCELLED` : demande/annulation de changement d'e-mail (canaux `SELF_SERVICE` et `ADMINISTRATION`), détails `{channel}` sans aucune valeur d'adresse ; `PROFILE_CREATED` / `PROFILE_UPDATED` / `PROFILE_DELETED` : mutations de Profils, détails `{profile}` et, pour une mise à jour, les champs modifiés) |
 | `person_pseudonym` | `varchar(64)`  | nullable                                                 | Identifiant pseudonymisé de la Personne référencée (hexadécimal HMAC-SHA256) |
 | `correlation_id`   | `varchar(64)`  | `not null`, `ck_audit_logs_correlation_not_blank`         | Corrélation : `trace_id` OpenTelemetry ou identifiant généré |
 | `details`          | `jsonb`        | `not null`, défaut `'{}'`                                | Détails structurés (motif du refus, permission manquante, `profiles` d'une invitation…) |
@@ -353,7 +384,7 @@ ajout seul).
 | `occurred_at`      | `timestamptz`  | `not null`                                               | Date/heure de la modification (UTC, microseconde) |
 | `actor`            | `varchar(320)` | `not null`, `ck_permission_matrix_changes_actor_not_blank` | Sujet Keycloak de l'auteur |
 | `person_pseudonym` | `varchar(64)`  | `not null`, `ck_permission_matrix_changes_pseudonym_not_blank` | Identifiant pseudonymisé HMAC-SHA256 de la Personne auteur |
-| `profile`          | `varchar(50)`  | `not null`, `ck_permission_matrix_changes_profile`       | Profil concerné |
+| `profile`          | `varchar(50)`  | `not null`, sans clé étrangère                           | Code du Profil concerné (conservé dans l'historique après suppression d'un Profil personnalisé) |
 | `module`           | `varchar(100)` | `not null`, `ck_permission_matrix_changes_module_not_blank` | Module de la permission |
 | `feature`          | `varchar(100)` | `not null`, `ck_permission_matrix_changes_feature_not_blank` | Fonctionnalité de la permission |
 | `action`           | `varchar(20)`  | `not null`, `ck_permission_matrix_changes_action` (`READ`, `CREATE`, `UPDATE`, `DELETE`, `VALIDATE`, `EXPORT`) | Action de la permission |

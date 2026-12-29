@@ -1,10 +1,9 @@
 package fr.unify.identity.infrastructure.persistence;
 
 import fr.unify.identity.application.PermissionMatrixRepository;
-import fr.unify.identity.domain.Profile;
 import fr.unify.shared.domain.Permission;
 import java.util.Collection;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,9 +22,9 @@ public class JpaPermissionMatrixRepositoryAdapter implements PermissionMatrixRep
   }
 
   @Override
-  public Map<Profile, Set<Permission>> findPermissionsByProfile(Collection<Profile> profiles) {
+  public Map<String, Set<Permission>> findPermissionsByProfile(Collection<String> profiles) {
     Objects.requireNonNull(profiles, "profiles");
-    Map<Profile, Set<Permission>> result = new EnumMap<>(Profile.class);
+    Map<String, Set<Permission>> result = new HashMap<>();
     if (profiles.isEmpty()) {
       return result;
     }
@@ -37,20 +36,20 @@ public class JpaPermissionMatrixRepositoryAdapter implements PermissionMatrixRep
   }
 
   @Override
-  public void add(Profile profile, Permission permission) {
+  public void add(String profile, Permission permission) {
     Objects.requireNonNull(profile, "profile");
     Objects.requireNonNull(permission, "permission");
     repository.save(new ProfilePermissionEntity(id(profile, permission)));
   }
 
   @Override
-  public void remove(Profile profile, Permission permission) {
+  public void remove(String profile, Permission permission) {
     Objects.requireNonNull(profile, "profile");
     Objects.requireNonNull(permission, "permission");
     repository.deleteById(id(profile, permission));
   }
 
-  private static ProfilePermissionId id(Profile profile, Permission permission) {
+  private static ProfilePermissionId id(String profile, Permission permission) {
     return new ProfilePermissionId(
         profile, permission.module(), permission.feature(), permission.action());
   }

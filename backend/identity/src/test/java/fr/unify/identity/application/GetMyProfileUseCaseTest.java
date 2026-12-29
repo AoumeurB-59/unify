@@ -28,6 +28,8 @@ class GetMyProfileUseCaseTest {
   private static final Instant NOW = Instant.parse("2026-12-26T10:00:00Z");
 
   private final FakeUserAccountRepository accounts = new FakeUserAccountRepository();
+  private final FakeProfileRepository profiles = FakeProfileRepository.withBuiltIns();
+  private final FakePermissionMatrixRepository permissions = new FakePermissionMatrixRepository();
   private final Map<UUID, PersonSummary> persons = new java.util.HashMap<>();
   private Optional<String> subject = Optional.of(SUBJECT);
   private final CurrentSubjectPort currentSubject = () -> subject;
@@ -44,6 +46,8 @@ class GetMyProfileUseCaseTest {
       new GetMyProfileUseCase(
           currentSubject,
           accounts,
+          profiles,
+          permissions,
           personDirectory,
           auditLog,
           acceptPendingInvitation,
