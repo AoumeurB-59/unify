@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Toaster as Sonner, toast, type ToasterProps } from 'sonner';
 import { useI18n } from '@/i18n/I18nProvider';
+import { isRtl } from '@/i18n/translations';
 import { useTheme } from '@/preferences/ThemeProvider';
 
 const TOASTER_STYLE = {
@@ -28,7 +29,7 @@ function Toaster({ toastOptions, style, ...props }: ToasterProps) {
   return (
     <Sonner
       theme={resolvedTheme}
-      dir={language === 'ar' ? 'rtl' : 'ltr'}
+      dir={isRtl(language) ? 'rtl' : 'ltr'}
       containerAriaLabel={t('a11y.notifications')}
       className="toaster group"
       closeButton

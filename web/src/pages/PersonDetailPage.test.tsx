@@ -6,6 +6,7 @@ import { PersonApiError, type Person, type PersonApi } from '../api/persons';
 import type { PermissionMatrixApi } from '../api/permissions';
 import type { ProfileCode } from '../api/profile';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/translations';
+import type { Language } from '../i18n/translations';
 import { PreferencesProvider } from '../preferences/PreferencesProvider';
 import {
   TEST_PERSON,
@@ -23,7 +24,7 @@ const PERSON_ID = TEST_PERSON.id;
 interface RenderOptions {
   api?: PersonApi;
   accountApi?: UserAccountApi;
-  language?: 'fr' | 'ar';
+  language?: Language;
   onBack?: () => void;
   canUpdate?: boolean;
   permissionApi?: PermissionMatrixApi;
@@ -876,4 +877,38 @@ describe('PersonDetailPage — changement d’e-mail', () => {
     expect(within(section).getByRole('button', { name: 'إلغاء الطلب' })).toBeInTheDocument();
     expect(document.documentElement.dir).toBe('rtl');
   });
+
+  it('envoie la demande de changement d’e-mail administrateur avec la langue anglaise', async () => {
+    const requestPersonEmailChange = vi
+      .fn<PersonApi['requestPersonEmailChange']>()
+      .mockResolvedValue({
+        type: 'pending',
+        pending: {
+          pendingEmail: 'nouvelle@example.test',
+          pendingEmailExpiresAt: '2026-12-23T10:30:00Z',
+        },
+      });
+    renderDetail({
+      language: 'en',
+      api: makePersonApi({ requestPersonEmailChange }),
+    });
+
+    expect(document.documentElement.dir).toBe('ltr');
+    const section = await screen.findByRole('region', { name: 'Email address' });
+    fireEvent.click(await within(section).findByRole('button', { name: 'Change email' }));
+    fireEvent.change(within(section).getByLabelText('New email address'), {
+      target: { value: 'nouvelle@example.test' },
+    });
+    fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(requestPersonEmailChange).toHaveBeenCalledWith(ACCESS_TOKEN, PERSON_ID, {
+        email: 'nouvelle@example.test',
+        language: 'en',
+      });
+    });
+    expect(
+      await screen.findByText('Request saved: a verification email was sent to the new address.'),
+    ).toBeInTheDocument();
+  }, 15_000);
 });

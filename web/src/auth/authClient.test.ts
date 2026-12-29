@@ -228,6 +228,15 @@ describe('OidcAuthClient', () => {
     expect(manager.signinRedirect).toHaveBeenCalledWith({ ui_locales: 'ar' });
   });
 
+  it('transmet aussi l’anglais à Keycloak pour les écrans de connexion', async () => {
+    const manager = fakeManager();
+    const auth = new OidcAuthClient(manager, () => '/');
+
+    await auth.login('en');
+
+    expect(manager.signinRedirect).toHaveBeenCalledWith({ ui_locales: 'en' });
+  });
+
   it('efface la session locale même si la redirection de déconnexion échoue', async () => {
     const manager = fakeManager();
     manager.signoutRedirect = vi.fn().mockRejectedValue(new Error('Keycloak indisponible'));

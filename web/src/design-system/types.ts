@@ -1,6 +1,6 @@
 export type ThemeName = 'light' | 'dark';
 
-export type DesignSystemLanguage = 'fr' | 'ar';
+export type DesignSystemLanguage = 'fr' | 'ar' | 'en';
 
 export type FontCategory = 'latin' | 'arabic' | 'mono';
 
@@ -153,6 +153,7 @@ export interface DesignSystemIssue {
   code: DesignSystemIssueCode;
   key: string;
   message: string;
+  params?: Record<string, string | number>;
   comparedWith?: string;
   ratio?: number;
   minimum?: number;

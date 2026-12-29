@@ -5,6 +5,7 @@ import { getActiveDesignSystem } from '../design-system/active';
 import { applyDesignSystemTokens } from '../design-system/variables';
 import {
   LANGUAGE_STORAGE_KEY,
+  isLanguage,
   isRtl,
   translate,
   type Language,
@@ -23,7 +24,8 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 export function readStoredLanguage(
   storage: Pick<Storage, 'getItem'> = window.localStorage,
 ): Language {
-  return storage.getItem(LANGUAGE_STORAGE_KEY) === 'ar' ? 'ar' : 'fr';
+  const stored = storage.getItem(LANGUAGE_STORAGE_KEY);
+  return isLanguage(stored) ? stored : 'fr';
 }
 
 export function writeStoredLanguage(

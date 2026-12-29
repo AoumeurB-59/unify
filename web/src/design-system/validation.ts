@@ -69,8 +69,13 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function issue(code: DesignSystemIssue['code'], key: string, message: string): DesignSystemIssue {
-  return { code, key, message };
+function issue(
+  code: DesignSystemIssue['code'],
+  key: string,
+  message: string,
+  params?: Record<string, string | number>,
+): DesignSystemIssue {
+  return params === undefined ? { code, key, message } : { code, key, message, params };
 }
 
 function collectUnknownKeys(
@@ -101,7 +106,11 @@ function validateHexFields<K extends string>(
     const keyPath = `${path}.${key}`;
     const value = record[key];
     if (typeof value !== 'string') {
-      issues.push(issue('invalid-type', keyPath, `${keyPath} doit être une chaîne hexadécimale`));
+      issues.push(
+        issue('invalid-type', keyPath, `${keyPath} doit être une chaîne hexadécimale`, {
+          expected: 'hex-string',
+        }),
+      );
       continue;
     }
     if (!isHexColor(value)) {
@@ -123,7 +132,7 @@ function validateColorGroup<K extends string>(
     return undefined;
   }
   if (!isRecord(raw)) {
-    issues.push(issue('invalid-type', path, `${path} doit être un objet`));
+    issues.push(issue('invalid-type', path, `${path} doit être un objet`, { expected: 'object' }));
     return undefined;
   }
   collectUnknownKeys(raw, keys, path, issues);
@@ -151,7 +160,7 @@ function validateThemeOverride(
     return undefined;
   }
   if (!isRecord(raw)) {
-    issues.push(issue('invalid-type', path, `${path} doit être un objet`));
+    issues.push(issue('invalid-type', path, `${path} doit être un objet`, { expected: 'object' }));
     return undefined;
   }
   collectUnknownKeys(raw, THEME_KEYS, path, issues);
@@ -183,7 +192,11 @@ function validateFontField(
   const keyPath = `typography.${field}`;
   const value = record[field];
   if (typeof value !== 'string') {
-    issues.push(issue('invalid-type', keyPath, `${keyPath} doit être une clé de police`));
+    issues.push(
+      issue('invalid-type', keyPath, `${keyPath} doit être une clé de police`, {
+        expected: 'font-key',
+      }),
+    );
     return undefined;
   }
   const definition = fonts.get(value);
@@ -194,6 +207,7 @@ function validateFontField(
         'unknown-font',
         keyPath,
         `${keyPath} : police inconnue « ${value} » (catalogue : ${known})`,
+        { value, known },
       ),
     );
     return undefined;
@@ -204,6 +218,7 @@ function validateFontField(
         'font-category-mismatch',
         keyPath,
         `${keyPath} : la police « ${value} » n'appartient pas à la catégorie ${field}`,
+        { value, category: field },
       ),
     );
     return undefined;
@@ -224,7 +239,11 @@ function validateBoundedNumber(
   const keyPath = `${path}.${key}`;
   const value = record[key];
   if (!isFiniteNumber(value)) {
-    issues.push(issue('invalid-type', keyPath, `${keyPath} doit être un nombre`));
+    issues.push(
+      issue('invalid-type', keyPath, `${keyPath} doit être un nombre`, {
+        expected: 'number',
+      }),
+    );
     return undefined;
   }
   if (value < range.min || value > range.max) {
@@ -233,6 +252,7 @@ function validateBoundedNumber(
         'out-of-range',
         keyPath,
         `${keyPath} doit être compris entre ${String(range.min)} et ${String(range.max)}`,
+        { min: range.min, max: range.max },
       ),
     );
     return undefined;
@@ -250,7 +270,11 @@ function validateHeadingWeight(
   const keyPath = 'typography.headingWeight';
   const value = record.headingWeight;
   if (!isFiniteNumber(value)) {
-    issues.push(issue('invalid-type', keyPath, `${keyPath} doit être un nombre`));
+    issues.push(
+      issue('invalid-type', keyPath, `${keyPath} doit être un nombre`, {
+        expected: 'number',
+      }),
+    );
     return undefined;
   }
   if (!SUPPORTED_HEADING_WEIGHTS.includes(value)) {
@@ -259,6 +283,7 @@ function validateHeadingWeight(
         'unsupported-weight',
         keyPath,
         `${keyPath} doit être parmi ${SUPPORTED_HEADING_WEIGHTS.join(', ')}`,
+        { weights: SUPPORTED_HEADING_WEIGHTS.join(', ') },
       ),
     );
     return undefined;
@@ -275,7 +300,11 @@ function validateTypography(
     return undefined;
   }
   if (!isRecord(raw)) {
-    issues.push(issue('invalid-type', 'typography', 'typography doit être un objet'));
+    issues.push(
+      issue('invalid-type', 'typography', 'typography doit être un objet', {
+        expected: 'object',
+      }),
+    );
     return undefined;
   }
   collectUnknownKeys(raw, TYPOGRAPHY_KEYS, 'typography', issues);
@@ -302,7 +331,11 @@ function validateShape(raw: unknown, issues: DesignSystemIssue[]): ShapeOverride
     return undefined;
   }
   if (!isRecord(raw)) {
-    issues.push(issue('invalid-type', 'shape', 'shape doit être un objet'));
+    issues.push(
+      issue('invalid-type', 'shape', 'shape doit être un objet', {
+        expected: 'object',
+      }),
+    );
     return undefined;
   }
   collectUnknownKeys(raw, ['radius'], 'shape', issues);
@@ -324,7 +357,11 @@ function validateSchemaVersion(
   }
   const value = raw.schemaVersion;
   if (!isFiniteNumber(value)) {
-    issues.push(issue('invalid-type', 'schemaVersion', 'schemaVersion doit être un nombre'));
+    issues.push(
+      issue('invalid-type', 'schemaVersion', 'schemaVersion doit être un nombre', {
+        expected: 'number',
+      }),
+    );
     return;
   }
   if (value !== DESIGN_SYSTEM_SCHEMA_VERSION) {
@@ -333,6 +370,7 @@ function validateSchemaVersion(
         'unsupported-schema-version',
         'schemaVersion',
         `Version de schéma non prise en charge : ${String(value)} (attendu ${String(DESIGN_SYSTEM_SCHEMA_VERSION)})`,
+        { value, expected: DESIGN_SYSTEM_SCHEMA_VERSION },
       ),
     );
     return;
@@ -505,6 +543,10 @@ export function validateDesignSystemConfig(config: ResolvedDesignSystem): Design
       {
         code: 'insufficient-contrast' as const,
         key: check.foregroundKey,
+        params: {
+          foreground: check.foreground,
+          background: check.background,
+        },
         comparedWith: check.backgroundKey,
         ratio,
         minimum: check.minimum,

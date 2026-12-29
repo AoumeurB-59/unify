@@ -166,4 +166,13 @@ describe('variables CSS du design system', () => {
     expect(french.get('--font-family-mono')).toContain('Geist Mono');
     expect(french.get('--font-family-base')).toContain('Geist');
   });
+
+  it('utilise la pile latine et l’interlignage LTR pour l’anglais comme pour le français', () => {
+    const english = variablesFor(DEFAULT_DESIGN_SYSTEM, 'light', 'en');
+
+    expect(english.get('--font-family-base')).toContain('Geist');
+    expect(english.get('--font-family-base')).not.toContain('Arabic');
+    expect(english.get('--line-height-base')).toBe('1.5');
+    expect(english).toEqual(variablesFor(DEFAULT_DESIGN_SYSTEM, 'light', 'fr'));
+  });
 });

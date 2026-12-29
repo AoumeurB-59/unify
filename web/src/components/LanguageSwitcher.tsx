@@ -2,13 +2,14 @@ import type { ChangeEvent } from 'react';
 import { Label } from '@/components/ui/label';
 import { SelectNative } from '@/components/ui/select-native';
 import { useI18n } from '../i18n/I18nProvider';
-import { LANGUAGES, LANGUAGE_LABELS } from '../i18n/translations';
+import { LANGUAGES, LANGUAGE_LABELS, isLanguage } from '../i18n/translations';
 
 export function LanguageSwitcher() {
   const { language, setLanguage, t } = useI18n();
 
   function handleChange(event: ChangeEvent<HTMLSelectElement>) {
-    setLanguage(event.target.value === 'ar' ? 'ar' : 'fr');
+    const value = event.target.value;
+    setLanguage(isLanguage(value) ? value : 'fr');
   }
 
   return (
