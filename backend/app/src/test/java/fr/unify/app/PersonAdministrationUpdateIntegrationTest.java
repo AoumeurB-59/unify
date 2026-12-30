@@ -319,6 +319,18 @@ class PersonAdministrationUpdateIntegrationTest extends SharedIntegrationTest {
             tuple("firstName", "TOO_LONG"),
             tuple("phone", "TOO_LONG"));
 
+    EntityExchangeResult<String> invalidPhone =
+        putPerson(
+            target.id(),
+            """
+            {"lastName":"Dupont","firstName":"Marie","birthDate":"1990-05-12","phone":"+213 6 552233446699888998888"}
+            """,
+            IDENTITY.validToken());
+    assertThat(invalidPhone.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(body(invalidPhone).path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(fieldErrorCodes(body(invalidPhone)))
+        .containsExactly(tuple("phone", "INVALID_PHONE"));
+
     EntityExchangeResult<String> malformedBody = putPerson(target.id(), "{", IDENTITY.validToken());
     assertThat(malformedBody.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(body(malformedBody).path("code").asString()).isEqualTo("INVALID_REQUEST");

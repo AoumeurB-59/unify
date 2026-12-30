@@ -249,7 +249,7 @@ class PersonIntegrationTest extends SharedIntegrationTest {
         postPerson(
             """
             {"lastName":"","firstName":"Marie","birthDate":"2999-01-01",
-             "email":"pas-un-email"}
+             "email":"pas-un-email","phone":"+213 6 552233446699888998888"}
             """);
 
     assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -259,7 +259,8 @@ class PersonIntegrationTest extends SharedIntegrationTest {
         .containsExactly(
             tuple("lastName", "REQUIRED"),
             tuple("birthDate", "INVALID_BIRTH_DATE"),
-            tuple("email", "INVALID_EMAIL"));
+            tuple("email", "INVALID_EMAIL"),
+            tuple("phone", "INVALID_PHONE"));
   }
 
   @Test

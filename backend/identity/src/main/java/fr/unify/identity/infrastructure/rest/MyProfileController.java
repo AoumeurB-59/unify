@@ -83,11 +83,13 @@ public class MyProfileController {
               + " s'il est présent dans le corps, et aucun identifiant de Personne n'est accepté."
               + " La date de naissance est obligatoire, au format ISO `yyyy-MM-dd`, au plus la date"
               + " du jour, sans borne d'ancienneté ; le téléphone est facultatif (absent, `null` ou"
-              + " vide efface la coordonnée). Une Personne anonymisée ne peut plus être modifiée."
-              + " Une modification sans changement réel renvoie `200` sans écriture ni entrée"
-              + " d'audit ; toute modification effective est tracée dans le journal d'audit"
-              + " (`PERSON_UPDATED`) avec les seuls noms des champs modifiés. Endpoint"
-              + " self-service : un jeton valide et un Compte utilisateur actif suffisent.")
+              + " vide efface la coordonnée), composé de 8 à 15 chiffres avec indicatif `+`"
+              + " optionnel en tête et séparateurs espace, point, tiret ou parenthèses. Une"
+              + " Personne anonymisée ne peut plus être modifiée. Une modification sans changement"
+              + " réel renvoie `200` sans écriture ni entrée d'audit ; toute modification effective"
+              + " est tracée dans le journal d'audit (`PERSON_UPDATED`) avec les seuls noms des"
+              + " champs modifiés. Endpoint self-service : un jeton valide et un Compte utilisateur"
+              + " actif suffisent.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -97,7 +99,8 @@ public class MyProfileController {
         responseCode = "400",
         description =
             "Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,"
-                + " `TOO_LONG`, `INVALID_BIRTH_DATE`) ou requête mal formée (`INVALID_REQUEST`).",
+                + " `TOO_LONG`, `INVALID_PHONE`, `INVALID_BIRTH_DATE`) ou requête mal formée"
+                + " (`INVALID_REQUEST`).",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "401",

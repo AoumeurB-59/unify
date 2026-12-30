@@ -33,7 +33,10 @@ public record CreatePersonRequest(
             example = "marie.dupont@example.test")
         String email,
     @Schema(
-            description = "Téléphone facultatif (chaîne vide ou absente équivaut à absent).",
+            description =
+                "Téléphone facultatif (chaîne vide ou absente équivaut à absent), composé de 8 à"
+                    + " 15 chiffres avec indicatif `+` optionnel en tête et séparateurs espace,"
+                    + " point, tiret ou parenthèses.",
             maxLength = 40,
             nullable = true,
             example = "+33 6 12 34 56 78")

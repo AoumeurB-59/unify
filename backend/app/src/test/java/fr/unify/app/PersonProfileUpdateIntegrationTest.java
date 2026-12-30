@@ -329,6 +329,17 @@ class PersonProfileUpdateIntegrationTest extends SharedIntegrationTest {
             tuple("lastName", "REQUIRED"),
             tuple("firstName", "TOO_LONG"),
             tuple("phone", "TOO_LONG"));
+
+    EntityExchangeResult<String> invalidPhone =
+        putMyPerson(
+            """
+            {"lastName":"Dupont","firstName":"Marie","birthDate":"1990-05-12","phone":"+213 6 552233446699888998888"}
+            """,
+            IDENTITY.tokenFor("subject-marie"));
+    assertThat(invalidPhone.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(body(invalidPhone).path("code").asString()).isEqualTo("VALIDATION_ERROR");
+    assertThat(fieldErrorCodes(body(invalidPhone)))
+        .containsExactly(tuple("phone", "INVALID_PHONE"));
     assertThat(auditEntriesAfter(beforeSequence)).isEmpty();
     Map<String, Object> stored =
         jdbcTemplate.queryForMap(

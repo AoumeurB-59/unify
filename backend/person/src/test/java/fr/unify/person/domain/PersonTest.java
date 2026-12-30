@@ -72,6 +72,40 @@ class PersonTest {
   }
 
   @Test
+  void rejectsInvalidPhone() {
+    assertValidation(
+        () ->
+            Person.create(
+                "Dupont",
+                "Marie",
+                BIRTH_DATE,
+                "marie.dupont@example.test",
+                "+213 6 552233446699888998888"),
+        tuple("phone", PersonFieldError.INVALID_PHONE));
+    assertValidation(
+        () -> Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "1234567"),
+        tuple("phone", PersonFieldError.INVALID_PHONE));
+    assertValidation(
+        () ->
+            Person.create(
+                "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "1234567890123456"),
+        tuple("phone", PersonFieldError.INVALID_PHONE));
+    assertValidation(
+        () ->
+            Person.create(
+                "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678abc"),
+        tuple("phone", PersonFieldError.INVALID_PHONE));
+
+    Person formatted =
+        Person.create(
+            "Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "+33 (0)6 12 34 56 78");
+    assertThat(formatted.phone()).isEqualTo("+33 (0)6 12 34 56 78");
+    Person national =
+        Person.create("Dupont", "Marie", BIRTH_DATE, "marie.dupont@example.test", "0612345678");
+    assertThat(national.phone()).isEqualTo("0612345678");
+  }
+
+  @Test
   void rejectsTooLongFields() {
     String tooLongName = "a".repeat(Person.MAX_NAME_LENGTH + 1);
     String tooLongEmail = "a".repeat(Person.MAX_EMAIL_LENGTH) + "@example.test";
@@ -194,6 +228,10 @@ class PersonTest {
         tuple("lastName", PersonFieldError.REQUIRED),
         tuple("firstName", PersonFieldError.REQUIRED),
         tuple("phone", PersonFieldError.TOO_LONG));
+
+    assertValidation(
+        () -> person.update("Dupont", "Marie", BIRTH_DATE, "+213 6 552233446699888998888"),
+        tuple("phone", PersonFieldError.INVALID_PHONE));
 
     assertValidation(
         () ->

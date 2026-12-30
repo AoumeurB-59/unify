@@ -6,6 +6,7 @@ export type PersonFormErrorCode =
   | 'REQUIRED'
   | 'TOO_LONG'
   | 'INVALID_EMAIL'
+  | 'INVALID_PHONE'
   | 'INVALID_BIRTH_DATE'
   | 'INVALID_LANGUAGE'
   | 'EMAIL_ALREADY_EXISTS'
@@ -43,8 +44,11 @@ export interface ProfileFormValues {
 export const MAX_NAME_LENGTH = 200;
 export const MAX_EMAIL_LENGTH = 320;
 export const MAX_PHONE_LENGTH = 40;
+export const MIN_PHONE_DIGITS = 8;
+export const MAX_PHONE_DIGITS = 15;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_PATTERN = /^\+?[0-9](?:[0-9 .()-]*[0-9])?$/;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function pad(value: number): string {
@@ -110,8 +114,15 @@ export function validateEmail(value: string): PersonFormErrorCode | undefined {
 
 function validatePhone(value: string): PersonFormErrorCode | undefined {
   const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return undefined;
+  }
   if (trimmed.length > MAX_PHONE_LENGTH) {
     return 'TOO_LONG';
+  }
+  const digits = trimmed.replaceAll(/[^0-9]/g, '').length;
+  if (!PHONE_PATTERN.test(trimmed) || digits < MIN_PHONE_DIGITS || digits > MAX_PHONE_DIGITS) {
+    return 'INVALID_PHONE';
   }
   return undefined;
 }
@@ -152,6 +163,8 @@ export function personFieldErrorKey(code: PersonFormErrorCode): TranslationKey {
       return 'persons.validation.tooLong';
     case 'INVALID_EMAIL':
       return 'persons.validation.invalidEmail';
+    case 'INVALID_PHONE':
+      return 'persons.validation.invalidPhone';
     case 'INVALID_BIRTH_DATE':
       return 'persons.validation.invalidBirthDate';
     case 'INVALID_LANGUAGE':
