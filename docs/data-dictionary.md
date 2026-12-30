@@ -111,7 +111,7 @@ indépendamment d'un **Compte utilisateur** (ticket 05).
 | `first_name`  | `varchar(200)` | `not null`, `ck_persons_first_name_not_blank` | Prénom (espaces de début/fin retirés) |
 | `birth_date`  | `date`         | `not null`                               | Date de naissance (au plus la date du jour) |
 | `email`       | `varchar(320)` | `not null`, `uq_persons_email`, `ck_persons_email_normalized` | E-mail normalisé en minuscules, unique sans distinction de casse |
-| `phone`       | `varchar(40)`  | nullable                                 | Téléphone facultatif ; vide stocké comme `null` |
+| `phone`       | `varchar(40)`  | nullable                                 | Téléphone facultatif ; vide stocké comme `null` ; 8 à 15 chiffres, indicatif `+` optionnel, séparateurs espace/point/tiret/parenthèses |
 | `anonymized`  | `boolean`      | `not null`, défaut `false`               | Marqueur d'anonymisation persistante ; `true` interdit toute modification ultérieure |
 | `created_at`  | `timestamptz`  | `not null`, défaut `now()`               | Date/heure de création (UTC) |
 

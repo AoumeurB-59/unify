@@ -31,7 +31,8 @@ public record UpdatePersonRequest(
     @Schema(
             description =
                 "Téléphone facultatif (espaces retirés ; absent, `null` ou vide efface la"
-                    + " coordonnée).",
+                    + " coordonnée), composé de 8 à 15 chiffres avec indicatif `+` optionnel en"
+                    + " tête et séparateurs espace, point, tiret ou parenthèses.",
             maxLength = 40,
             nullable = true,
             example = "+33 6 12 34 56 78")

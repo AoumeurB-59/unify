@@ -69,11 +69,27 @@ describe('validatePersonForm', () => {
           firstName: 'b'.repeat(200),
           birthDate: '1990-05-12',
           email: `${'c'.repeat(307)}@example.test`,
-          phone: '0'.repeat(40),
+          phone: '+33 6 12 34 56 78',
         },
         TODAY,
       ),
     ).toEqual({});
+  });
+
+  it('rejette un numéro de téléphone invalide', () => {
+    for (const phone of [
+      '+213 6 552233446699888998888',
+      '1234567',
+      '1234567890123456',
+      '0612345678abc',
+    ]) {
+      expect(validatePersonForm({ ...VALID_VALUES, phone }, TODAY)).toEqual({
+        phone: 'INVALID_PHONE',
+      });
+    }
+    for (const phone of ['0612345678', '+33 (0)6 12 34 56 78', '+213 6 55 22 33 44']) {
+      expect(validatePersonForm({ ...VALID_VALUES, phone }, TODAY)).toEqual({});
+    }
   });
 
   it('rejette une adresse e-mail invalide', () => {
@@ -161,9 +177,21 @@ describe('validateProfileForm', () => {
         lastName: 'a'.repeat(200),
         firstName: 'b'.repeat(200),
         birthDate: '1990-05-12',
-        phone: '0'.repeat(40),
+        phone: '+33 6 12 34 56 78',
       }),
     ).toEqual({});
+  });
+
+  it('rejette un numéro de téléphone invalide', () => {
+    expect(
+      validateProfileForm({
+        ...VALID_PROFILE_VALUES,
+        phone: '+213 6 552233446699888998888',
+      }),
+    ).toEqual({ phone: 'INVALID_PHONE' });
+    expect(validateProfileForm({ ...VALID_PROFILE_VALUES, phone: '0612345678abc' })).toEqual({
+      phone: 'INVALID_PHONE',
+    });
   });
 
   it('exige une date de naissance et rejette une date future ou mal formée', () => {
@@ -205,6 +233,7 @@ describe('validateEmailChangeForm', () => {
 
   it('associe chaque code de champ à une clé de traduction, dont la langue invalide', () => {
     expect(personFieldErrorKey('INVALID_EMAIL')).toBe('persons.validation.invalidEmail');
+    expect(personFieldErrorKey('INVALID_PHONE')).toBe('persons.validation.invalidPhone');
     expect(personFieldErrorKey('INVALID_LANGUAGE')).toBe('persons.validation.invalidLanguage');
     expect(personFieldErrorKey('EMAIL_ALREADY_EXISTS')).toBe(
       'persons.validation.emailAlreadyExists',

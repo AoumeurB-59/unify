@@ -18,6 +18,8 @@ public final class Person {
   public static final int MAX_NAME_LENGTH = 200;
   public static final int MAX_EMAIL_LENGTH = 320;
   public static final int MAX_PHONE_LENGTH = 40;
+  public static final int MIN_PHONE_DIGITS = 8;
+  public static final int MAX_PHONE_DIGITS = 15;
 
   /** Valeur de remplacement des champs d'identité d'une Personne anonymisée. */
   public static final String ANONYMIZED_NAME = "Anonymisé";
@@ -28,6 +30,12 @@ public final class Person {
   private static final String ANONYMIZED_EMAIL_DOMAIN = "anonyme.invalid";
 
   private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+
+  /**
+   * Téléphone facultatif au format international ou national : indicatif {@code +} optionnel en
+   * tête, chiffres, espaces, points, tirets et parenthèses, commençant et finissant par un chiffre.
+   */
+  private static final Pattern PHONE_PATTERN = Pattern.compile("^\\+?[0-9](?:[0-9 .()-]*[0-9])?$");
 
   private final UUID id;
   private final String lastName;
@@ -239,6 +247,13 @@ public final class Person {
     String trimmed = raw.trim();
     if (trimmed.length() > MAX_PHONE_LENGTH) {
       errors.add(new PersonFieldError("phone", PersonFieldError.TOO_LONG));
+      return trimmed;
+    }
+    long digits = trimmed.chars().filter(character -> character >= '0' && character <= '9').count();
+    if (!PHONE_PATTERN.matcher(trimmed).matches()
+        || digits < MIN_PHONE_DIGITS
+        || digits > MAX_PHONE_DIGITS) {
+      errors.add(new PersonFieldError("phone", PersonFieldError.INVALID_PHONE));
     }
     return trimmed;
   }

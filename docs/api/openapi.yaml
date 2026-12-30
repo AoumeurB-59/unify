@@ -222,7 +222,7 @@ paths:
         '400':
           description: |
             Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
-            `TOO_LONG`, `INVALID_BIRTH_DATE`) ou requête mal formée (`INVALID_REQUEST`).
+            `TOO_LONG`, `INVALID_PHONE`, `INVALID_BIRTH_DATE`) ou requête mal formée (`INVALID_REQUEST`).
           content:
             application/json:
               schema:
@@ -608,7 +608,7 @@ paths:
         '400':
           description: |
             Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
-            `TOO_LONG`, `INVALID_EMAIL`, `INVALID_BIRTH_DATE`) ou requête mal formée
+            `TOO_LONG`, `INVALID_EMAIL`, `INVALID_PHONE`, `INVALID_BIRTH_DATE`) ou requête mal formée
             (`INVALID_REQUEST`, par exemple un JSON illisible ou une date mal typée).
           content:
             application/json:
@@ -812,7 +812,7 @@ paths:
         '400':
           description: |
             Champs invalides (`VALIDATION_ERROR`, avec `details[].code` parmi `REQUIRED`,
-            `TOO_LONG`, `INVALID_BIRTH_DATE`) ou requête mal formée (`INVALID_REQUEST`, par
+            `TOO_LONG`, `INVALID_PHONE`, `INVALID_BIRTH_DATE`) ou requête mal formée (`INVALID_REQUEST`, par
             exemple un identifiant UUID mal formé ou un JSON illisible).
           content:
             application/json:
@@ -3206,7 +3206,10 @@ components:
             - string
             - 'null'
           maxLength: 40
-          description: Téléphone facultatif (chaîne vide ou absente équivaut à absent).
+          description: |
+            Téléphone facultatif (chaîne vide ou absente équivaut à absent), composé de 8 à 15
+            chiffres avec indicatif `+` optionnel en tête et séparateurs espace, point, tiret ou
+            parenthèses.
           examples:
             - '+33 6 12 34 56 78'
     ProfileCode:
@@ -3464,7 +3467,8 @@ components:
           maxLength: 40
           description: |
             Téléphone facultatif (espaces de début et de fin retirés ; absent, `null` ou vide
-            efface la coordonnée).
+            efface la coordonnée), composé de 8 à 15 chiffres avec indicatif `+` optionnel en tête
+            et séparateurs espace, point, tiret ou parenthèses.
           examples:
             - '+33 6 12 34 56 78'
     UpdatePersonRequest:
@@ -3502,7 +3506,8 @@ components:
           maxLength: 40
           description: |
             Téléphone facultatif (espaces de début et de fin retirés ; absent, `null` ou vide
-            efface la coordonnée).
+            efface la coordonnée), composé de 8 à 15 chiffres avec indicatif `+` optionnel en tête
+            et séparateurs espace, point, tiret ou parenthèses.
           examples:
             - '+33 6 12 34 56 78'
     UpdateMyEmailRequest:
@@ -4465,6 +4470,7 @@ components:
             - REQUIRED
             - TOO_LONG
             - INVALID_EMAIL
+            - INVALID_PHONE
             - INVALID_LANGUAGE
             - INVALID_BIRTH_DATE
             - OUT_OF_RANGE
