@@ -1,8 +1,123 @@
 import type { Page, Route } from '@playwright/test';
+import type {
+  EffectivePermission,
+  ProfileCatalogEntry,
+  ProfileDetails,
+} from '../../src/api/profile';
 
 export const FAKE_SESSION_KEY = 'oidc.user:http://localhost:8180/realms/unify:unify-web';
 const FAKE_ISSUER = 'http://localhost:8180/realms/unify';
 const FAKE_CLIENT_ID = 'unify-web';
+
+export const DEFAULT_EFFECTIVE_PERMISSIONS: EffectivePermission[] = [
+  { module: 'identity', feature: 'account', action: 'READ' },
+  { module: 'identity', feature: 'account', action: 'CREATE' },
+  { module: 'identity', feature: 'account', action: 'UPDATE' },
+  { module: 'identity', feature: 'account', action: 'DELETE' },
+  { module: 'identity', feature: 'permission-matrix', action: 'READ' },
+  { module: 'identity', feature: 'permission-matrix', action: 'UPDATE' },
+  { module: 'identity', feature: 'profile', action: 'READ' },
+  { module: 'identity', feature: 'profile', action: 'CREATE' },
+  { module: 'identity', feature: 'profile', action: 'UPDATE' },
+  { module: 'identity', feature: 'profile', action: 'DELETE' },
+  { module: 'identity', feature: 'audit', action: 'READ' },
+  { module: 'identity', feature: 'design-system', action: 'READ' },
+  { module: 'identity', feature: 'design-system', action: 'UPDATE' },
+  { module: 'person', feature: 'person', action: 'READ' },
+  { module: 'person', feature: 'person', action: 'CREATE' },
+  { module: 'person', feature: 'person', action: 'UPDATE' },
+  { module: 'person', feature: 'person', action: 'DELETE' },
+];
+
+export const FAKE_PROFILE_CATALOG: ProfileCatalogEntry[] = [
+  {
+    code: 'ADMINISTRATEUR',
+    nameFr: 'Administrateur',
+    nameAr: 'مسؤول',
+    nameEn: 'Administrator',
+    descriptionFr: null,
+    descriptionAr: null,
+    descriptionEn: null,
+    color: 'primary',
+    mfaRequired: true,
+    builtIn: true,
+    immutable: true,
+    accountCount: 1,
+  },
+  {
+    code: 'PERSONNEL_ADMINISTRATIF',
+    nameFr: 'Personnel administratif',
+    nameAr: 'الطاقم الإداري',
+    nameEn: 'Administrative staff',
+    descriptionFr: null,
+    descriptionAr: null,
+    descriptionEn: null,
+    color: 'warning',
+    mfaRequired: true,
+    builtIn: true,
+    immutable: false,
+    accountCount: 0,
+  },
+  {
+    code: 'INTERVENANT',
+    nameFr: 'Intervenant',
+    nameAr: 'متدخل',
+    nameEn: 'Instructor',
+    descriptionFr: null,
+    descriptionAr: null,
+    descriptionEn: null,
+    color: 'info',
+    mfaRequired: false,
+    builtIn: true,
+    immutable: false,
+    accountCount: 0,
+  },
+  {
+    code: 'ELEVE_ADHERENT',
+    nameFr: 'Élève / Adhérent',
+    nameAr: 'تلميذ / منخرط',
+    nameEn: 'Student / Member',
+    descriptionFr: null,
+    descriptionAr: null,
+    descriptionEn: null,
+    color: 'success',
+    mfaRequired: false,
+    builtIn: true,
+    immutable: false,
+    accountCount: 1,
+  },
+  {
+    code: 'PARENT_RESPONSABLE_LEGAL',
+    nameFr: 'Parent / Responsable légal',
+    nameAr: 'ولي الأمر / المسؤول القانوني',
+    nameEn: 'Parent / Legal guardian',
+    descriptionFr: null,
+    descriptionAr: null,
+    descriptionEn: null,
+    color: 'danger',
+    mfaRequired: false,
+    builtIn: true,
+    immutable: false,
+    accountCount: 0,
+  },
+];
+
+function profileDetailsFor(codes: readonly string[]): ProfileDetails[] {
+  const byCode = new Map(FAKE_PROFILE_CATALOG.map((entry) => [entry.code, entry]));
+  return codes
+    .map((code) => byCode.get(code))
+    .filter((entry): entry is ProfileCatalogEntry => entry !== undefined)
+    .map((entry) => ({
+      code: entry.code,
+      nameFr: entry.nameFr,
+      nameAr: entry.nameAr,
+      nameEn: entry.nameEn,
+      descriptionFr: entry.descriptionFr,
+      descriptionAr: entry.descriptionAr,
+      descriptionEn: entry.descriptionEn,
+      color: entry.color,
+    }));
+}
 
 export interface FakeProfile {
   personId: string;
@@ -14,7 +129,11 @@ export interface FakeProfile {
   pendingEmail: string | null;
   pendingEmailExpiresAt: string | null;
   profiles: string[];
+  effectivePermissions: EffectivePermission[];
+  profileDetails: ProfileDetails[];
 }
+
+const DEFAULT_PROFILES = ['ADMINISTRATEUR', 'ELEVE_ADHERENT'];
 
 export const DEFAULT_PROFILE: FakeProfile = {
   personId: '11111111-1111-1111-1111-111111111111',
@@ -25,7 +144,9 @@ export const DEFAULT_PROFILE: FakeProfile = {
   phone: '+33 6 12 34 56 78',
   pendingEmail: null,
   pendingEmailExpiresAt: null,
-  profiles: ['ADMINISTRATEUR', 'ELEVE_ADHERENT'],
+  profiles: DEFAULT_PROFILES,
+  effectivePermissions: DEFAULT_EFFECTIVE_PERMISSIONS,
+  profileDetails: profileDetailsFor(DEFAULT_PROFILES),
 };
 
 export const ADMIN_PERSON = {
@@ -124,6 +245,17 @@ export async function mockApi(page: Page, profile: FakeProfile = DEFAULT_PROFILE
         totalPages: 1,
       }),
     });
+  });
+  await page.route('**/api/v1/profiles', async (route: Route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(FAKE_PROFILE_CATALOG),
+      });
+      return;
+    }
+    await route.fallback();
   });
   await page.route('**/api/v1/me', async (route: Route) => {
     await route.fulfill({
