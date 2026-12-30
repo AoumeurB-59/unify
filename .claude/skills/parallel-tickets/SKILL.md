@@ -90,6 +90,7 @@ Pour ces fichiers :
 ### 1. Préparation (critère : worktrees propres, base saine, pile de développement arrêtée)
 
 - Vérifie `git branch --show-current` : la base est `develop` (ou la dernière branche d'intégration si `develop` n'est pas encore avancé), jamais `main`.
+- **Alignement de `develop` sur `main` après une fusion de PR** : exécute `git fetch origin` puis vérifie `git merge-base --is-ancestor origin/main develop`. Si ce n'est pas le cas, aligne `develop` avant de lancer le moindre sous-agent : `git switch develop && git merge --ff-only origin/main` quand `develop` est simplement en retard, ou, si `main` et `develop` portent les mêmes changements avec des hashes différents (historique réécrit par un *rebase/squash and merge* GitHub), rejoue uniquement les commits propres au lot sur `origin/main` avec `git rebase --onto origin/main <dernier commit dupliqué ou point commun> develop`, vérifie que l'arbre final est identique avant de pousser avec `git push --force-with-lease origin develop`. Sans cet alignement, la PR `develop -> main` peut être *mergeable* mais refusée au *rebase and merge* (« This branch cannot be rebased due to conflicts ») car GitHub rejoue les commits dupliqués par-dessus les mêmes fichiers déjà présents sur `main`. Ne force jamais `main` ; ne purge que des doublons dont l'équivalence avec `main` a été vérifiée (`git diff`/`git cherry`).
 - `git worktree list` : supprime les worktrees résiduels (`git worktree remove <chemin>`, puis `git branch -D <branche>`), après avoir vérifié qu'ils sont propres.
 - Le répertoire de travail principal ne doit pas contenir de modifications non liées aux tickets.
 - Arrête la pile de développement si elle tourne : `docker compose --env-file .env stop` (volumes conservés, Docker Desktop reste actif). Signale-le dans le compte rendu.
@@ -162,6 +163,7 @@ Une fois tous les tickets demandés passés `done` :
 
 - Aucun commit sur `main`, aucun push.
 - Intégration toujours linéaire : jamais de `git merge --no-ff` ni de commit de merge ; un seul commit par ticket sur `develop`, qui avance par `--ff-only`.
+- Ne jamais enchaîner un lot sur un `develop` divergent de `main` : après chaque PR fusionnée, réaligne `develop` sur `origin/main` (fast-forward ou rebase des seuls commits du lot) ; consigne cette vérification dans le compte rendu.
 - Un seul `docker compose up` à la fois sur la machine ; la pile de développement est arrêtée (`docker compose --env-file .env stop`, volumes conservés) pendant les lots d'implémentation et les vérifications complètes, et n'est relancée que pour une validation manuelle qui en a besoin.
 - Un sous-agent ne lance jamais `./mvnw -B verify` ni `npm run build` : il s'arrête aux tests ciblés et aux vérifications Web rapides.
 - Un échec de test lié à un timeout ne doit jamais être masqué par suppression, `skip` ou `retry` global ; seul le classement « flaky sous charge » après vérification isolée et stabilisation ciblée est autorisé, avec justification dans le rapport et `notes`.
