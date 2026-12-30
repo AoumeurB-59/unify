@@ -19,7 +19,7 @@ test('espace authentifié avec API interceptée : tableau de bord puis profil', 
   await expect(navigation.getByRole('link', { name: 'Personnes' })).toBeVisible();
   await expect(navigation.getByRole('link', { name: 'Journal d’audit' })).toBeVisible();
 
-  await navigation.getByRole('link', { name: 'Profil' }).click();
+  await navigation.getByRole('link', { name: 'Profil', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mon profil' })).toBeVisible();
   await expect(page.getByText('camille.martin@example.test').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Historique de mes connexions' })).toBeVisible();
